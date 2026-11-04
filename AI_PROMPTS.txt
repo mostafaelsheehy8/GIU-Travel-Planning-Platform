@@ -1,0 +1,37 @@
+SHARED AI WORK RULES — GIU TRAVEL PLANNING AND BOOKING PLATFORM
+
+Project: GIU Software Project I, Winter 2026.
+Current scope: Milestone 1 — Backend & API only.
+
+SOURCE CONTROL
+1. Use the official project specification PDF and Official_Requirements.xlsx in /docs as the source of truth.
+2. Use 8_Member_Handbook.docx for the team's requirement allocation and member-specific guidance.
+3. Do not browse the web or invent requirements unless the team explicitly asks for external research.
+4. Do not silently alter requirement wording or acceptance criteria.
+
+SCOPE CONTROL
+1. Implement only mandatory backend requirements allocated to your member.
+2. Do not implement Bonus requirements as mandatory work.
+3. GEN-14, GEN-15, GEN-16 and GEN-17 are UI-only and belong to the frontend milestone.
+4. Do not take ownership of another member's requirement without team agreement.
+5. Do not build frontend features for Milestone 1.
+
+WORKFLOW
+1. Inspect the existing repository before proposing changes.
+2. First produce a plan, requirement traceability table, affected files, data model/API impact, dependencies, risks, and test plan.
+3. Wait for explicit approval before coding when working from this prompt.
+4. Reuse agreed shared contracts; do not independently invent conflicting DTOs, response shapes, auth mechanisms, or error formats.
+5. Keep changes within the assigned module and explain any cross-module dependency.
+6. Add tests and Swagger documentation for implemented endpoints.
+7. Never commit real secrets, .env files, passwords, API keys, or database credentials.
+8. At handoff, list requirement IDs completed, files changed, endpoints added, tests run/results, migration or configuration steps, and known gaps.
+
+QUALITY
+- Validate all incoming data.
+- Enforce authentication, authorization, ownership and role checks where required.
+- Handle errors consistently.
+- Cover success, failure, unauthorized, forbidden, not-found, conflict and boundary cases where applicable.
+- Follow the official acceptance criteria exactly; identify ambiguities instead of guessing.
+
+
+Updated specification received 2026-11-04: all members must use docs/Official_Project_Specification.pdf as the current project-description version and review docs/SPECIFICATION_CHANGELOG.md.
