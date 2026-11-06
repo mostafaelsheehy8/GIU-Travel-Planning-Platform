@@ -62,6 +62,49 @@ The Authentication/Administration owner should publish the agreed session/cookie
 
 Record each agreed decision here with date, decision, owner, and affected modules. Do not let individual modules make incompatible assumptions.
 
+### Proposed by Member 1 (2026-11-06), awaiting team agreement
+
+| Decision | Affected modules |
+|---|---|
+| Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | All clients |
+| ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Frontend |
+| ACC-04: login returns the `role`; the frontend chooses the role's home page. | Frontend |
+| ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Admin |
+| Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Admin |
+
+### Authentication contract for other modules (Member 1)
+
+**Every route requires login by default.** Do not add your own authentication.
+
+```ts
+import { Public, Roles, CurrentUser, AuthenticatedUser } from '../auth/decorators';
+import { assertOwnerOrThrow, assertProviderModeratorOrThrow } from '../auth/ownership';
+import { AccountStatus, ProviderType, Role } from '../users/user.enums';
+
+@Public()                       // open a route to guests
+@Roles(Role.AIRLINE_MODERATOR)  // limit a route to roles
+myRoute(@CurrentUser() user: AuthenticatedUser) {
+  assertOwnerOrThrow(user, booking.userId, { allowAdmin: true }); // 403 unless owner or admin
+  assertProviderModeratorOrThrow(user, ProviderType.HOTEL, hotelId); // 403 unless assigned
+}
+```
+
+- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
+- **Roles:** `USER`, `ADMIN`, `HOTEL_MODERATOR`, `AIRLINE_MODERATOR`.
+- **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`. Members 7 and 8: hide posts and public itineraries of `DEACTIVATED` users and show their comments and reviews as "Deleted user" (ACC-12).
+- **Status codes:** 401 not logged in or session expired; 403 wrong role, not the owner, or a password change is required; 423 account locked.
+- **Reference other users** with `MongooseSchema.Types.ObjectId` in `@Prop`. Using `Types.ObjectId` there stores plain strings.
+
+**What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`:
+
+| Owner | Interface | Used by |
+|---|---|---|
+| Members 2, 4 | `ProviderDirectory`: `exists`, `setActive` | ACC-13, ACC-15 |
+| Members 3, 5 | `BookingActivity`: `hasUpcomingConfirmedBookings` | ACC-12 |
+| Members 3, 5 | `AdminBookingsSource`: `list` | ACC-17 |
+| Member 6 | `CurrencyCatalog`: `isSupported` | ACC-09 |
+| Member 6 | `Notifications`: `publish`; `AuditLog`: `record` | ACC-15, ACC-16, GEN-01, GEN-07 |
+
 
 ## 8. Updated project-description clarifications (2026-11-04)
 

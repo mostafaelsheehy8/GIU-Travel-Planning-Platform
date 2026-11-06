@@ -35,3 +35,11 @@ QUALITY
 
 
 Updated specification received 2026-11-04: all members must use docs/Official_Project_Specification.pdf as the current project-description version and review docs/SPECIFICATION_CHANGELOG.md.
+
+
+PROMPT LOG
+
+2026-11-06, Member 1, Claude Code (Opus 5.5)
+Prompt summary: Plan and implement the Member 1 authentication, accounts and administration requirements from the handbook, workbook and specification. Plan first; code after approval.
+Output: Backend scaffold fixes, auth/users/admin modules, integration interfaces, admin seed script, unit and e2e tests. See docs/MEMBER_1_TRACEABILITY.md.
+Review: Member 1 approved the plan and four decisions (refresh endpoint, ACC-10 handling, ACC-04 role response, ACC-07a temporary password) before coding. Team agreement on these is still pending in API-CONTRACTS.md.

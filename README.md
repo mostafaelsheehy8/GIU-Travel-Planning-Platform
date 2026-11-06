@@ -48,6 +48,19 @@ The initial scaffold is intentionally minimal. Review `docs/SPECIFICATION_CHANGE
 
 See [`backend/.env.example`](backend/.env.example). Never commit `.env`, database credentials, Stripe secrets, API keys, or other secrets.
 
+## Admin account and testing
+
+```bash
+cd backend
+npm run seed:admin    # creates the admin from ADMIN_* in .env; safe to run again
+npm test              # unit tests
+npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
+```
+
+Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
+
+Other modules should follow the authentication contract in [`API-CONTRACTS.md`](API-CONTRACTS.md).
+
 ## Team workflow
 
 Recommended branches:
