@@ -1,0 +1,217 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { FilterQuery, Types } from 'mongoose';
+import { hashPassword } from '../auth/password';
+import { SessionsService } from '../auth/sessions/sessions.service';
+import {
+  ADMIN_BOOKINGS,
+  AUDIT_LOG,
+  AdminBookingsSource,
+  AuditLog,
+  NOTIFICATIONS,
+  Notifications,
+  PROVIDER_DIRECTORY,
+  ProviderDirectory,
+} from '../integration/integration.ports';
+import { User, UserDocument } from '../users/schemas/user.schema';
+import { AccountStatus, ProviderType, Role } from '../users/user.enums';
+import { UsersService } from '../users/users.service';
+import {
+  AccountsPageDto,
+  CreateModeratorDto,
+  ListAccountsQueryDto,
+  ListBookingsQueryDto,
+} from './dto/admin.dto';
+
+/** GEN-05: every list uses a page size of 10. */
+const PAGE_SIZE = 10;
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function pageMeta(page: number, total: number) {
+  return {
+    page,
+    pageSize: PAGE_SIZE,
+    total,
+    totalPages: Math.ceil(total / PAGE_SIZE),
+  };
+}
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly users: UsersService,
+    private readonly sessions: SessionsService,
+    @Inject(PROVIDER_DIRECTORY) private readonly providers: ProviderDirectory,
+    @Inject(ADMIN_BOOKINGS) private readonly bookings: AdminBookingsSource,
+    @Inject(NOTIFICATIONS) private readonly notifications: Notifications,
+    @Inject(AUDIT_LOG) private readonly audit: AuditLog,
+  ) {}
+
+  async createModerator(dto: CreateModeratorDto): Promise<UserDocument> {
+    const type =
+      dto.role === Role.HOTEL_MODERATOR
+        ? ProviderType.HOTEL
+        : ProviderType.AIRLINE;
+    if (!(await this.providers.exists(type, dto.providerId))) {
+      throw new NotFoundException(`The ${type} does not exist`);
+    }
+    return this.users.createModerator({
+      name: dto.name,
+      email: dto.email,
+      role: dto.role,
+      temporaryPassword: dto.temporaryPassword,
+      assignedProvider: { type, id: new Types.ObjectId(dto.providerId) },
+    });
+  }
+
+  async listAccounts(query: ListAccountsQueryDto): Promise<AccountsPageDto> {
+    const filter: FilterQuery<User> = {};
+    if (query.role) filter.role = query.role;
+    if (query.status) filter.status = query.status;
+    if (query.search) {
+      const pattern = { $regex: escapeRegex(query.search), $options: 'i' };
+      filter.$or = [{ name: pattern }, { email: pattern }];
+    }
+
+    const { rows, total } = await this.users.list(
+      filter,
+      query.page,
+      PAGE_SIZE,
+    );
+    return {
+      data: rows.map((user) => ({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        registrationDate: user.createdAt,
+      })),
+      ...pageMeta(query.page, total),
+    };
+  }
+
+  async resetPassword(
+    actorId: string,
+    id: string,
+    temporaryPassword: string,
+  ): Promise<void> {
+    await this.findManagedAccount(id);
+    await this.users.setPassword(id, await hashPassword(temporaryPassword), {
+      mustChangePassword: true,
+    });
+    await this.sessions.revokeAllForUser(id);
+    await this.audit.record({
+      actorId,
+      action: 'ACCOUNT_PASSWORD_RESET',
+      targetType: 'account',
+      targetId: id,
+    });
+  }
+
+  async suspend(actorId: string, id: string): Promise<void> {
+    await this.findManagedAccount(id);
+    const updated = await this.users.transitionStatus(
+      id,
+      AccountStatus.ACTIVE,
+      AccountStatus.SUSPENDED,
+    );
+    if (!updated) throw new ConflictException('Account is not active');
+
+    await this.sessions.revokeAllForUser(id);
+    await this.audit.record({
+      actorId,
+      action: 'ACCOUNT_SUSPENDED',
+      targetType: 'account',
+      targetId: id,
+    });
+    await this.notifications.publish({
+      type: 'ACCOUNT_SUSPENDED',
+      userId: id,
+    });
+  }
+
+  async reactivate(actorId: string, id: string): Promise<void> {
+    await this.findManagedAccount(id);
+    const updated = await this.users.transitionStatus(
+      id,
+      AccountStatus.SUSPENDED,
+      AccountStatus.ACTIVE,
+    );
+    if (!updated) throw new ConflictException('Account is not suspended');
+
+    await this.audit.record({
+      actorId,
+      action: 'ACCOUNT_REACTIVATED',
+      targetType: 'account',
+      targetId: id,
+    });
+    await this.notifications.publish({
+      type: 'ACCOUNT_REACTIVATED',
+      userId: id,
+    });
+  }
+
+  async setProviderActive(
+    actorId: string,
+    type: ProviderType,
+    id: string,
+    active: boolean,
+  ): Promise<void> {
+    const result = await this.providers.setActive(type, id, active);
+    if (result === 'not_found') {
+      throw new NotFoundException(`The ${type} does not exist`);
+    }
+    if (result === 'unchanged') {
+      throw new ConflictException(
+        `The ${type} is already ${active ? 'active' : 'deactivated'}`,
+      );
+    }
+
+    await this.audit.record({
+      actorId,
+      action: active ? 'PROVIDER_REACTIVATED' : 'PROVIDER_DEACTIVATED',
+      targetType: type,
+      targetId: id,
+    });
+    await this.notifications.publish({
+      type: active ? 'PROVIDER_REACTIVATED' : 'PROVIDER_DEACTIVATED',
+      providerType: type,
+      providerId: id,
+    });
+  }
+
+  async listBookings(query: ListBookingsQueryDto) {
+    if (query.from && query.to && query.from > query.to) {
+      throw new BadRequestException('from must not be after to');
+    }
+    const { rows, total } = await this.bookings.list({
+      type: query.type,
+      status: query.status,
+      from: query.from,
+      to: query.to,
+      page: query.page,
+      pageSize: PAGE_SIZE,
+    });
+    return { data: rows, ...pageMeta(query.page, total) };
+  }
+
+  /** ACC-07a, ACC-15, ACC-16 cover users and moderators, not other admins. */
+  private async findManagedAccount(id: string): Promise<UserDocument> {
+    const account = await this.users.findById(id);
+    if (!account) throw new NotFoundException('Account not found');
+    if (account.role === Role.ADMIN) {
+      throw new ForbiddenException('Admin accounts cannot be managed here');
+    }
+    return account;
+  }
+}
