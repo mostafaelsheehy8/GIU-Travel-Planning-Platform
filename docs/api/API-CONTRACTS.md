@@ -62,26 +62,30 @@ The Authentication/Administration owner should publish the agreed session/cookie
 
 Record each agreed decision here with date, decision, owner, and affected modules. Do not let individual modules make incompatible assumptions.
 
-### Proposed by Member 1 (2026-11-06), awaiting team agreement
+### Proposed by Member 1 (2026-11-06), not yet agreed
 
-| Decision | Affected modules |
-|---|---|
-| Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | All clients |
-| ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Frontend |
-| ACC-04: login returns the `role`; the frontend chooses the role's home page. | Frontend |
-| ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Admin |
-| Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Admin |
+Nothing below is agreed until the team closes Jira GPS-51. Target dates come from GPS-12 where it sets one; "With GPS-51" means it has no date of its own.
+
+| Decision | Decision owner | Must agree | Target |
+|---|---|---|---|
+| Shared error shape: `statusCode`, `message`, `error`, and `details: [{ field, messages }]` on validation failures. | Member 1 (Mostafa Elsheehy) | Member 6 (Ahmed) | 07 Nov (GPS-12) |
+| Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | Member 1 | All members | With GPS-51 |
+| ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Member 1 | All members | With GPS-51 |
+| ACC-04: login returns the `role`; the frontend chooses the role's home page. | Member 1 | All members | With GPS-51 |
+| ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Member 1 | All members | With GPS-51 |
+| Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Member 1 | All members | With GPS-51 |
 
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
 
 ```ts
-import { Public, Roles, CurrentUser, AuthenticatedUser } from '../auth/decorators';
+import { OptionalAuth, Public, Roles, CurrentUser, AuthenticatedUser } from '../auth/decorators';
 import { assertOwnerOrThrow, assertProviderModeratorOrThrow } from '../auth/ownership';
 import { AccountStatus, ProviderType, Role } from '../users/user.enums';
 
-@Public()                       // open a route to guests
+@Public()                       // open to guests; no user is attached
+@OptionalAuth()                 // open to guests; the user is attached if logged in
 @Roles(Role.AIRLINE_MODERATOR)  // limit a route to roles
 myRoute(@CurrentUser() user: AuthenticatedUser) {
   assertOwnerOrThrow(user, booking.userId, { allowAdmin: true }); // 403 unless owner or admin
@@ -91,11 +95,24 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 - **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
 - **Roles:** `USER`, `ADMIN`, `HOTEL_MODERATOR`, `AIRLINE_MODERATOR`.
-- **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`. Members 7 and 8: hide posts and public itineraries of `DEACTIVATED` users and show their comments and reviews as "Deleted user" (ACC-12).
+- **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
 - **Status codes:** 401 not logged in or session expired; 403 wrong role, not the owner, or a password change is required; 423 account locked.
+- **Guest access (ACC-10):** book, review and post routes stay login-only, so guests get 401. Use `@OptionalAuth()` for pages that differ by viewer.
 - **Reference other users** with `MongooseSchema.Types.ObjectId` in `@Prop`. Using `Types.ObjectId` there stores plain strings.
 
-**What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`:
+**Content visibility (ACC-12, ACC-16).** For `DEACTIVATED` authors:
+
+| Owner | Must do |
+|---|---|
+| Member 5 (Mohamed Nazmy) | Show their reviews as "Deleted user" |
+| Member 7 (Baraa Tantawy) | Hide their public itineraries |
+| Member 8 (Ali Sherif) | Hide their posts; show their comments as "Deleted user" |
+
+`SUSPENDED` authors' content stays visible unless hidden through GEN-10.
+
+**Provider-active contract (ACC-15).** Members 2 (Kareem Hany) and 4 (Mostafa Ayman) own the active flag on airlines and hotels. Member 2 and Member 5 hide inactive providers from search, and Members 3 (Ali Issa) and 5 refuse new bookings for them. Existing Confirmed bookings stay valid.
+
+**What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`. Agreement target for all of these: with GPS-51.
 
 | Owner | Interface | Used by |
 |---|---|---|
@@ -104,6 +121,8 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 | Members 3, 5 | `AdminBookingsSource`: `list` | ACC-17 |
 | Member 6 | `CurrencyCatalog`: `isSupported` | ACC-09 |
 | Member 6 | `Notifications`: `publish`; `AuditLog`: `record` | ACC-15, ACC-16, GEN-01, GEN-07 |
+
+**Admin routes owned elsewhere (Jira GPS-11):** Member 8 owns `/api/admin/reports` and `/api/admin/content`; Member 6 owns `/api/admin/audit-logs`.
 
 
 ## 8. Updated project-description clarifications (2026-11-04)

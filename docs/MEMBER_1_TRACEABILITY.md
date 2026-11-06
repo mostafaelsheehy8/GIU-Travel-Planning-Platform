@@ -2,7 +2,9 @@
 
 Status as of 2026-11-06. **Done** means implemented and tested inside this module. **Partial** means this module's side is done, but the requirement needs another member's module to be complete.
 
-Test files: `backend/test/auth.e2e-spec.ts` (auth), `backend/test/users-admin.e2e-spec.ts` (users-admin), `backend/src/auth/ownership.spec.ts` (ownership).
+Allocation source: Jira GPS-4. **This code was written before team sign-off (GPS-51) and must not be merged until the team approves it.** No status here means the team has accepted it.
+
+Test files: `backend/test/auth.e2e-spec.ts` (auth), `backend/test/users-admin.e2e-spec.ts` (users-admin), `backend/src/auth/ownership.spec.ts` (ownership), `backend/src/auth/guards/jwt-auth.guard.spec.ts` (guard).
 
 | ID | Acceptance criterion (summary; see workbook for full text) | Implementation | Endpoint(s) | Tests | Status |
 |---|---|---|---|---|---|
@@ -13,12 +15,12 @@ Test files: `backend/test/auth.e2e-spec.ts` (auth), `backend/test/users-admin.e2
 | ACC-07a | Admin sets temporary password; new password required at next login | `admin/admin.service.ts`, `auth/guards/jwt-auth.guard.ts` | `POST /api/admin/users/:id/reset-password` | users-admin: ACC-07a | Done |
 | ACC-08 | Change password with current password and valid new one | `auth/auth.service.ts` | `PATCH /api/auth/change-password` | auth: ACC-08 | Done |
 | ACC-09 | Edit name, phone, preferred currency; save only if all valid | `users/users.service.ts`, `users/dto/update-profile.dto.ts` | `PATCH /api/users/me` | users-admin: ACC-09 | Partial: needs Member 6 currency list |
-| ACC-10 | Send guest to login and return them to the action | Guard returns 401 | All protected routes | auth: ACC-04 | Partial: redirect belongs to the Milestone 2 frontend |
+| ACC-10 | Send guest to login and return them to the action | Guard returns 401 | All protected routes | auth: ACC-04 | Partial: redirect belongs to the Milestone 2 frontend (proposed; see `docs/api/API-CONTRACTS.md`) |
 | ACC-11 | Bookings and private itineraries restricted to owner | `auth/ownership.ts` | `GET /api/users/me` | ownership; users-admin | Partial: Members 3, 5, 7 must call the helper |
-| ACC-12 | Deactivate after confirmation; blocked by upcoming Confirmed bookings; content hidden | `users/users.service.ts` | `DELETE /api/users/me` | users-admin: ACC-12 | Partial: needs Members 3, 5 (booking check), 7, 8 (hide content) |
+| ACC-12 | Deactivate after confirmation; blocked by upcoming Confirmed bookings; content hidden | `users/users.service.ts` | `DELETE /api/users/me` | users-admin: ACC-12 | Partial: needs Members 3, 5 (booking check), 5, 7, 8 (hide content, "Deleted user") |
 | ACC-13 | Admin creates moderator linked to one provider; change password at first login | `admin/admin.service.ts` | `POST /api/admin/moderators` | users-admin: ACC-13 | Partial: needs Members 2, 4 provider lookup |
 | ACC-14 | Paginated account list with search and filters | `admin/admin.service.ts` | `GET /api/admin/accounts` | users-admin: ACC-14 | Done |
-| ACC-15 | Suspend moderators; deactivate providers; hidden from search; notifications | `admin/admin.service.ts` | `PATCH /api/admin/accounts/:id/suspend`, `/reactivate`, `PATCH /api/admin/providers/:type/:id/deactivate`, `/reactivate` | users-admin: ACC-15 | Partial: needs Members 2, 4 (providers), 6 (notifications) |
+| ACC-15 | Suspend moderators; deactivate providers; hidden from search; notifications | `admin/admin.service.ts` | `PATCH /api/admin/accounts/:id/suspend`, `/reactivate`, `PATCH /api/admin/providers/:type/:id/deactivate`, `/reactivate` | users-admin: ACC-15 | Partial: needs Members 2, 4 (providers), 2, 3, 5 (search and booking checks), 6 (notifications) |
 | ACC-16 | Suspend and reactivate users; bookings stay valid | `admin/admin.service.ts` | `PATCH /api/admin/accounts/:id/suspend`, `/reactivate` | users-admin: ACC-15 and ACC-16 | Done |
 | ACC-17 | Read-only list of all bookings with filters | `admin/admin.service.ts` | `GET /api/admin/bookings` | users-admin: ACC-17 | Partial: needs Members 3, 5 data |
 | ACC-18 | Admins created only by seeding | `scripts/seed-admin.ts`, `users/users.service.ts` | `npm run seed:admin` | users-admin: ACC-18; auth: ACC-01 | Done |

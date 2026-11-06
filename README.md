@@ -59,7 +59,7 @@ npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
 
 Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
 
-Other modules should follow the authentication contract in [`API-CONTRACTS.md`](API-CONTRACTS.md).
+Other modules should follow the authentication contract in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
 
 ## Team workflow
 
@@ -86,7 +86,7 @@ backend/       NestJS API
   .env.example Environment variable template
 docs/          Official course specification, requirements and team handbook
 AI_PROMPTS.txt Shared instructions for AI-assisted work
-API-CONTRACTS.md Shared integration contracts to complete as a team
+docs/api/API-CONTRACTS.md Shared integration contracts to complete as a team
 ```
 
 Feature modules should be added under `backend/src/` as the team agrees on the module structure. Avoid creating duplicate implementations of shared concerns such as authentication, notifications, validation, logging, and error handling.
