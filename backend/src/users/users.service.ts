@@ -1,0 +1,208 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { FilterQuery, Model } from 'mongoose';
+import { RegisterDto } from '../auth/dto/auth.dto';
+import { hashPassword } from '../auth/password';
+import { SessionsService } from '../auth/sessions/sessions.service';
+import {
+  BOOKING_ACTIVITY,
+  BookingActivity,
+  CURRENCY_CATALOG,
+  CurrencyCatalog,
+} from '../integration/integration.ports';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ProviderAssignment, User, UserDocument } from './schemas/user.schema';
+import { AccountStatus, Role } from './user.enums';
+
+export const MAX_FAILED_LOGINS = 5;
+export const LOCK_DURATION_MS = 15 * 60 * 1000;
+
+function isDuplicateKey(error: unknown): boolean {
+  return (error as { code?: number })?.code === 11000;
+}
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @InjectModel(User.name) private readonly users: Model<User>,
+    private readonly sessions: SessionsService,
+    @Inject(CURRENCY_CATALOG) private readonly currencies: CurrencyCatalog,
+    @Inject(BOOKING_ACTIVITY) private readonly bookings: BookingActivity,
+  ) {}
+
+  findById(id: string): Promise<UserDocument | null> {
+    return this.users.findById(id);
+  }
+
+  findByIdWithPassword(id: string): Promise<UserDocument | null> {
+    return this.users.findById(id).select('+passwordHash');
+  }
+
+  findByEmailWithPassword(email: string): Promise<UserDocument | null> {
+    return this.users.findOne({ email }).select('+passwordHash');
+  }
+
+  async register(dto: RegisterDto): Promise<UserDocument> {
+    return this.createAccount({
+      name: dto.name,
+      email: dto.email,
+      passwordHash: await hashPassword(dto.password),
+      role: Role.USER,
+      consentAcceptedAt: new Date(),
+    });
+  }
+
+  /** Temporary password: the moderator must replace it at first login (ACC-13). */
+  async createModerator(input: {
+    name: string;
+    email: string;
+    temporaryPassword: string;
+    role: Role;
+    assignedProvider: ProviderAssignment;
+  }): Promise<UserDocument> {
+    return this.createAccount({
+      name: input.name,
+      email: input.email,
+      passwordHash: await hashPassword(input.temporaryPassword),
+      role: input.role,
+      mustChangePassword: true,
+      assignedProvider: input.assignedProvider,
+    });
+  }
+
+  /** ACC-18: idempotent, and the only way an admin account can be created. */
+  async seedAdmin(input: {
+    name: string;
+    email: string;
+    password: string;
+  }): Promise<'created' | 'exists'> {
+    const email = input.email.trim().toLowerCase();
+    if (await this.users.exists({ email })) return 'exists';
+    await this.createAccount({
+      name: input.name,
+      email,
+      passwordHash: await hashPassword(input.password),
+      role: Role.ADMIN,
+    });
+    return 'created';
+  }
+
+  /** Returns true when this failure locked the account (ACC-05). */
+  async recordFailedLogin(id: string): Promise<boolean> {
+    // A lock that has run out starts a fresh count.
+    await this.users.updateOne(
+      { _id: id, lockedUntil: { $ne: null, $lte: new Date() } },
+      { failedLoginAttempts: 0, lockedUntil: null },
+    );
+    const user = await this.users.findByIdAndUpdate(
+      id,
+      { $inc: { failedLoginAttempts: 1 } },
+      { new: true },
+    );
+    if (!user || user.failedLoginAttempts < MAX_FAILED_LOGINS) return false;
+
+    await this.users.updateOne(
+      { _id: id },
+      { lockedUntil: new Date(Date.now() + LOCK_DURATION_MS) },
+    );
+    return true;
+  }
+
+  async resetLoginFailures(id: string): Promise<void> {
+    await this.users.updateOne(
+      { _id: id },
+      { failedLoginAttempts: 0, lockedUntil: null },
+    );
+  }
+
+  async setPassword(
+    id: string,
+    passwordHash: string,
+    options: { mustChangePassword: boolean },
+  ): Promise<void> {
+    await this.users.updateOne(
+      { _id: id },
+      {
+        passwordHash,
+        mustChangePassword: options.mustChangePassword,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    );
+  }
+
+  async updateProfile(
+    id: string,
+    dto: UpdateProfileDto,
+  ): Promise<UserDocument> {
+    if (
+      dto.preferredCurrency &&
+      !(await this.currencies.isSupported(dto.preferredCurrency))
+    ) {
+      throw new BadRequestException('preferredCurrency is not supported');
+    }
+    const user = await this.users.findByIdAndUpdate(id, dto, { new: true });
+    if (!user) throw new NotFoundException('Account not found');
+    return user;
+  }
+
+  /** ACC-12. Other modules hide this user's content based on the status. */
+  async deactivateSelf(id: string): Promise<void> {
+    if (await this.bookings.hasUpcomingConfirmedBookings(id)) {
+      throw new ConflictException(
+        'Account cannot be deactivated while it has upcoming confirmed bookings',
+      );
+    }
+    await this.users.updateOne(
+      { _id: id },
+      { status: AccountStatus.DEACTIVATED },
+    );
+    await this.sessions.revokeAllForUser(id);
+  }
+
+  /** Moves an account between statuses; null if it is not in the expected one. */
+  async transitionStatus(
+    id: string,
+    from: AccountStatus,
+    to: AccountStatus,
+  ): Promise<UserDocument | null> {
+    return this.users.findOneAndUpdate(
+      { _id: id, status: from },
+      { status: to },
+      { new: true },
+    );
+  }
+
+  async list(
+    filter: FilterQuery<User>,
+    page: number,
+    pageSize: number,
+  ): Promise<{ rows: UserDocument[]; total: number }> {
+    const [rows, total] = await Promise.all([
+      this.users
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize),
+      this.users.countDocuments(filter),
+    ]);
+    return { rows, total };
+  }
+
+  private async createAccount(data: Partial<User>): Promise<UserDocument> {
+    try {
+      return await this.users.create(data);
+    } catch (error) {
+      if (isDuplicateKey(error)) {
+        throw new ConflictException('Email is already registered');
+      }
+      throw error;
+    }
+  }
+}
