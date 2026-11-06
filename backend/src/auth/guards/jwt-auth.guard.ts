@@ -15,6 +15,7 @@ import {
   ALLOW_PENDING_PASSWORD_KEY,
   AuthenticatedUser,
   IS_PUBLIC_KEY,
+  OPTIONAL_AUTH_KEY,
 } from '../decorators';
 import { SessionsService } from '../sessions/sessions.service';
 
@@ -34,7 +35,16 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest();
-    const user = await this.authenticate(request.cookies?.[ACCESS_COOKIE]);
+    const token = request.cookies?.[ACCESS_COOKIE];
+
+    if (this.reflector.getAllAndOverride<boolean>(OPTIONAL_AUTH_KEY, targets)) {
+      const viewer = await this.authenticateOrGuest(token);
+      // A temporary password grants nothing beyond a guest until it is changed.
+      if (viewer && !viewer.mustChangePassword) request.user = viewer;
+      return true;
+    }
+
+    const user = await this.authenticate(token);
 
     const allowed = this.reflector.getAllAndOverride<boolean>(
       ALLOW_PENDING_PASSWORD_KEY,
@@ -46,6 +56,17 @@ export class JwtAuthGuard implements CanActivate {
 
     request.user = user;
     return true;
+  }
+
+  private async authenticateOrGuest(
+    token?: string,
+  ): Promise<AuthenticatedUser | undefined> {
+    try {
+      return await this.authenticate(token);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) return undefined;
+      throw error;
+    }
   }
 
   private async authenticate(token?: string): Promise<AuthenticatedUser> {

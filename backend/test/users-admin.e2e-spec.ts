@@ -66,6 +66,9 @@ describe('Users and administration', () => {
 
     it.each([
       ['blank name', { name: '  ' }],
+      ['null name', { name: null }],
+      ['null phone', { phone: null }],
+      ['null currency', { preferredCurrency: null }],
       ['invalid phone', { phone: 'call-me' }],
       ['malformed currency', { preferredCurrency: 'egp' }],
       ['unsupported currency', { preferredCurrency: 'XXX' }],
@@ -482,6 +485,15 @@ describe('Users and administration', () => {
   });
 
   describe('ACC-18 admin seeding', () => {
+    it('refuses an email that belongs to a non-admin account', async () => {
+      const { email } = await registerUser(ctx);
+      await expect(
+        ctx.app
+          .get(UsersService)
+          .seedAdmin({ name: 'Other', email, password: 'Different-pass1' }),
+      ).rejects.toThrow('non-admin');
+    });
+
     it('is idempotent and keeps the existing password', async () => {
       const result = await ctx.app.get(UsersService).seedAdmin({
         name: 'Other',

@@ -83,7 +83,11 @@ export class UsersService {
     password: string;
   }): Promise<'created' | 'exists'> {
     const email = input.email.trim().toLowerCase();
-    if (await this.users.exists({ email })) return 'exists';
+    const existing = await this.users.findOne({ email });
+    if (existing && existing.role !== Role.ADMIN) {
+      throw new ConflictException(`${email} belongs to a non-admin account`);
+    }
+    if (existing) return 'exists';
     await this.createAccount({
       name: input.name,
       email,

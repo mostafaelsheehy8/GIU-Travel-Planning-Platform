@@ -61,6 +61,21 @@ describe('Authentication', () => {
         .expect(400);
     });
 
+    it('names the failing field in each validation message', async () => {
+      const res = await ctx
+        .http()
+        .post('/api/auth/register')
+        .send({ ...valid(), email: 'bad', password: 'weak', consent: false })
+        .expect(400);
+      expect(res.body).toMatchObject({
+        statusCode: 400,
+        message: 'Validation failed',
+        error: 'Bad Request',
+      });
+      const fields = res.body.details.map((d: { field: string }) => d.field);
+      expect(fields.sort()).toEqual(['consent', 'email', 'password']);
+    });
+
     it('accepts an 8-character password at the boundary', async () => {
       await ctx
         .http()

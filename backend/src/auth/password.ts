@@ -6,9 +6,13 @@ import { IsString, Matches, MinLength } from 'class-validator';
 export function IsValidPassword(): PropertyDecorator {
   return applyDecorators(
     IsString(),
-    MinLength(8, { message: 'password must have at least 8 characters' }),
-    Matches(/\p{L}/u, { message: 'password must include at least one letter' }),
-    Matches(/\p{Nd}/u, { message: 'password must include at least one digit' }),
+    MinLength(8, { message: '$property must have at least 8 characters' }),
+    Matches(/\p{L}/u, {
+      message: '$property must include at least one letter',
+    }),
+    Matches(/\p{Nd}/u, {
+      message: '$property must include at least one digit',
+    }),
   );
 }
 
