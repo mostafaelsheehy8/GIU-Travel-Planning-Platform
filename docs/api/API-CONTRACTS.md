@@ -135,9 +135,12 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 `SUSPENDED` authors' content stays visible unless hidden through GEN-10.
 
-**Provider-active contract (ACC-15), proposed.** Mostafa Elsheehy chose this; Members 2, 3, 4 and 5 still have to agree.
+**Provider-active contract (ACC-13, ACC-15), proposed.** Mostafa Elsheehy chose this; Members 2, 3, 4 and 5 still have to agree.
 
-- Members 2 (Kareem Elayouty) and 4 (Mostafa Ayman) keep the active flag on airlines and hotels and implement `ProviderDirectory`, including `isActive`.
+- Members 2 (Kareem Elayouty) and 4 (Mostafa Ayman) keep an `isActive` field on airlines and hotels, and each expose two service methods:
+  - `findById(id)`: returns the record including `isActive`, or `null` if it does not exist.
+  - `setActive(id, isActive)`: updates the flag.
+- Member 1 writes the `ProviderDirectory` adapter over those methods, so Members 2 and 4 do not implement that interface.
 - Members 3 (Ali Issa) and 5 (Mohamed Nazmy) call `ProviderStatusService.assertBookable(type, id)` before a new booking. It returns 404 for an unknown provider and 409 for a deactivated one, and the service is available everywhere through the global `IntegrationModule`.
 - Members 2 and 5 exclude inactive providers in their own search queries.
 - Existing Confirmed bookings stay valid.
@@ -146,7 +149,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 | Owner | Interface | Used by |
 |---|---|---|
-| Members 2, 4 | `ProviderDirectory`: `exists`, `isActive`, `setActive` | ACC-13, ACC-15 |
+| Members 2, 4 | `findById`, `setActive` on their services; Member 1 writes the `ProviderDirectory` adapter | ACC-13, ACC-15 |
 | Members 3, 5 | `BookingActivity`: `hasUpcomingConfirmedBookings` | ACC-12 |
 | Members 3, 5 | `AdminBookingsSource`: `list` | ACC-17 |
 | Member 6 | `CurrencyCatalog`: `isSupported` | ACC-09 |
