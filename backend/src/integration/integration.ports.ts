@@ -36,7 +36,9 @@ export interface AdminBookingsQuery {
 }
 
 export interface AdminBookingRow {
-  reference: string;
+  id: string;
+  /** Null until the booking is Confirmed. */
+  reference: string | null;
   type: BookingType;
   user: { id: string; name: string };
   provider: { id: string; name: string };
