@@ -29,8 +29,11 @@ export interface Payable {
   totalAmount: number;
   currency: string;
   holdExpiresAt: Date;
-  /** The airline or hotel id, for the provider-active check (ACC-15). */
-  providerId: string;
+  /**
+   * Every airline or hotel in the booking, for the provider-active check
+   * (ACC-15). One for a hotel; two for a round trip on different airlines.
+   */
+  providerIds: string[];
 }
 
 /**
