@@ -7,7 +7,6 @@ Read this before changing anything. It applies to every team member's AI tool.
 - Work only on the requirement IDs in the member's Jira task (project GPS). Ask for the task if you do not have it.
 - Milestone 1 is the NestJS backend, MongoDB/Mongoose, REST APIs and Swagger. Do not build a frontend or Bonus requirements.
 - Do not invent business rules. If something is unspecified, say so and ask.
-- Do not write dependent code until the team has closed Jira GPS-51.
 
 ## Sources, in order of authority
 
@@ -15,13 +14,6 @@ Read this before changing anything. It applies to every team member's AI tool.
 2. `docs/Official_Project_Specification.pdf`: architecture, endpoints and project rules.
 3. The member's Jira task: ownership, branch and coordination.
 4. `docs/api/API-CONTRACTS.md`: agreed team contracts.
-
-If `docs/api/API-CONTRACTS.md` is not on your branch, the auth work is not merged yet. Read it with:
-
-```bash
-git fetch origin
-git show origin/feature/ACC-01-user-registration:docs/api/API-CONTRACTS.md
-```
 
 ## Authentication
 

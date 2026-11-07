@@ -127,6 +127,19 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | Member 2 owns the single `GET /api/flights/search` handler and a shared `SearchFlightsDto`. Member 3 adds the round-trip and passenger fields (FLT-12). | Members 2, 3 | Member 7 |
 | When a flight is cancelled, Member 3's `cancelAllForFlight` cancels bookings, releases holds and notifies passengers. Member 2 notifies passengers of schedule changes. | Members 2, 3 | Member 6 |
 
+**Airlines, hotels and booking lists**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Airline code format is `/^[A-Z0-9]{2,3}$/`. The duplicate flight check uses the local departure date. | Member 2 | Member 3 |
+| HTL-12: a minimum price above the maximum returns 400, the same as FLT-15. | Member 5 | Member 7 |
+| Date-only rules, such as hotel check-in, cancellation and Completed, use `YYYY-MM-DD` and today's date in Africa/Cairo: `PLATFORM_TIME_ZONE` and `todayInPlatformZone()` in `backend/src/common/time.ts`. | Member 5 | Member 7 |
+| A deactivated provider's details (`GET /api/hotels/:id`, `GET /api/flights/:id`) return 200 with `isActive: false` and no available rooms, not 404. New bookings are still refused. | Members 2, 5 | Members 3, 7 |
+| Booking history (FLT-25, HTL-20): Pending Payment shows in Upcoming while the hold is active, with no reference yet. Expired is hidden from all three groups and stays in the database. | Members 3, 5 | |
+| ACC-17 shows every booking, including Pending Payment and Expired with `reference: null`. | Member 1 | Members 3, 5 |
+| Members 3 and 5 each write their own `BookingActivity` and `AdminBookingsSource`, and Member 1's adapter combines them. Each `list(query)` sorts by `dates.start` descending, then `id`, and returns its full total. For page N, the adapter requests page 1 with page size N x 10 from each source, merges, sorts and cuts out page N. | Members 1, 3, 5 | |
+| Show content authors with `toPublicAuthor(user)` from `backend/src/users/public-author.ts`, using populate with `name status`. Never return an author's email. | Members 5, 7, 8 | |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -152,7 +165,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 - **Guest access (ACC-10):** book, review and post routes stay login-only, so guests get 401. Use `@OptionalAuth()` for pages that differ by viewer.
 - **Reference other users** with `MongooseSchema.Types.ObjectId` in `@Prop`. Using `Types.ObjectId` there stores plain strings.
 
-**Content visibility (ACC-12, ACC-16).** For `DEACTIVATED` authors:
+**Content visibility (ACC-12, ACC-16).** Use `toPublicAuthor(user)`. For `DEACTIVATED` authors:
 
 | Owner | Must do |
 |---|---|
