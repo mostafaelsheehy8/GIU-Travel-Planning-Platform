@@ -9,7 +9,6 @@ This repository is the shared team repository for the GIU Travel Planning and Bo
 Before implementing a requirement, consult the official files in [`docs/`](docs/):
 - `Official_Project_Specification.pdf` (updated highlighted revision, received 2026-11-04)
 - `Official_Requirements.xlsx` (Mandatory and Bonus sheets)
-- `8_Member_Handbook.docx` (team allocation and implementation guidance)
 
 The updated project specification supplied on 2026-11-04 replaces the earlier project-description PDF. The official requirements workbook remains the authority for individual requirement descriptions and acceptance criteria. The updated specification controls architecture, milestone scope, endpoint mappings, and project-wide rules. The official specification and requirements workbook take precedence over this README and any proposed API contract. Do not implement Bonus requirements as mandatory work. UI-only requirements GEN-14 through GEN-17 are tracked for the frontend milestone.
 
@@ -71,7 +70,7 @@ backend/       NestJS API
   src/         Application source
   test/        Tests
   .env.example Environment variable template
-docs/          Official course specification, requirements and team handbook
+docs/          Official course specification and requirements
 AI_PROMPTS.txt Shared instructions for AI-assisted work
 API-CONTRACTS.md Shared integration contracts to complete as a team
 ```

@@ -5,7 +5,7 @@ Current scope: Milestone 1 — Backend & API only.
 
 SOURCE CONTROL
 1. Use the official project specification PDF and Official_Requirements.xlsx in /docs as the source of truth.
-2. Use 8_Member_Handbook.docx for the team's requirement allocation and member-specific guidance.
+2. Requirement allocation is tracked in the team's Jira project (GPS); each requirement ID has one primary owner.
 3. Do not browse the web or invent requirements unless the team explicitly asks for external research.
 4. Do not silently alter requirement wording or acceptance criteria.
 
