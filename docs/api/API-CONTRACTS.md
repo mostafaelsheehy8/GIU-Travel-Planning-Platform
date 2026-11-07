@@ -9,22 +9,37 @@
 - JSON request and response bodies unless an endpoint explicitly handles file upload.
 - Document every endpoint in Swagger/OpenAPI.
 - Use DTOs and server-side validation; reject unknown fields.
-- Agree on pagination, filtering and sorting parameters before modules implement list endpoints.
+- Pagination (GEN-05): the `page` query parameter starts at 1, the page size is 10, and responses are `{ data, page, pageSize, total, totalPages }`. Filtering and sorting parameters are still to be agreed for each list.
 
-## 2. Error response proposal
+## 2. Error responses
 
-Agree on one shared format. Proposed shape:
+Decision recorded 2026-11-07; see section 7 for its status. Every error from an `HttpException` uses this shape:
+
+```json
+{
+  "statusCode": 401,
+  "message": "Authentication required",
+  "error": "Unauthorized"
+}
+```
+
+Validation failures use the same shape and add `details`, with one entry per failing field:
 
 ```json
 {
   "statusCode": 400,
   "message": "Validation failed",
   "error": "Bad Request",
-  "details": []
+  "details": [
+    { "field": "email", "messages": ["email must be an email"] }
+  ]
 }
 ```
 
-Do not return stack traces or secrets to clients.
+- `details` appears only on validation failures. The global `ValidationPipe` in `backend/src/app.setup.ts` produces it, so modules need no extra code.
+- **401** means not logged in or the session expired. **403** means logged in but not allowed.
+- Document errors in Swagger with `ApiErrors` from `backend/src/common/api-errors.ts`.
+- Do not return stack traces or secrets to clients.
 
 ## 3. Authentication and authorization
 
@@ -62,13 +77,23 @@ The Authentication/Administration owner should publish the agreed session/cookie
 
 Record each agreed decision here with date, decision, owner, and affected modules. Do not let individual modules make incompatible assumptions.
 
+### Decided for Members 1 and 6 (2026-11-07)
+
+Mostafa Elsheehy decided these and answered for Member 6. **Ahmed has not confirmed them himself yet**, and he should review them because he owns GEN-02 and GEN-05.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Error, 401 and validation shapes as in section 2 (GPS-12). | Members 1, 6 | All |
+| Pagination shape as in section 1. | Member 6 | All list endpoints |
+| Member 6 seeds the attractions dataset with the GEN-12 reference data (specification section 5.1). | Member 6 | Member 7 |
+| Member 6 implements `CurrencyCatalog`, `Notifications` and `AuditLog` from `integration.ports.ts`. | Member 6 | Member 1 |
+
 ### Proposed by Member 1 (2026-11-06), not yet agreed
 
 Nothing below is agreed until the team closes Jira GPS-51. Target dates come from GPS-12 where it sets one; "With GPS-51" means it has no date of its own.
 
 | Decision | Decision owner | Must agree | Target |
 |---|---|---|---|
-| Shared error shape: `statusCode`, `message`, `error`, and `details: [{ field, messages }]` on validation failures. | Member 1 (Mostafa Elsheehy) | Member 6 (Ahmed) | 07 Nov (GPS-12) |
 | Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | Member 1 | All members | With GPS-51 |
 | ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Member 1 | All members | With GPS-51 |
 | ACC-04: login returns the `role`; the frontend chooses the role's home page. | Member 1 | All members | With GPS-51 |
@@ -110,13 +135,18 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 `SUSPENDED` authors' content stays visible unless hidden through GEN-10.
 
-**Provider-active contract (ACC-15).** Members 2 (Kareem Hany) and 4 (Mostafa Ayman) own the active flag on airlines and hotels. Member 2 and Member 5 hide inactive providers from search, and Members 3 (Ali Issa) and 5 refuse new bookings for them. Existing Confirmed bookings stay valid.
+**Provider-active contract (ACC-15), proposed.** Mostafa Elsheehy chose this; Members 2, 3, 4 and 5 still have to agree.
+
+- Members 2 (Kareem Elayouty) and 4 (Mostafa Ayman) keep the active flag on airlines and hotels and implement `ProviderDirectory`, including `isActive`.
+- Members 3 (Ali Issa) and 5 (Mohamed Nazmy) call `ProviderStatusService.assertBookable(type, id)` before a new booking. It returns 404 for an unknown provider and 409 for a deactivated one, and the service is available everywhere through the global `IntegrationModule`.
+- Members 2 and 5 exclude inactive providers in their own search queries.
+- Existing Confirmed bookings stay valid.
 
 **What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`. Agreement target for all of these: with GPS-51.
 
 | Owner | Interface | Used by |
 |---|---|---|
-| Members 2, 4 | `ProviderDirectory`: `exists`, `setActive` | ACC-13, ACC-15 |
+| Members 2, 4 | `ProviderDirectory`: `exists`, `isActive`, `setActive` | ACC-13, ACC-15 |
 | Members 3, 5 | `BookingActivity`: `hasUpcomingConfirmedBookings` | ACC-12 |
 | Members 3, 5 | `AdminBookingsSource`: `list` | ACC-17 |
 | Member 6 | `CurrencyCatalog`: `isSupported` | ACC-09 |
