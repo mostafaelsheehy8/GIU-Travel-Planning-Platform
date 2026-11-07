@@ -104,7 +104,7 @@ backend/       NestJS API
   .env.example Environment variable template
 docs/          Official course specification and requirements
 AI_PROMPTS.txt Shared instructions for AI-assisted work
-docs/api/API-CONTRACTS.md Shared integration contracts to complete as a team
+docs/api/API-CONTRACTS.md Shared integration contracts
 ```
 
 Feature modules should be added under `backend/src/` as the team agrees on the module structure. Avoid creating duplicate implementations of shared concerns such as authentication, notifications, validation, logging, and error handling.

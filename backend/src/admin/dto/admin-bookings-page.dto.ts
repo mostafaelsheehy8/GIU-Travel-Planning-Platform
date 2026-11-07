@@ -21,7 +21,11 @@ class BookingAmountDto {
 }
 
 export class AdminBookingRowDto {
-  reference!: string;
+  id!: string;
+
+  /** Null until the booking is Confirmed. */
+  @ApiProperty({ type: String, nullable: true })
+  reference!: string | null;
 
   @ApiProperty({ enum: ['flight', 'hotel'] })
   type!: BookingType;
