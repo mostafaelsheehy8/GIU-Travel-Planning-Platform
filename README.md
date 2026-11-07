@@ -52,14 +52,14 @@ See [`backend/.env.example`](backend/.env.example). Never commit `.env`, databas
 Recommended branches:
 - `main`: stable integration/release branch
 - `develop`: shared integration branch
-- `feature/member-1-auth`
-- `feature/member-2-flights`
-- `feature/member-3-flight-bookings`
-- `feature/member-4-hotels`
-- `feature/member-5-hotel-bookings`
-- `feature/member-6-payments`
-- `feature/member-7-itineraries`
-- `feature/member-8-blog`
+- `feature/ACC-01-user-registration`
+- `feature/FLT-03-flight-creation`
+- `feature/FLT-22-seat-hold`
+- `feature/HTL-03-room-management`
+- `feature/HTL-18-multi-room-hold`
+- `feature/PAY-01-stripe-payments`
+- `feature/ITN-05-itinerary-days`
+- `feature/BLG-01-create-post`
 
 Each member should commit to their feature branch and open a pull request into `develop`. Protect `main`; do not push unfinished work directly to it. Agree on branch protection and review rules as a team.
 
