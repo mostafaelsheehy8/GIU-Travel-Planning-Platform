@@ -98,6 +98,8 @@ Mostafa Elsheehy proposed these, and Mostafa reports that Member 6 (Ahmed) confi
 
 Nothing below is agreed until the team closes Jira GPS-51. Target dates come from GPS-12 where it sets one; "With GPS-51" means it has no date of its own.
 
+**Review so far:** Member 2 (Kareem Elayouty) agreed to every item below and to the provider-active contract in his design update of 2026-11-07. Members 3, 4, 5, 6, 7 and 8 have not replied here yet.
+
 | Decision | Decision owner | Must agree | Target |
 |---|---|---|---|
 | Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | Member 1 | All members | With GPS-51 |
@@ -105,6 +107,14 @@ Nothing below is agreed until the team closes Jira GPS-51. Target dates come fro
 | ACC-04: login returns the `role`; the frontend chooses the role's home page. | Member 1 | All members | With GPS-51 |
 | ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Member 1 | All members | With GPS-51 |
 | Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Member 1 | All members | With GPS-51 |
+
+### Decided by the team lead for Member 2 (2026-11-07)
+
+Mostafa Elsheehy decided these in reply to Member 2's design update. They are team decisions, not workbook rules, and they can change at GPS-51.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A cabin can be added after a flight has bookings: only on Scheduled flights, each category at most once per flight, with no effect on existing bookings. | Member 2 | Member 3 |
 
 ### Authentication contract for other modules (Member 1)
 
@@ -145,11 +155,11 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 - Members 2 (Kareem Elayouty) and 4 (Mostafa Ayman) keep an `isActive` field on airlines and hotels, and each expose two service methods:
   - `findById(id)`: returns the record including `isActive`, or `null` if it does not exist.
-  - `setActive(id, isActive)`: updates the flag.
+  - `setActive(id, isActive)`: updates the flag and returns `ProviderActiveResult` (`'changed'`, `'unchanged'` or `'not_found'`), which the adapter passes through.
 - Member 1 writes the `ProviderDirectory` adapter over those methods, so Members 2 and 4 do not implement that interface.
-- Members 3 (Ali Issa) and 5 (Mohamed Nazmy) call `ProviderStatusService.assertBookable(type, id)` before a new booking. It returns 404 for an unknown provider and 409 for a deactivated one, and the service is available everywhere through the global `IntegrationModule`.
+- Members 3 (Ali Issa) and 5 (Mohamed Nazmy) call `ProviderStatusService.assertBookable(type, id)` before a new booking. It returns 404 for an unknown provider and 409 for a deactivated one, and the service is available everywhere through the global `IntegrationModule`. It checks the provider only, so Member 3 also calls `FlightsService.findBookable(flightId, cabinId)`, which checks that the flight is Scheduled, has not departed, and has that cabin.
 - Members 2 and 5 exclude inactive providers in their own search queries.
-- Existing Confirmed bookings stay valid.
+- Existing Confirmed bookings stay valid, so a deactivated provider's moderator can still edit and cancel its flights. This is a team decision, not a workbook rule. A suspended moderator still cannot log in.
 
 **What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`. Agreement target for all of these: with GPS-51.
 
