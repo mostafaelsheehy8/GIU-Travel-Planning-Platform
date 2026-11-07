@@ -5,6 +5,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
+import { RefundsModule } from '../refunds/refunds.module';
+import { RefundsService } from '../refunds/refunds.service';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
@@ -17,7 +19,7 @@ import {
   PROVIDER_DIRECTORY,
   ProviderDirectory,
 } from './integration.ports';
-import { NOTIFIER } from './payment.ports';
+import { NOTIFIER, REFUNDS } from './payment.ports';
 import { ProviderStatusService } from './provider-status.service';
 
 const notIntegrated = (what: string, owner: string) => () => {
@@ -41,7 +43,8 @@ const providerDirectory: ProviderDirectory = {
 };
 
 const providers = [
-  // Member 6: GEN-12 currencies, GEN-01 notifications, GEN-07 audit log.
+  // Member 6: GEN-12 currencies, GEN-01 notifications, GEN-07 audit log,
+  // PAY-03 refunds.
   {
     provide: CURRENCY_CATALOG,
     inject: [ReferenceDataService],
@@ -52,6 +55,7 @@ const providers = [
   { provide: NOTIFICATIONS, useExisting: NotificationsService },
   { provide: NOTIFIER, useExisting: NotificationsService },
   { provide: AUDIT_LOG, useExisting: AuditLogService },
+  { provide: REFUNDS, useExisting: RefundsService },
   { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
   { provide: ADMIN_BOOKINGS, useValue: adminBookings },
   { provide: PROVIDER_DIRECTORY, useValue: providerDirectory },
@@ -60,7 +64,12 @@ const providers = [
 
 @Global()
 @Module({
-  imports: [ReferenceDataModule, NotificationsModule, AuditLogModule],
+  imports: [
+    ReferenceDataModule,
+    NotificationsModule,
+    AuditLogModule,
+    RefundsModule,
+  ],
   providers,
   exports: providers,
 })

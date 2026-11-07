@@ -14,7 +14,14 @@ import {
   PaymentTarget,
   ProviderPolicy,
 } from '../src/integration/payment.ports';
-import { STRIPE_GATEWAY } from '../src/payments/stripe.gateway';
+import {
+  STRIPE_GATEWAY,
+  StripeApiGateway,
+} from '../src/payments/stripe.gateway';
+import { HoldExpiryWorker } from '../src/payments/hold-expiry.worker';
+import { REFUNDS, Refunds } from '../src/integration/payment.ports';
+import { ConfigService } from '@nestjs/config';
+import Stripe from 'stripe';
 import { UsersService } from '../src/users/users.service';
 import {
   ADMIN,
@@ -59,7 +66,7 @@ class FakeBookings implements PaymentTarget {
   getPayable = jest.fn(async (id: string) => this.bookings.get(id) ?? null);
   getPolicies = jest.fn(async () => this.policies);
   confirmPaid = jest.fn();
-  expireHolds = jest.fn(async () => []);
+  expireHolds = jest.fn(async (): Promise<string[]> => []);
   findUserIdsWithUpcomingConfirmedBookings = jest.fn(async () => []);
 }
 
@@ -88,7 +95,9 @@ const hotels = new FakeBookings({
 })
 class FakeBookingsModule {}
 
+const WEBHOOK_SECRET = 'whsec_test_secret';
 let intentCount = 0;
+let refundCount = 0;
 const stripe = {
   createPaymentIntent: jest.fn(async () => {
     intentCount += 1;
@@ -98,7 +107,21 @@ const stripe = {
       status: 'requires_payment_method' as const,
     };
   }),
-  retrievePaymentIntent: jest.fn(),
+  retrievePaymentIntent: jest.fn(async (id: string) => ({
+    id,
+    clientSecret: `${id}_secret_abc`,
+    status: 'requires_payment_method' as string,
+  })),
+  cancelPaymentIntent: jest.fn(async () => 'canceled' as string),
+  createRefund: jest.fn(async () => {
+    refundCount += 1;
+    return { id: `re_test_${refundCount}`, status: 'pending' };
+  }),
+  // The real signature check, with a test webhook secret.
+  constructWebhookEvent: (rawBody: Buffer, signature: string) =>
+    new StripeApiGateway({
+      get: () => WEBHOOK_SECRET,
+    } as unknown as ConfigService).constructWebhookEvent(rawBody, signature),
 };
 
 /** PAY-01 and PAY-02 through HTTP, with the real app and a fake Stripe. */
@@ -143,6 +166,10 @@ describe('Payments and policies (e2e)', () => {
 
   beforeEach(() => {
     stripe.createPaymentIntent.mockClear();
+    stripe.cancelPaymentIntent.mockClear();
+    stripe.createRefund.mockClear();
+    flights.confirmPaid.mockReset();
+    flights.expireHolds.mockReset().mockResolvedValue([]);
     ctx.fakes.providers.exists.mockResolvedValue(true);
     ctx.fakes.providers.isActive.mockResolvedValue(true);
   });
@@ -441,6 +468,394 @@ describe('Payments and policies (e2e)', () => {
         .get('/api/payments/abc')
         .set('Cookie', user.cookie)
         .expect(400);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Webhook, retry, hold expiry (PAY-01, GEN-11) and refunds (PAY-03)
+  // -------------------------------------------------------------------------
+
+  /** A user with a policy-accepted flight booking and a started payment. */
+  async function startedPayment() {
+    const user = await newUser();
+    const bookingId = flights.add(user.id);
+    await accept(user.cookie, 'flight', bookingId).expect(200);
+    const res = await pay(user.cookie, 'flight', bookingId).expect(201);
+    const stored = await ctx.connection
+      .collection('payments')
+      .findOne({ _id: new Types.ObjectId(res.body.id) });
+    return {
+      user,
+      bookingId,
+      paymentId: res.body.id as string,
+      intentId: stored!.stripePaymentIntentId as string,
+    };
+  }
+
+  let eventCount = 0;
+  /** Sends a webhook signed the way Stripe signs it. */
+  function sendEvent(
+    type: string,
+    object: Record<string, unknown>,
+    id = `evt_${++eventCount}`,
+  ) {
+    const payload = JSON.stringify({
+      id,
+      object: 'event',
+      type,
+      data: { object },
+    });
+    const signature = Stripe.webhooks.generateTestHeaderString({
+      payload,
+      secret: WEBHOOK_SECRET,
+    });
+    return ctx
+      .http()
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('stripe-signature', signature)
+      .send(payload);
+  }
+
+  const paymentStatus = async (id: string) =>
+    (
+      await ctx.connection
+        .collection('payments')
+        .findOne({ _id: new Types.ObjectId(id) })
+    )?.status;
+
+  const notificationsOf = (userId: string, type: string) =>
+    ctx.connection
+      .collection('notifications')
+      .find({ userId: new Types.ObjectId(userId), type })
+      .sort({ _id: 1 })
+      .toArray();
+
+  describe('POST /api/payments/webhook (PAY-01)', () => {
+    it('needs no login but rejects a missing or wrong signature', async () => {
+      const payload = JSON.stringify({
+        id: 'evt_x',
+        type: 'payment_intent.succeeded',
+      });
+      const missing = await ctx
+        .http()
+        .post('/api/payments/webhook')
+        .set('Content-Type', 'application/json')
+        .send(payload)
+        .expect(400);
+      expect(missing.body.message).toBe('Missing Stripe-Signature header');
+
+      const forged = Stripe.webhooks.generateTestHeaderString({
+        payload,
+        secret: 'whsec_attacker',
+      });
+      const wrong = await ctx
+        .http()
+        .post('/api/payments/webhook')
+        .set('Content-Type', 'application/json')
+        .set('stripe-signature', forged)
+        .send(payload)
+        .expect(400);
+      expect(wrong.body).toMatchObject({
+        statusCode: 400,
+        message: 'Invalid Stripe signature',
+        error: 'Bad Request',
+      });
+    });
+
+    it('confirms the booking only after a verified success', async () => {
+      const { user, bookingId, paymentId, intentId } = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('confirmed');
+      expect(flights.confirmPaid).not.toHaveBeenCalled();
+
+      await sendEvent('payment_intent.succeeded', { id: intentId }).expect(
+        200,
+        {
+          received: true,
+        },
+      );
+      expect(flights.confirmPaid).toHaveBeenCalledWith(bookingId, paymentId);
+      const res = await ctx
+        .http()
+        .get(`/api/payments/${paymentId}`)
+        .set('Cookie', user.cookie)
+        .expect(200);
+      expect(res.body.status).toBe('Succeeded');
+    });
+
+    it('processes a repeated event only once', async () => {
+      const { intentId } = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('confirmed');
+      await sendEvent(
+        'payment_intent.succeeded',
+        { id: intentId },
+        'evt_repeat',
+      ).expect(200);
+      await sendEvent(
+        'payment_intent.succeeded',
+        { id: intentId },
+        'evt_repeat',
+      ).expect(200);
+      expect(flights.confirmPaid).toHaveBeenCalledTimes(1);
+    });
+
+    it('refunds in full when the payment succeeds after the hold expired', async () => {
+      const { user, bookingId, intentId } = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('not_payable');
+
+      await sendEvent('payment_intent.succeeded', { id: intentId }).expect(200);
+      expect(stripe.createRefund).toHaveBeenCalledWith({
+        paymentIntentId: intentId,
+        amount: 25_000,
+        metadata: expect.objectContaining({ bookingType: 'flight', bookingId }),
+        idempotencyKey: `refund-flight-${bookingId}`,
+      });
+      const refund = await ctx.connection
+        .collection('refunds')
+        .findOne({ bookingId: new Types.ObjectId(bookingId) });
+      expect(refund).toMatchObject({
+        reason: 'HOLD_EXPIRED',
+        amount: 25_000,
+        status: 'Pending',
+      });
+      expect(await notificationsOf(user.id, 'REFUND_UPDATED')).toHaveLength(1);
+    });
+
+    it('records a failed attempt, which the user can then retry', async () => {
+      const { user, paymentId, intentId } = await startedPayment();
+      await sendEvent('payment_intent.payment_failed', { id: intentId }).expect(
+        200,
+      );
+      expect(await paymentStatus(paymentId)).toBe('Failed');
+
+      const res = await ctx
+        .http()
+        .post(`/api/payments/${paymentId}/retry`)
+        .set('Cookie', user.cookie)
+        .expect(200);
+      expect(res.body).toMatchObject({
+        id: paymentId,
+        status: 'Pending',
+        clientSecret: `${intentId}_secret_abc`,
+      });
+      expect(stripe.createPaymentIntent).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores payments this platform did not create', async () => {
+      await sendEvent('payment_intent.succeeded', { id: 'pi_unknown' }).expect(
+        200,
+      );
+      expect(flights.confirmPaid).not.toHaveBeenCalled();
+    });
+
+    it('lets Stripe redeliver an event whose processing failed', async () => {
+      const { intentId } = await startedPayment();
+      flights.confirmPaid
+        .mockRejectedValueOnce(new Error('database down'))
+        .mockResolvedValue('confirmed');
+      await sendEvent(
+        'payment_intent.succeeded',
+        { id: intentId },
+        'evt_retry',
+      ).expect(500);
+      await sendEvent(
+        'payment_intent.succeeded',
+        { id: intentId },
+        'evt_retry',
+      ).expect(200);
+      expect(flights.confirmPaid).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('POST /api/payments/:id/retry (PAY-01)', () => {
+    const retry = (cookie: string, id: string) =>
+      ctx.http().post(`/api/payments/${id}/retry`).set('Cookie', cookie);
+
+    it('is refused once the hold has ended', async () => {
+      const { user, bookingId, paymentId } = await startedPayment();
+      flights.bookings.get(bookingId)!.holdExpiresAt = new Date(
+        Date.now() - 1000,
+      );
+      const res = await retry(user.cookie, paymentId).expect(409);
+      expect(res.body.message).toBe('The hold on this booking has expired');
+    });
+
+    it('is refused for a deactivated provider (ACC-15)', async () => {
+      const { user, paymentId } = await startedPayment();
+      ctx.fakes.providers.isActive.mockResolvedValue(false);
+      await retry(user.cookie, paymentId).expect(409);
+    });
+
+    it('is refused for a paid booking and for someone else', async () => {
+      const { user, paymentId, intentId } = await startedPayment();
+      const other = await newUser();
+      await retry(other.cookie, paymentId).expect(403);
+      flights.confirmPaid.mockResolvedValue('confirmed');
+      await sendEvent('payment_intent.succeeded', { id: intentId }).expect(200);
+      const res = await retry(user.cookie, paymentId).expect(409);
+      expect(res.body.message).toBe('This booking is already paid');
+    });
+  });
+
+  describe('Hold-expiry worker (GEN-11)', () => {
+    it('cancels the PaymentIntent of every booking whose hold expired', async () => {
+      const { user, bookingId, paymentId, intentId } = await startedPayment();
+      const unpaid = flights.add(user.id);
+      flights.expireHolds.mockResolvedValue([bookingId, unpaid]);
+
+      const cancelled = await ctx.app.get(HoldExpiryWorker).run(new Date());
+      expect(cancelled).toBe(1);
+      expect(flights.expireHolds).toHaveBeenCalled();
+      expect(hotels.expireHolds).toHaveBeenCalled();
+      expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith(intentId);
+      expect(await paymentStatus(paymentId)).toBe('Cancelled');
+
+      const res = await ctx
+        .http()
+        .post(`/api/payments/${paymentId}/retry`)
+        .set('Cookie', user.cookie)
+        .expect(409);
+      expect(res.body.message).toMatch(/hold expired/);
+    });
+
+    it('leaves a payment that succeeded just before the cancel', async () => {
+      const { bookingId, paymentId } = await startedPayment();
+      flights.expireHolds.mockResolvedValue([bookingId]);
+      stripe.cancelPaymentIntent.mockResolvedValueOnce('succeeded');
+      expect(await ctx.app.get(HoldExpiryWorker).run(new Date())).toBe(0);
+      expect(await paymentStatus(paymentId)).toBe('Pending');
+    });
+  });
+
+  describe('Refunds (PAY-03)', () => {
+    const refunds = () => ctx.app.get<Refunds>(REFUNDS);
+
+    async function paidBooking() {
+      const started = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('confirmed');
+      await sendEvent('payment_intent.succeeded', {
+        id: started.intentId,
+      }).expect(200);
+      return started;
+    }
+
+    it('issues nothing for a refund of 0', async () => {
+      const { bookingId } = await paidBooking();
+      const result = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        amount: 0,
+        reason: 'USER_CANCELLATION',
+      });
+      expect(result).toBeNull();
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+    });
+
+    it('issues a Stripe refund once, shows its status and notifies the user', async () => {
+      const { user, bookingId } = await paidBooking();
+      const input = {
+        bookingType: 'flight' as const,
+        bookingId,
+        amount: 12_500,
+        reason: 'USER_CANCELLATION' as const,
+      };
+      const first = await refunds().issueRefund(input);
+      expect(first).toMatchObject({
+        status: 'Pending',
+        amount: 12_500,
+        currency: 'USD',
+        reason: 'USER_CANCELLATION',
+      });
+      const again = await refunds().issueRefund(input);
+      expect(again!.id).toBe(first!.id);
+      expect(stripe.createRefund).toHaveBeenCalledTimes(1);
+      expect(await refunds().findForBooking('flight', bookingId)).toMatchObject(
+        {
+          id: first!.id,
+        },
+      );
+
+      const res = await ctx
+        .http()
+        .get(`/api/refunds/${first!.id}`)
+        .set('Cookie', user.cookie)
+        .expect(200);
+      expect(res.body).toMatchObject({
+        id: first!.id,
+        bookingId,
+        status: 'Pending',
+      });
+      const other = await newUser();
+      await ctx
+        .http()
+        .get(`/api/refunds/${first!.id}`)
+        .set('Cookie', other.cookie)
+        .expect(403);
+      await ctx
+        .http()
+        .get(`/api/refunds/${new Types.ObjectId().toString()}`)
+        .set('Cookie', user.cookie)
+        .expect(404);
+
+      expect(await notificationsOf(user.id, 'REFUND_UPDATED')).toHaveLength(1);
+    });
+
+    it('moves to Refunded when Stripe reports success, and notifies again', async () => {
+      const { user, bookingId } = await paidBooking();
+      const refund = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        amount: 25_000,
+        reason: 'PROVIDER_CANCELLATION',
+      });
+      const stored = await ctx.connection
+        .collection('refunds')
+        .findOne({ _id: new Types.ObjectId(refund!.id) });
+
+      await sendEvent('refund.updated', {
+        id: stored!.stripeRefundId,
+        object: 'refund',
+        status: 'succeeded',
+      }).expect(200);
+      expect(
+        (await refunds().findForBooking('flight', bookingId))!.status,
+      ).toBe('Refunded');
+      const sent = await notificationsOf(user.id, 'REFUND_UPDATED');
+      expect(sent.map((n) => n.data.status)).toEqual(['Pending', 'Refunded']);
+    });
+
+    it('records Failed when Stripe refuses the refund', async () => {
+      const { bookingId } = await paidBooking();
+      stripe.createRefund.mockRejectedValueOnce(new Error('card closed'));
+      const refund = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        amount: 100,
+        reason: 'USER_CANCELLATION',
+      });
+      expect(refund!.status).toBe('Failed');
+    });
+
+    it('refuses a booking that was never paid, or more than was paid', async () => {
+      const { bookingId: unpaid } = await startedPayment();
+      await expect(
+        refunds().issueRefund({
+          bookingType: 'flight',
+          bookingId: unpaid,
+          amount: 100,
+          reason: 'USER_CANCELLATION',
+        }),
+      ).rejects.toThrow('This booking has no successful payment');
+
+      const { bookingId } = await paidBooking();
+      await expect(
+        refunds().issueRefund({
+          bookingType: 'flight',
+          bookingId,
+          amount: 25_001,
+          reason: 'USER_CANCELLATION',
+        }),
+      ).rejects.toThrow('A refund cannot exceed the amount paid');
     });
   });
 });

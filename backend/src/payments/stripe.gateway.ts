@@ -1,4 +1,8 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 
@@ -11,10 +15,15 @@ export interface StripePaymentIntent {
   status: Stripe.PaymentIntent.Status;
 }
 
+export interface StripeRefund {
+  id: string;
+  status: string;
+}
+
 /**
  * The only Stripe calls the backend makes. Card details are entered in Stripe
  * Elements in the browser and go straight to Stripe (PAY-01); the backend only
- * creates, reads and cancels PaymentIntents, and verifies webhooks.
+ * manages PaymentIntents and refunds, and verifies webhooks.
  */
 export interface StripeGateway {
   createPaymentIntent(input: {
@@ -24,9 +33,19 @@ export interface StripeGateway {
     idempotencyKey: string;
   }): Promise<StripePaymentIntent>;
   retrievePaymentIntent(id: string): Promise<StripePaymentIntent>;
+  /** Returns the intent's final status: `canceled`, or `succeeded` if it was paid first. */
+  cancelPaymentIntent(id: string): Promise<Stripe.PaymentIntent.Status>;
+  createRefund(input: {
+    paymentIntentId: string;
+    amount: number;
+    metadata: Record<string, string>;
+    idempotencyKey: string;
+  }): Promise<StripeRefund>;
+  /** Checks the Stripe-Signature header against the raw body; throws 400 if it does not match. */
+  constructWebhookEvent(rawBody: Buffer, signature: string): Stripe.Event;
 }
 
-/** Stripe in test mode, configured from STRIPE_SECRET_KEY in .env. */
+/** Stripe in test mode, configured from STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET. */
 @Injectable()
 export class StripeApiGateway implements StripeGateway {
   private client?: Stripe;
@@ -53,6 +72,52 @@ export class StripeApiGateway implements StripeGateway {
 
   async retrievePaymentIntent(id: string): Promise<StripePaymentIntent> {
     return toIntent(await this.stripe().paymentIntents.retrieve(id));
+  }
+
+  async cancelPaymentIntent(id: string): Promise<Stripe.PaymentIntent.Status> {
+    try {
+      return (await this.stripe().paymentIntents.cancel(id)).status;
+    } catch (error) {
+      // Already canceled or already paid: report where it ended up.
+      if (
+        error instanceof Stripe.errors.StripeInvalidRequestError &&
+        error.code === 'payment_intent_unexpected_state'
+      ) {
+        return (await this.stripe().paymentIntents.retrieve(id)).status;
+      }
+      throw error;
+    }
+  }
+
+  async createRefund(input: {
+    paymentIntentId: string;
+    amount: number;
+    metadata: Record<string, string>;
+    idempotencyKey: string;
+  }): Promise<StripeRefund> {
+    const refund = await this.stripe().refunds.create(
+      {
+        payment_intent: input.paymentIntentId,
+        amount: input.amount,
+        metadata: input.metadata,
+      },
+      { idempotencyKey: input.idempotencyKey },
+    );
+    return { id: refund.id, status: refund.status ?? 'pending' };
+  }
+
+  constructWebhookEvent(rawBody: Buffer, signature: string): Stripe.Event {
+    const secret = this.config.get<string>('STRIPE_WEBHOOK_SECRET');
+    if (!secret || !secret.startsWith('whsec_')) {
+      throw new ServiceUnavailableException(
+        'Payments are not configured: set STRIPE_WEBHOOK_SECRET',
+      );
+    }
+    try {
+      return Stripe.webhooks.constructEvent(rawBody, signature, secret);
+    } catch {
+      throw new BadRequestException('Invalid Stripe signature');
+    }
   }
 
   /** Created on first use, so the app starts without Stripe keys. */

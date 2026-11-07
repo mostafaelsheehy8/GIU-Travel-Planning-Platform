@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { Model } from 'mongoose';
 import { ProviderStatusService } from '../integration/provider-status.service';
 import { Role } from '../users/user.enums';
+import { PaymentTargets } from './payment-targets';
 import { PaymentsService } from './payments.service';
 import { Payment } from './schemas/payment.schema';
 import { PolicyAcceptance } from './schemas/policy-acceptance.schema';
@@ -17,6 +18,7 @@ describe('PaymentsService before the booking modules are connected', () => {
     {} as Model<PolicyAcceptance>,
     {} as StripeGateway,
     {} as ProviderStatusService,
+    new PaymentTargets(),
   );
   const user = { id: 'u1', role: Role.USER };
 

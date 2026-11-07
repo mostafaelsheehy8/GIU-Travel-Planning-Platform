@@ -103,7 +103,12 @@ export interface PaymentTarget {
 export const REFUNDS = Symbol('REFUNDS');
 
 export type RefundStatus = 'Pending' | 'Refunded' | 'Failed';
-export type RefundReason = 'USER_CANCELLATION' | 'PROVIDER_CANCELLATION';
+/**
+ * HOLD_EXPIRED is used by payments only: a payment that Stripe confirms after
+ * the hold ended is refunded in full instead of confirming the booking.
+ */
+export type RefundReason =
+  'USER_CANCELLATION' | 'PROVIDER_CANCELLATION' | 'HOLD_EXPIRED';
 
 export interface RefundView {
   id: string;
