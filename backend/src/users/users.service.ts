@@ -18,7 +18,7 @@ import {
 } from '../integration/integration.ports';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ProviderAssignment, User, UserDocument } from './schemas/user.schema';
-import { AccountStatus, Role } from './user.enums';
+import { AccountStatus, ProviderType, Role } from './user.enums';
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -168,6 +168,20 @@ export class UsersService {
       { status: AccountStatus.DEACTIVATED },
     );
     await this.sessions.revokeAllForUser(id);
+  }
+
+  /** Member 6 uses this to notify a provider's moderators (ACC-15, GEN-01). */
+  async findModeratorIdsForProvider(
+    type: ProviderType,
+    providerId: string,
+  ): Promise<string[]> {
+    const moderators = await this.users
+      .find({
+        'assignedProvider.type': type,
+        'assignedProvider.id': providerId,
+      })
+      .select('_id');
+    return moderators.map((moderator) => moderator.id);
   }
 
   /** Moves an account between statuses; null if it is not in the expected one. */

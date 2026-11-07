@@ -90,7 +90,8 @@ export const AUDIT_LOG = Symbol('AUDIT_LOG');
 export interface AuditEntry {
   actorId: string;
   action: string;
-  targetType: 'account' | ProviderType;
+  targetType:
+    'account' | ProviderType | 'post' | 'comment' | 'review' | 'itinerary';
   targetId: string;
 }
 export interface AuditLog {

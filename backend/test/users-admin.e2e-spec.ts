@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { ProviderType } from '../src/users/user.enums';
 import { UsersService } from '../src/users/users.service';
 import {
   ADMIN,
@@ -186,6 +187,21 @@ describe('Users and administration', () => {
         .send({ currentPassword: TEMP_PASSWORD, newPassword: NEW_PASSWORD })
         .expect(204);
       await ctx.http().get('/api/users/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('finds only the moderators of the given provider', async () => {
+      const providerId = objectId();
+      const created = await createModerator({ providerId }).expect(201);
+      await createModerator().expect(201);
+      await createModerator({
+        providerId,
+        role: 'AIRLINE_MODERATOR',
+      }).expect(201);
+
+      const ids = await ctx.app
+        .get(UsersService)
+        .findModeratorIdsForProvider(ProviderType.HOTEL, providerId);
+      expect(ids).toEqual([created.body.id]);
     });
 
     it('rejects an unknown provider', async () => {
