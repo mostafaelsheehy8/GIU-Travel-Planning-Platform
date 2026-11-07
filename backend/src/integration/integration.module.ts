@@ -7,6 +7,7 @@ import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { RefundsModule } from '../refunds/refunds.module';
 import { RefundsService } from '../refunds/refunds.service';
+import { UploadsModule } from '../uploads/uploads.module';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
@@ -69,8 +70,11 @@ const providers = [
     NotificationsModule,
     AuditLogModule,
     RefundsModule,
+    UploadsModule,
   ],
   providers,
-  exports: providers,
+  // UploadsModule is re-exported so every module can inject UploadsService
+  // (GEN-08) without importing it.
+  exports: [...providers, UploadsModule],
 })
 export class IntegrationModule {}
