@@ -13,7 +13,7 @@
 
 ## 2. Error responses
 
-Decision recorded 2026-11-07; see section 7 for its status. Every error from an `HttpException` uses this shape:
+Agreed by Members 1 and 6 on 2026-11-07. Every error from an `HttpException` uses this shape:
 
 ```json
 {
@@ -77,9 +77,9 @@ The Authentication/Administration owner should publish the agreed session/cookie
 
 Record each agreed decision here with date, decision, owner, and affected modules. Do not let individual modules make incompatible assumptions.
 
-### Decided for Members 1 and 6 (2026-11-07)
+### Agreed by Members 1 and 6 (2026-11-07)
 
-Mostafa Elsheehy decided these and answered for Member 6. **Ahmed has not confirmed them himself yet**, and he should review them because he owns GEN-02 and GEN-05.
+Mostafa Elsheehy proposed these, and Mostafa reports that Member 6 (Ahmed) confirmed them on 2026-11-07.
 
 | Decision | Owner | Affected modules |
 |---|---|---|
