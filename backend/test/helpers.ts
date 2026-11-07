@@ -26,6 +26,7 @@ export function createFakes() {
     adminBookings: { list: jest.fn(async () => ({ rows: [], total: 0 })) },
     providers: {
       exists: jest.fn(async () => true),
+      isActive: jest.fn(async () => true),
       setActive: jest.fn(
         async (): Promise<'changed' | 'unchanged' | 'not_found'> => 'changed',
       ),

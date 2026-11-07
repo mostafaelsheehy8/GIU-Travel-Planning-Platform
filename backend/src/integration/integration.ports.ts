@@ -58,6 +58,7 @@ export const PROVIDER_DIRECTORY = Symbol('PROVIDER_DIRECTORY');
 export type ProviderActiveResult = 'changed' | 'unchanged' | 'not_found';
 export interface ProviderDirectory {
   exists(type: ProviderType, id: string): Promise<boolean>;
+  isActive(type: ProviderType, id: string): Promise<boolean>;
   setActive(
     type: ProviderType,
     id: string,

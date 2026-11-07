@@ -18,6 +18,7 @@ import {
   PROVIDER_DIRECTORY,
   ProviderDirectory,
 } from './integration.ports';
+import { ProviderStatusService } from './provider-status.service';
 
 const notIntegrated = (what: string, owner: string) => () => {
   throw new NotImplementedException(`${what} is not integrated yet (${owner})`);
@@ -39,6 +40,7 @@ const adminBookings: AdminBookingsSource = {
 };
 const providerDirectory: ProviderDirectory = {
   exists: notIntegrated('Provider lookup', 'Members 2, 4'),
+  isActive: notIntegrated('Provider status', 'Members 2, 4'),
   setActive: notIntegrated('Provider activation', 'Members 2, 4'),
 };
 
@@ -58,6 +60,7 @@ const providers = [
   { provide: PROVIDER_DIRECTORY, useValue: providerDirectory },
   { provide: NOTIFICATIONS, useValue: notifications },
   { provide: AUDIT_LOG, useValue: auditLog },
+  ProviderStatusService,
 ];
 
 @Global()
