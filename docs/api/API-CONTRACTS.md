@@ -198,6 +198,111 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 **Admin routes owned elsewhere (Jira GPS-11):** Member 8 owns `/api/admin/reports` and `/api/admin/content`; Member 6 owns `/api/admin/audit-logs`.
 
 
+### Contract for other modules (Member 6)
+
+Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audit log, reference data, uploads and the shared helpers below. Until Members 3 and 5 connect their booking modules, routes that need a booking return **501**.
+
+**Endpoints**
+
+| Method | Endpoint | Who | Requirement | Main errors |
+|---|---|---|---|---|
+| GET | `/api/bookings/:type/:id/policies` | USER, owner | PAY-02 | 400, 401, 403, 404, 501 |
+| POST | `/api/bookings/:type/:id/accept-policies` | USER, owner | PAY-02 | 400 (`accepted` not `true`), 401, 403, 404, 409, 501 |
+| POST | `/api/payments` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 501, 503 |
+| POST | `/api/payments/webhook` | Stripe only (public) | PAY-01 | 400 (bad signature), 503 |
+| POST | `/api/payments/:id/retry` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 501, 503 |
+| GET | `/api/payments/:id` | USER, owner | PAY-01 | 400, 401, 403, 404 |
+| GET | `/api/refunds/:id` | USER, owner | PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/notifications?page=` | Logged in | GEN-01 | 400, 401 |
+| GET | `/api/notifications/unread-count` | Logged in | GEN-01 | 401 |
+| PATCH | `/api/notifications/:id/read` | Logged in, owner | GEN-01 | 400, 401, 403, 404 |
+| GET | `/api/admin/audit-logs?page=` | ADMIN | GEN-07 | 400, 401, 403 |
+
+`:type` is `flight` or `hotel`. Swagger at `/api/docs` lists every response shape.
+
+**Payment flow (PAY-01, PAY-02, PAY-04, GEN-11)**
+
+1. The booking module creates the booking as Pending Payment with a hold (Members 3, 5).
+2. The user reads `GET .../policies`, then sends `POST .../accept-policies` with `{ "accepted": true }`. Accepting again keeps the first time.
+3. `POST /api/payments` with `{ bookingType, bookingId }` checks the owner, Pending Payment, an active hold, the accepted policies and `ProviderStatusService.assertBookable` for every `providerIds` entry. It returns a Stripe `clientSecret` and `holdExpiresAt`. One payment per booking: a second request returns 409.
+4. The browser confirms the card with Stripe Elements. Card details never reach the API.
+5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`.
+6. After a failed attempt, `POST /api/payments/:id/retry` reuses the same PaymentIntent while the hold lasts, with the same provider check.
+7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents.
+
+Payment status: `Pending`, `Succeeded`, `Failed`, `Cancelled`. Refund status: `Pending`, `Refunded`, `Failed`. Amounts are integer cents of `PLATFORM_CURRENCY` (`USD`, `backend/src/common/currency.ts`).
+
+**Members 3 and 5 implement** `PaymentTarget` from `backend/src/integration/payment.ports.ts`, registered as `FLIGHT_PAYMENT_TARGET` or `HOTEL_PAYMENT_TARGET`, for example `{ provide: HOTEL_PAYMENT_TARGET, useExisting: HotelReservationsService }`. Member 1 does the final wiring.
+
+- `getPayable`: `totalAmount` in cents, `holdExpiresAt`, and `providerIds` with every airline or hotel (two for a round trip on different airlines).
+- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; otherwise return `not_payable`.
+- `expireHolds(now)`: Pending Payment to Expired, release seats or rooms, return the expired ids.
+- `getPolicies`: the policies as snapshotted when the hold was created.
+- `findUserIdsWithUpcomingConfirmedBookings`: for provider notices (ACC-15).
+
+**Services Member 6 provides** (all from the global `IntegrationModule`; do not import Member 6's modules):
+
+| Inject | Method | Used by |
+|---|---|---|
+| `REFUNDS` | `issueRefund({ bookingType, bookingId, amount, reason })`: Stripe refund; `null` for 0; repeating returns the existing refund. `findForBooking(type, id)` for booking details. | Members 3, 5 (FLT-06, FLT-26, HTL-21) |
+| `NOTIFIER` | `notify(userIds, type, payload)` with `BOOKING_CONFIRMED`, `BOOKING_CANCELLED`, `REFUND_UPDATED` or `FLIGHT_SCHEDULE_CHANGED` | Members 2, 3, 5 (GEN-01) |
+| `UploadsService` | GEN-08, see below | Members 2, 4, 7, 8 |
+| `ProviderStatusService` | `assertBookable(type, id)` (Member 1's service; payments calls it too) | Members 3, 5 |
+
+Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `ReferenceDataService.findByIata(code)`, `listAirports({ q, page })` and `isSupportedCurrency(code)`. Data comes from the official CSVs in `backend/src/reference-data/data` (`npm run seed:reference`).
+
+Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
+
+**Uploads (GEN-08)**
+
+JPG or PNG only, up to 5 MB each, at most 5 images per post, activity or hotel and 1 logo per airline. Files are stored under `UPLOAD_DIR` and served at `/uploads/...`, outside `/api` and without login. Each owner adds the route to their own controller:
+
+| Kind | Multipart field | Max | Owner and route |
+|---|---|---|---|
+| `post` | `images` | 5 | Member 8, `POST /api/posts/:id/images` |
+| `activity` | `images` | 5 | Member 7, `POST /api/activities/:id/images` |
+| `hotel` | `images` | 5 | Member 4, hotel photos (HTL-01) |
+| `airline-logo` | `logo` | 1 | Member 2, airline logo (FLT-01) |
+
+```ts
+import { UploadedFiles } from '@nestjs/common';
+import { ImageUpload, SavedImageDto } from '../uploads/image-upload';
+import type { UploadedImageFile } from '../uploads/uploads.constants';
+import { UploadsService } from '../uploads/uploads.service';
+
+@Post(':id/images')
+@ImageUpload('post') // interceptor, multipart body and 400/413/415 in Swagger
+async addImages(@Param('id') id: string, @UploadedFiles() files: UploadedImageFile[], @CurrentUser() user: AuthenticatedUser) {
+  const post = await this.findOwnedPost(id, user);                    // your own 404/403 checks first
+  const saved = await this.uploads.saveImages(files, { kind: 'post', existingCount: post.images.length });
+  // Guard against two uploads at once: only push if the total stays within 5.
+  const res = await this.posts.updateOne(
+    { _id: id, [`images.${5 - saved.length}`]: { $exists: false } },
+    { $push: { images: { $each: saved } } },
+  );
+  if (res.modifiedCount === 0) {
+    await this.uploads.remove(saved.map((image) => image.url));
+    throw new BadRequestException('At most 5 images are allowed');
+  }
+}
+```
+
+- Store the returned `{ id, url, contentType, size }` (`SavedImageDto` for Swagger). `url` is relative to the server, e.g. `/uploads/posts/<id>.jpg`.
+- Removing an image (`DELETE .../images/:imageId`): pull it from your document, then call `uploads.remove(url)`. Also remove the files when you delete the post, activity or hotel.
+- Airline logo: `uploads.replaceLogo(files, airline.logo?.url, async (logo) => { /* save logo on the airline */ })`. It saves the new file, runs your save, then deletes the old file. If your save fails, the new file is deleted and the old logo stays.
+- A route that also takes text fields uses `@UseInterceptors(ImageUploadInterceptor(kind))` with its own `ApiBody`, reusing `imageFieldSchema(kind)` and `ApiErrors(IMAGE_UPLOAD_ERRORS)`.
+- Rejections all use the section 2 error shape. Nothing is written when any file in the request is rejected.
+
+**Member 6 decisions (2026-11-08)**
+
+Proposed by Member 6 for GEN-08, which does not specify them. Members 2, 4, 7 and 8 to confirm.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A file over 5 MB returns 413; a type other than JPG or PNG (checked by the file's first bytes, not only its declared type) returns 415; too many files, no file or an unexpected field returns 400. | Member 6 | Members 2, 4, 7, 8 |
+| The owner passes `existingCount` from its own document; there is no separate uploads collection. | Member 6 | Members 2, 4, 7, 8 |
+| Uploading a logo for an airline that already has one replaces it, keeping 1 logo. | Member 6 | Member 2 |
+
 ## 8. Updated project-description clarifications (2026-11-04)
 
 The updated highlighted project description is stored at `docs/Official_Project_Specification.pdf`. Apply these clarifications during implementation and integration:
