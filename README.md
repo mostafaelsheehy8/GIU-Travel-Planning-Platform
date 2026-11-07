@@ -47,6 +47,38 @@ The initial scaffold is intentionally minimal. Review `docs/SPECIFICATION_CHANGE
 
 See [`backend/.env.example`](backend/.env.example). Never commit `.env`, database credentials, Stripe secrets, API keys, or other secrets.
 
+### If MongoDB fails with `querySrv ECONNREFUSED`
+
+Node.js could not look up the `mongodb+srv://` address. This can happen when Node sees a local DNS server such as `127.0.0.1`, even though other programs reach Atlas normally. To fix it, use the standard connection string in `MONGODB_URI`:
+
+1. Find your cluster's three server names and its replica set name:
+
+   ```bash
+   nslookup -type=SRV _mongodb._tcp.<cluster-address>
+   nslookup -type=TXT <cluster-address>
+   ```
+
+2. Replace `MONGODB_URI` in your local `.env` with this form, using your own values:
+
+   ```text
+   mongodb://<user>:<password>@<server-1>:27017,<server-2>:27017,<server-3>:27017/<database-name>?authSource=admin&replicaSet=<replica-set>&tls=true&retryWrites=true&w=majority
+   ```
+
+`<cluster-address>` is the part after `@` in the Atlas link, such as `cluster0.abc12.mongodb.net`. If the servers change, look them up again.
+
+## Admin account and testing
+
+```bash
+cd backend
+npm run seed:admin    # creates the admin from ADMIN_* in .env; safe to run again
+npm test              # unit tests
+npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
+```
+
+Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
+
+Other modules should follow the authentication contract in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
+
 ## Team workflow
 
 Recommended branches:
@@ -72,7 +104,7 @@ backend/       NestJS API
   .env.example Environment variable template
 docs/          Official course specification and requirements
 AI_PROMPTS.txt Shared instructions for AI-assisted work
-API-CONTRACTS.md Shared integration contracts to complete as a team
+docs/api/API-CONTRACTS.md Shared integration contracts to complete as a team
 ```
 
 Feature modules should be added under `backend/src/` as the team agrees on the module structure. Avoid creating duplicate implementations of shared concerns such as authentication, notifications, validation, logging, and error handling.

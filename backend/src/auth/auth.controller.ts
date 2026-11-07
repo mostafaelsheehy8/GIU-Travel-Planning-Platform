@@ -1,0 +1,140 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Patch,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
+import { CurrentUserDto, toCurrentUser } from '../users/dto/current-user.dto';
+import { UsersService } from '../users/users.service';
+import { AuthService } from './auth.service';
+import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './cookies';
+import {
+  AllowPendingPasswordChange,
+  AuthenticatedUser,
+  CurrentUser,
+  Public,
+} from './decorators';
+import { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
+import { SessionsService } from './sessions/sessions.service';
+
+@ApiTags('Authentication')
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly users: UsersService,
+    private readonly sessions: SessionsService,
+  ) {}
+
+  @Public()
+  @Post('register')
+  @ApiOperation({ summary: 'Register a new user (ACC-01)' })
+  @ApiCreatedResponse({ type: CurrentUserDto })
+  @ApiErrors({
+    400: 'Invalid email, weak password or missing consent',
+    409: 'Email is already registered',
+  })
+  async register(@Body() dto: RegisterDto): Promise<CurrentUserDto> {
+    return toCurrentUser(await this.users.register(dto));
+  }
+
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Log in and receive auth cookies (ACC-04, ACC-05, ACC-19)',
+  })
+  @ApiOkResponse({ type: CurrentUserDto })
+  @ApiErrors({
+    400: 'Invalid request',
+    401: 'Invalid email or password',
+    403: 'Account suspended',
+    423: 'Account locked for 15 minutes after 5 failed attempts',
+  })
+  async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CurrentUserDto> {
+    const { user, tokens } = await this.auth.login(dto);
+    setAuthCookies(res, tokens.accessToken, tokens.refreshToken);
+    return toCurrentUser(user);
+  }
+
+  @Public()
+  @Post('refresh')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Rotate auth cookies using the refresh cookie (ACC-19)',
+  })
+  @ApiNoContentResponse({ description: 'New auth cookies issued' })
+  @ApiErrors({ 401: 'Refresh token missing, used, revoked or expired' })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const tokens = await this.auth.refresh(req.cookies?.[REFRESH_COOKIE]);
+    setAuthCookies(res, tokens.accessToken, tokens.refreshToken);
+  }
+
+  /**
+   * Public so an expired access token can still end the session: the refresh
+   * cookie identifies it, and the cookies are cleared either way.
+   */
+  @Public()
+  @Post('logout')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Clear auth cookies and revoke the refresh token (ACC-06)',
+  })
+  @ApiNoContentResponse({ description: 'Logged out' })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const refreshToken = req.cookies?.[REFRESH_COOKIE];
+    if (refreshToken) await this.sessions.revokeByRefreshToken(refreshToken);
+    clearAuthCookies(res);
+  }
+
+  @AllowPendingPasswordChange()
+  @Patch('change-password')
+  @HttpCode(204)
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Change own password (ACC-08, ACC-07a, ACC-13)' })
+  @ApiNoContentResponse({ description: 'Password changed' })
+  @ApiErrors({
+    400: 'Wrong current password, or new password is weak or unchanged',
+    401: NOT_LOGGED_IN,
+  })
+  changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<void> {
+    return this.auth.changePassword(user.id, user.sessionId, dto);
+  }
+
+  @AllowPendingPasswordChange()
+  @Get('me')
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Get the current user (ACC-04, ACC-19)' })
+  @ApiOkResponse({ type: CurrentUserDto })
+  @ApiErrors({ 401: NOT_LOGGED_IN })
+  me(@CurrentUser() user: AuthenticatedUser): CurrentUserDto {
+    const { sessionId: _sessionId, ...currentUser } = user;
+    return currentUser;
+  }
+}

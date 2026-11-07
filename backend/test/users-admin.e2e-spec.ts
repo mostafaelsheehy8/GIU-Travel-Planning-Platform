@@ -1,0 +1,552 @@
+import { Types } from 'mongoose';
+import { ProviderType } from '../src/users/user.enums';
+import { UsersService } from '../src/users/users.service';
+import {
+  ADMIN,
+  createTestContext,
+  login,
+  loginAdmin,
+  PASSWORD,
+  registerUser,
+  TestContext,
+  uniqueEmail,
+} from './helpers';
+
+const TEMP_PASSWORD = 'T3mp-password';
+const NEW_PASSWORD = 'N3w-password';
+const objectId = () => new Types.ObjectId().toString();
+
+describe('Users and administration', () => {
+  let ctx: TestContext;
+  let adminCookie: string;
+
+  beforeAll(async () => {
+    ctx = await createTestContext();
+    adminCookie = await loginAdmin(ctx);
+  });
+  afterAll(() => ctx.close());
+  beforeEach(() => jest.clearAllMocks());
+
+  const asAdmin = (method: 'get' | 'post' | 'patch', url: string) =>
+    ctx.http()[method](url).set('Cookie', adminCookie);
+  const createModerator = (overrides: object = {}) =>
+    asAdmin('post', '/api/admin/moderators').send({
+      name: 'Mod',
+      email: uniqueEmail(),
+      role: 'HOTEL_MODERATOR',
+      providerId: objectId(),
+      temporaryPassword: TEMP_PASSWORD,
+      ...overrides,
+    });
+
+  describe('ACC-09 and ACC-11 own profile', () => {
+    const patch = (cookie: string, body: object) =>
+      ctx.http().patch('/api/users/me').set('Cookie', cookie).send(body);
+
+    it('returns and updates only the caller', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      const res = await patch(cookie, {
+        name: 'Renamed',
+        phone: '+20 100 123 4567',
+        preferredCurrency: 'EGP',
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        name: 'Renamed',
+        phone: '+20 100 123 4567',
+        preferredCurrency: 'EGP',
+        email,
+      });
+      const read = await ctx
+        .http()
+        .get('/api/users/me')
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(read.body.name).toBe('Renamed');
+    });
+
+    it.each([
+      ['blank name', { name: '  ' }],
+      ['null name', { name: null }],
+      ['null phone', { phone: null }],
+      ['null currency', { preferredCurrency: null }],
+      ['invalid phone', { phone: 'call-me' }],
+      ['malformed currency', { preferredCurrency: 'egp' }],
+      ['unsupported currency', { preferredCurrency: 'XXX' }],
+      ['email change', { email: 'other@test.local' }],
+      ['role change', { role: 'ADMIN' }],
+    ])('rejects %s and saves nothing', async (_label, body) => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await patch(cookie, { name: 'Should Not Save', ...body }).expect(400);
+      const read = await ctx.http().get('/api/users/me').set('Cookie', cookie);
+      expect(read.body.name).toBe('Test User');
+    });
+
+    it('requires login', async () => {
+      await ctx.http().get('/api/users/me').expect(401);
+      await ctx.http().patch('/api/users/me').send({}).expect(401);
+      await ctx.http().delete('/api/users/me').send({}).expect(401);
+    });
+  });
+
+  describe('ACC-12 deactivate own account', () => {
+    const remove = (cookie: string, body: object) =>
+      ctx.http().delete('/api/users/me').set('Cookie', cookie).send(body);
+
+    it('needs confirmation', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await remove(cookie, {}).expect(400);
+      await remove(cookie, { confirm: false }).expect(400);
+    });
+
+    it('is blocked by upcoming confirmed bookings', async () => {
+      const { id, email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      ctx.fakes.bookings.hasUpcomingConfirmedBookings.mockResolvedValueOnce(
+        true,
+      );
+      await remove(cookie, { confirm: true }).expect(409);
+      expect(
+        ctx.fakes.bookings.hasUpcomingConfirmedBookings,
+      ).toHaveBeenCalledWith(id);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('ends sessions and blocks login with the generic message', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await remove(cookie, { confirm: true }).expect(204);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(401);
+      const res = await ctx
+        .http()
+        .post('/api/auth/login')
+        .send({ email, password: PASSWORD })
+        .expect(401);
+      expect(res.body.message).toBe('Invalid email or password');
+    });
+
+    it('is for registered users only', async () => {
+      await remove(adminCookie, { confirm: true }).expect(403);
+    });
+  });
+
+  describe('admin access control', () => {
+    const routes: ['get' | 'post' | 'patch', string][] = [
+      ['post', '/api/admin/moderators'],
+      ['get', '/api/admin/accounts'],
+      ['post', `/api/admin/users/${objectId()}/reset-password`],
+      ['patch', `/api/admin/accounts/${objectId()}/suspend`],
+      ['patch', `/api/admin/accounts/${objectId()}/reactivate`],
+      ['patch', `/api/admin/providers/hotel/${objectId()}/deactivate`],
+      ['patch', `/api/admin/providers/airline/${objectId()}/reactivate`],
+      ['get', '/api/admin/bookings'],
+    ];
+
+    it.each(routes)('%s %s rejects guests and users', async (method, url) => {
+      await ctx.http()[method](url).expect(401);
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await ctx.http()[method](url).set('Cookie', cookie).expect(403);
+    });
+  });
+
+  describe('ACC-13 moderators', () => {
+    it('links the moderator to one provider and forces a password change', async () => {
+      const providerId = objectId();
+      const email = uniqueEmail();
+      const res = await createModerator({
+        email,
+        providerId,
+        role: 'AIRLINE_MODERATOR',
+      }).expect(201);
+      expect(res.body.assignedProvider).toEqual({
+        type: 'airline',
+        id: providerId,
+      });
+      expect(res.body.mustChangePassword).toBe(true);
+      expect(ctx.fakes.providers.exists).toHaveBeenCalledWith(
+        'airline',
+        providerId,
+      );
+
+      const cookie = await login(ctx, email, TEMP_PASSWORD);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+      const blocked = await ctx
+        .http()
+        .get('/api/users/me')
+        .set('Cookie', cookie)
+        .expect(403);
+      expect(blocked.body.message).toBe('Password change required');
+
+      await ctx
+        .http()
+        .patch('/api/auth/change-password')
+        .set('Cookie', cookie)
+        .send({ currentPassword: TEMP_PASSWORD, newPassword: NEW_PASSWORD })
+        .expect(204);
+      await ctx.http().get('/api/users/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('finds only the moderators of the given provider', async () => {
+      const providerId = objectId();
+      const created = await createModerator({ providerId }).expect(201);
+      await createModerator().expect(201);
+      await createModerator({
+        providerId,
+        role: 'AIRLINE_MODERATOR',
+      }).expect(201);
+
+      const ids = await ctx.app
+        .get(UsersService)
+        .findModeratorIdsForProvider(ProviderType.HOTEL, providerId);
+      expect(ids).toEqual([created.body.id]);
+    });
+
+    it('rejects an unknown provider', async () => {
+      ctx.fakes.providers.exists.mockResolvedValueOnce(false);
+      await createModerator().expect(404);
+    });
+
+    it('rejects a duplicate email', async () => {
+      const { email } = await registerUser(ctx);
+      await createModerator({ email }).expect(409);
+    });
+
+    it.each([
+      ['admin role', { role: 'ADMIN' }],
+      ['user role', { role: 'USER' }],
+      ['invalid provider id', { providerId: 'nope' }],
+      ['weak temporary password', { temporaryPassword: 'weak' }],
+    ])('rejects %s', async (_label, overrides) => {
+      await createModerator(overrides).expect(400);
+    });
+  });
+
+  describe('ACC-14 account list', () => {
+    const list = (query: string) =>
+      asAdmin('get', `/api/admin/accounts?${query}`);
+
+    beforeAll(async () => {
+      for (let i = 0; i < 11; i += 1) {
+        await ctx
+          .http()
+          .post('/api/auth/register')
+          .send({
+            name: `Pager Person ${i}`,
+            email: `pager${i}@list.local`,
+            password: PASSWORD,
+            consent: true,
+          })
+          .expect(201);
+      }
+    });
+
+    it('pages by 10 with the required fields and no secrets', async () => {
+      const first = await list('search=pager').expect(200);
+      expect(first.body.data).toHaveLength(10);
+      expect(first.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+      });
+      expect(Object.keys(first.body.data[0]).sort()).toEqual(
+        ['email', 'id', 'name', 'registrationDate', 'role', 'status'].sort(),
+      );
+      const second = await list('search=pager&page=2').expect(200);
+      expect(second.body.data).toHaveLength(1);
+    });
+
+    it('searches by name or email, ignoring case', async () => {
+      const byName = await list('search=PERSON%203').expect(200);
+      expect(byName.body.total).toBe(1);
+      const byEmail = await list('search=pager3@list').expect(200);
+      expect(byEmail.body.total).toBe(1);
+    });
+
+    it('treats search text literally', async () => {
+      const res = await list('search=.*').expect(200);
+      expect(res.body.total).toBe(0);
+    });
+
+    it('filters by role and status', async () => {
+      const admins = await list('role=ADMIN').expect(200);
+      expect(admins.body.total).toBe(1);
+      expect(admins.body.data[0].email).toBe(ADMIN.email);
+
+      const { id, email } = await registerUser(ctx);
+      await asAdmin('patch', `/api/admin/accounts/${id}/suspend`).expect(204);
+      const suspended = await list(
+        `status=SUSPENDED&search=${encodeURIComponent(email)}`,
+      ).expect(200);
+      expect(suspended.body.total).toBe(1);
+    });
+
+    it.each(['page=0', 'page=abc', 'role=BOSS', 'status=GONE'])(
+      'rejects %s',
+      async (query) => {
+        await list(query).expect(400);
+      },
+    );
+  });
+
+  describe('ACC-07a admin password reset', () => {
+    const reset = (id: string, temporaryPassword = TEMP_PASSWORD) =>
+      asAdmin('post', `/api/admin/users/${id}/reset-password`).send({
+        temporaryPassword,
+      });
+
+    it('replaces the password, ends sessions and forces a change', async () => {
+      const { id, email } = await registerUser(ctx);
+      const oldSession = await login(ctx, email);
+      await reset(id).expect(204);
+
+      await ctx
+        .http()
+        .get('/api/auth/me')
+        .set('Cookie', oldSession)
+        .expect(401);
+      await ctx
+        .http()
+        .post('/api/auth/login')
+        .send({ email, password: PASSWORD })
+        .expect(401);
+
+      const cookie = await login(ctx, email, TEMP_PASSWORD);
+      await ctx.http().get('/api/users/me').set('Cookie', cookie).expect(403);
+      await ctx
+        .http()
+        .patch('/api/auth/change-password')
+        .set('Cookie', cookie)
+        .send({ currentPassword: TEMP_PASSWORD, newPassword: 'weak' })
+        .expect(400);
+      await ctx
+        .http()
+        .patch('/api/auth/change-password')
+        .set('Cookie', cookie)
+        .send({ currentPassword: TEMP_PASSWORD, newPassword: NEW_PASSWORD })
+        .expect(204);
+      await ctx.http().get('/api/users/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('rejects weak temporary passwords, unknown ids and bad ids', async () => {
+      const { id } = await registerUser(ctx);
+      await reset(id, 'weak').expect(400);
+      await reset(objectId()).expect(404);
+      await reset('not-an-id').expect(400);
+    });
+
+    it('cannot target an admin', async () => {
+      const admins = await asAdmin('get', '/api/admin/accounts?role=ADMIN');
+      await reset(admins.body.data[0].id).expect(403);
+    });
+  });
+
+  describe('ACC-15 and ACC-16 account suspension', () => {
+    const suspend = (id: string) =>
+      asAdmin('patch', `/api/admin/accounts/${id}/suspend`);
+    const reactivate = (id: string) =>
+      asAdmin('patch', `/api/admin/accounts/${id}/reactivate`);
+
+    it('blocks login, ends sessions, audits and notifies', async () => {
+      const { id, email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await suspend(id).expect(204);
+
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(401);
+      const res = await ctx
+        .http()
+        .post('/api/auth/login')
+        .send({ email, password: PASSWORD })
+        .expect(403);
+      expect(res.body.message).toBe('Account suspended');
+
+      expect(ctx.fakes.audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'ACCOUNT_SUSPENDED',
+          targetId: id,
+        }),
+      );
+      expect(ctx.fakes.notifications.publish).toHaveBeenCalledWith({
+        type: 'ACCOUNT_SUSPENDED',
+        userId: id,
+      });
+    });
+
+    it('applies to moderators too', async () => {
+      const email = uniqueEmail();
+      const created = await createModerator({ email }).expect(201);
+      await suspend(created.body.id).expect(204);
+      await ctx
+        .http()
+        .post('/api/auth/login')
+        .send({ email, password: TEMP_PASSWORD })
+        .expect(403);
+    });
+
+    it('reactivation restores login', async () => {
+      const { id, email } = await registerUser(ctx);
+      await suspend(id).expect(204);
+      await reactivate(id).expect(204);
+      await login(ctx, email);
+    });
+
+    it('rejects invalid transitions', async () => {
+      const { id } = await registerUser(ctx);
+      await reactivate(id).expect(409);
+      await suspend(id).expect(204);
+      await suspend(id).expect(409);
+    });
+
+    it('does not reactivate a self-deactivated account', async () => {
+      const { id, email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await ctx
+        .http()
+        .delete('/api/users/me')
+        .set('Cookie', cookie)
+        .send({ confirm: true })
+        .expect(204);
+      await reactivate(id).expect(409);
+    });
+
+    it('rejects admins, unknown ids and bad ids', async () => {
+      const admins = await asAdmin('get', '/api/admin/accounts?role=ADMIN');
+      await suspend(admins.body.data[0].id).expect(403);
+      await suspend(objectId()).expect(404);
+      await suspend('not-an-id').expect(400);
+    });
+  });
+
+  describe('ACC-15 provider deactivation', () => {
+    const path = (type: string, id: string, action: string) =>
+      `/api/admin/providers/${type}/${id}/${action}`;
+
+    it('deactivates, audits and notifies', async () => {
+      const id = objectId();
+      await asAdmin('patch', path('hotel', id, 'deactivate')).expect(204);
+      expect(ctx.fakes.providers.setActive).toHaveBeenCalledWith(
+        'hotel',
+        id,
+        false,
+      );
+      expect(ctx.fakes.audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'PROVIDER_DEACTIVATED',
+          targetType: 'hotel',
+        }),
+      );
+      expect(ctx.fakes.notifications.publish).toHaveBeenCalledWith({
+        type: 'PROVIDER_DEACTIVATED',
+        providerType: 'hotel',
+        providerId: id,
+      });
+    });
+
+    it('reactivates', async () => {
+      const id = objectId();
+      await asAdmin('patch', path('airline', id, 'reactivate')).expect(204);
+      expect(ctx.fakes.providers.setActive).toHaveBeenCalledWith(
+        'airline',
+        id,
+        true,
+      );
+    });
+
+    it('handles missing, unchanged and invalid providers', async () => {
+      ctx.fakes.providers.setActive.mockResolvedValueOnce('not_found');
+      await asAdmin('patch', path('hotel', objectId(), 'deactivate')).expect(
+        404,
+      );
+      ctx.fakes.providers.setActive.mockResolvedValueOnce('unchanged');
+      await asAdmin('patch', path('hotel', objectId(), 'deactivate')).expect(
+        409,
+      );
+      expect(ctx.fakes.notifications.publish).not.toHaveBeenCalled();
+      await asAdmin('patch', path('train', objectId(), 'deactivate')).expect(
+        400,
+      );
+      await asAdmin('patch', path('hotel', 'nope', 'deactivate')).expect(400);
+    });
+  });
+
+  describe('ACC-17 booking list', () => {
+    const list = (query: string) =>
+      asAdmin('get', `/api/admin/bookings?${query}`);
+
+    it('passes filters to the booking source', async () => {
+      await list(
+        'type=flight&status=Confirmed&from=2026-01-01&to=2026-02-01&page=2',
+      ).expect(200);
+      expect(ctx.fakes.adminBookings.list).toHaveBeenCalledWith({
+        type: 'flight',
+        status: 'Confirmed',
+        from: new Date('2026-01-01'),
+        to: new Date('2026-02-01'),
+        page: 2,
+        pageSize: 10,
+      });
+    });
+
+    it.each([
+      'type=train',
+      'status=Paid',
+      'from=not-a-date',
+      'from=2026-02-01&to=2026-01-01',
+    ])('rejects %s', async (query) => {
+      await list(query).expect(400);
+    });
+  });
+
+  describe('ACC-18 admin seeding', () => {
+    it('refuses an email that belongs to a non-admin account', async () => {
+      const { email } = await registerUser(ctx);
+      await expect(
+        ctx.app
+          .get(UsersService)
+          .seedAdmin({ name: 'Other', email, password: 'Different-pass1' }),
+      ).rejects.toThrow('non-admin');
+    });
+
+    it('is idempotent and keeps the existing password', async () => {
+      const result = await ctx.app.get(UsersService).seedAdmin({
+        name: 'Other',
+        email: ADMIN.email,
+        password: 'Different-pass1',
+      });
+      expect(result).toBe('exists');
+      await loginAdmin(ctx);
+    });
+  });
+});
+
+describe('Integration defaults before other modules exist', () => {
+  let ctx: TestContext;
+  let adminCookie: string;
+
+  beforeAll(async () => {
+    ctx = await createTestContext({ useFakes: false });
+    adminCookie = await loginAdmin(ctx);
+  });
+  afterAll(() => ctx.close());
+
+  it('fails closed with 501 instead of guessing', async () => {
+    await ctx
+      .http()
+      .get('/api/admin/bookings')
+      .set('Cookie', adminCookie)
+      .expect(501);
+
+    const { email } = await registerUser(ctx);
+    const cookie = await login(ctx, email);
+    await ctx
+      .http()
+      .delete('/api/users/me')
+      .set('Cookie', cookie)
+      .send({ confirm: true })
+      .expect(501);
+    await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+  });
+});
