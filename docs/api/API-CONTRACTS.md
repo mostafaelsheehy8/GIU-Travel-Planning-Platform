@@ -87,6 +87,12 @@ Mostafa Elsheehy proposed these, and Mostafa reports that Member 6 (Ahmed) confi
 | Pagination shape as in section 1. | Member 6 | All list endpoints |
 | Member 6 seeds the attractions dataset with the GEN-12 reference data (specification section 5.1). | Member 6 | Member 7 |
 | Member 6 implements `CurrencyCatalog`, `Notifications` and `AuditLog` from `integration.ports.ts`. | Member 6 | Member 1 |
+| Member 6 adds a separate `NotificationsService.notify()` for Members 2, 3 and 5, and runs `Notifications` on the same service, so a user has one list and one unread count. | Member 6 | Members 2, 3, 5 |
+| Provider events notify the provider's moderators (`UsersService.findModeratorIdsForProvider`) and users with upcoming Confirmed bookings, supplied by Members 3 and 5. | Members 1, 6 | Members 3, 5 |
+| `AuditEntry.targetType` also covers post, comment, review and itinerary. Hiding content is audited as well as deleting it. | Members 1, 6 | Member 8 |
+| After the auth merge, Member 6 changes the app setup: `rawBody: true`, static serving for uploads, `stripe`, `@nestjs/schedule`, and one `ScheduleModule.forRoot()` in `AppModule`. | Member 6 | Member 2 |
+
+**Open:** if a provider is deactivated while a booking is Pending Payment, can the payment still complete? The workbook does not say. Member 1 will settle this with Members 3 and 5.
 
 ### Proposed by Member 1 (2026-11-06), not yet agreed
 
