@@ -1,6 +1,6 @@
 # Shared API and Integration Contracts
 
-**Status: Draft for team agreement.** These are integration decisions to confirm together, not additional course requirements. The official project specification and requirements workbook remain authoritative.
+**Status: decided for Milestone 1 on 2026-11-07; see section 7.** These are integration decisions, not additional course requirements. The official project specification and requirements workbook remain authoritative.
 
 ## 1. API conventions
 
@@ -92,29 +92,40 @@ Mostafa Elsheehy proposed these, and Mostafa reports that Member 6 (Ahmed) confi
 | `AuditEntry.targetType` also covers post, comment, review and itinerary. Hiding content is audited as well as deleting it. | Members 1, 6 | Member 8 |
 | After the auth merge, Member 6 changes the app setup: `rawBody: true`, static serving for uploads, `stripe`, `@nestjs/schedule`, and one `ScheduleModule.forRoot()` in `AppModule`. | Member 6 | Member 2 |
 
-**Open:** if a provider is deactivated while a booking is Pending Payment, can the payment still complete? The workbook does not say. Member 1 will settle this with Members 3 and 5.
 
-### Proposed by Member 1 (2026-11-06), not yet agreed
+### Team decisions (2026-11-07)
 
-Nothing below is agreed until the team closes Jira GPS-51. Target dates come from GPS-12 where it sets one; "With GPS-51" means it has no date of its own.
+Mostafa Elsheehy reports that the team asked him to decide these for them and to send them the result. Member 2 also reviewed the first group himself. These are team decisions, not workbook rules.
 
-**Review so far:** Member 2 (Kareem Elayouty) agreed to every item below and to the provider-active contract in his design update of 2026-11-07. Members 3, 4, 5, 6, 7 and 8 have not replied here yet.
-
-| Decision | Decision owner | Must agree | Target |
-|---|---|---|---|
-| Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | Member 1 | All members | With GPS-51 |
-| ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Member 1 | All members | With GPS-51 |
-| ACC-04: login returns the `role`; the frontend chooses the role's home page. | Member 1 | All members | With GPS-51 |
-| ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Member 1 | All members | With GPS-51 |
-| Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Member 1 | All members | With GPS-51 |
-
-### Decided by the team lead for Member 2 (2026-11-07)
-
-Mostafa Elsheehy decided these in reply to Member 2's design update. They are team decisions, not workbook rules, and they can change at GPS-51.
+**Authentication**
 
 | Decision | Owner | Affected modules |
 |---|---|---|
+| Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | Member 1 | All clients |
+| ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Member 1 | Frontend |
+| ACC-04: login returns the `role`; the frontend chooses the role's home page. | Member 1 | Frontend |
+| ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Member 1 | Admin |
+| Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Member 1 | Admin |
+
+**Bookings and payments**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| The platform currency (PAY-04) is USD. Member 6 confirms that it is in `Countries.csv`. | Member 6 | Members 2, 3, 4, 5 |
+| Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
+| If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
+| A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
+
+**Flights and reference data**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Member 6 owns the Airport and City schemas and the reference seed. Member 2 owns `GET /api/airports` (FLT-02) and reads through Member 6's module. | Members 2, 6 | Member 7 |
+| Flights and airports use official dataset IDs, such as IATA codes, not Mongo `_id`. | Members 2, 6 | Members 3, 7 |
+| Airline code is unique. Search and airline names have no extra limits such as a maximum of 9 passengers or a 100-character name. | Member 2 | Member 3 |
 | A cabin can be added after a flight has bookings: only on Scheduled flights, each category at most once per flight, with no effect on existing bookings. | Member 2 | Member 3 |
+| Member 2 owns the single `GET /api/flights/search` handler and a shared `SearchFlightsDto`. Member 3 adds the round-trip and passenger fields (FLT-12). | Members 2, 3 | Member 7 |
+| When a flight is cancelled, Member 3's `cancelAllForFlight` cancels bookings, releases holds and notifies passengers. Member 2 notifies passengers of schedule changes. | Members 2, 3 | Member 6 |
 
 ### Authentication contract for other modules (Member 1)
 
@@ -151,7 +162,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 `SUSPENDED` authors' content stays visible unless hidden through GEN-10.
 
-**Provider-active contract (ACC-13, ACC-15), proposed.** Mostafa Elsheehy chose this; Members 2, 3, 4 and 5 still have to agree.
+**Provider-active contract (ACC-13, ACC-15).**
 
 - Members 2 (Kareem Elayouty) and 4 (Mostafa Ayman) keep an `isActive` field on airlines and hotels, and each expose two service methods:
   - `findById(id)`: returns the record including `isActive`, or `null` if it does not exist.
@@ -161,7 +172,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 - Members 2 and 5 exclude inactive providers in their own search queries.
 - Existing Confirmed bookings stay valid, so a deactivated provider's moderator can still edit and cancel its flights. This is a team decision, not a workbook rule. A suspended moderator still cannot log in.
 
-**What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`. Agreement target for all of these: with GPS-51.
+**What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`.
 
 | Owner | Interface | Used by |
 |---|---|---|
