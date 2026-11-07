@@ -111,7 +111,7 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 
 | Decision | Owner | Affected modules |
 |---|---|---|
-| The platform currency (PAY-04) is USD. Member 6 confirms that it is in `Countries.csv`. | Member 6 | Members 2, 3, 4, 5 |
+| The platform currency (PAY-04) is USD. Member 6 reports that the supported currencies in `Countries.csv` are EGP, AED, GBP, USD, EUR, JPY and SAR. | Member 6 | Members 2, 3, 4, 5 |
 | Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
 | If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
 | A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
@@ -120,8 +120,8 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 
 | Decision | Owner | Affected modules |
 |---|---|---|
-| Member 6 owns the Airport and City schemas and the reference seed. Member 2 owns `GET /api/airports` (FLT-02) and reads through Member 6's module. | Members 2, 6 | Member 7 |
-| Flights and airports use official dataset IDs, such as IATA codes, not Mongo `_id`. | Members 2, 6 | Members 3, 7 |
+| Member 6 owns the Airport, City, Country, Currency and Attraction schemas and the idempotent reference seed (`npm run seed:reference`, added after the auth merge). Member 1 runs it once on the shared Atlas database. Member 2 owns `GET /api/airports` (FLT-02) and reads through Member 6's module, with no second Airport schema. | Members 2, 6 | Member 7 |
+| References use the official dataset IDs, not Mongo `_id`: `iata_code` for airports, `city_id` for cities (a string such as `cairo`), `code` for countries and `attraction_id` for attractions. | Members 2, 6 | Members 3, 7 |
 | Airline code is unique. Search and airline names have no extra limits such as a maximum of 9 passengers or a 100-character name. | Member 2 | Member 3 |
 | A cabin can be added after a flight has bookings: only on Scheduled flights, each category at most once per flight, with no effect on existing bookings. | Member 2 | Member 3 |
 | Member 2 owns the single `GET /api/flights/search` handler and a shared `SearchFlightsDto`. Member 3 adds the round-trip and passenger fields (FLT-12). | Members 2, 3 | Member 7 |
