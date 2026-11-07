@@ -2,7 +2,7 @@
 
 Status as of 2026-11-06. **Done** means implemented and tested inside this module. **Partial** means this module's side is done, but the requirement needs another member's module to be complete.
 
-Allocation source: Jira GPS-4. **This code was written before team sign-off (GPS-51) and must not be merged until the team approves it.** No status here means the team has accepted it.
+Allocation source: Jira GPS-4. This code was written before team sign-off, which the team gave on 2026-11-07 (GPS-51). A status here reports test results, not a review of the code by the team.
 
 Test files: `backend/test/auth.e2e-spec.ts` (auth), `backend/test/users-admin.e2e-spec.ts` (users-admin), `backend/src/auth/ownership.spec.ts` (ownership), `backend/src/auth/guards/jwt-auth.guard.spec.ts` (guard).
 
