@@ -69,7 +69,7 @@ export class FlightResponseDto {
   cabins!: CabinResponseDto[];
 }
 
-function toCabinResponse(cabin: Cabin): CabinResponseDto {
+export function toCabinResponse(cabin: Cabin): CabinResponseDto {
   return {
     id: cabin._id.toString(),
     class: cabin.class,

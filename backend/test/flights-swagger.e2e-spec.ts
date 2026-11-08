@@ -26,6 +26,8 @@ describe('Swagger for the flights module', () => {
   it.each([
     ['/api/airports', 'get', ['200', '400']],
     ['/api/flights', 'post', ['201', '400', '401', '403', '404', '409']],
+    ['/api/flights/search', 'get', ['200', '400']],
+    ['/api/flights/{id}', 'get', ['200', '400', '404']],
     [
       '/api/flights/{id}/cabins',
       'post',

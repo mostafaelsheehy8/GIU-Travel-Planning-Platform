@@ -1,4 +1,13 @@
-import { Body, Controller, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -7,12 +16,23 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  Public,
+  Roles,
+} from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
+import {
+  FlightDetailsResponseDto,
+  FlightSearchResponseDto,
+} from './dto/flight-search-response.dto';
 import { FlightResponseDto, toFlightResponse } from './dto/flight-response.dto';
 import { CabinDto, CreateFlightDto, UpdateCabinDto } from './dto/flight.dto';
+import { SearchFlightsDto } from './dto/search-flights.dto';
+import { BOOKINGS, BookingsPort } from './flights.ports';
 import { FlightsService } from './flights.service';
 
 const NOT_AIRLINE_MODERATOR =
@@ -21,13 +41,58 @@ const NOT_OWN_FLIGHT =
   "Not an airline moderator, not this flight's airline, or a password change is required";
 
 /**
- * Flight management (FLT-03, FLT-04, GEN-06). Static routes such as /search
- * must be declared above the :id routes when they are added.
+ * Flight management, search and details (FLT-03, FLT-04, FLT-11, FLT-12(c),
+ * FLT-15, FLT-17, GEN-06). Static routes such as /search are declared above
+ * the :id routes, so "search" is never read as an id.
  */
 @ApiTags('Flights')
 @Controller('flights')
 export class FlightsController {
-  constructor(private readonly flights: FlightsService) {}
+  constructor(
+    private readonly flights: FlightsService,
+    @Inject(BOOKINGS) private readonly bookings: BookingsPort,
+  ) {}
+
+  @Get('search')
+  @Public()
+  @ApiOperation({
+    summary:
+      'Search flights, one-way or round trip (FLT-11, FLT-12, FLT-15)',
+    description: [
+      'Open to guests. Lists Scheduled flights of active airlines that have not departed, from `from` to `to` on `date` (the local date at the departure airport).',
+      'A cabin is listed when it has enough seats for the passengers (adults + children; infants take no seat) and matches `cabinClass` and the inclusive `minPrice`/`maxPrice` (USD cents). A flight with no matching cabin is left out.',
+      'Sort by `price` (cheapest matching cabin), `duration` or `departure` (default), ascending by default. 10 per page; `page` applies to both legs.',
+      'With `returnDate`, `return` holds the flights from `to` back to `from` on that date. A past date or no match gives `data: []`.',
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: FlightSearchResponseDto })
+  @ApiErrors({
+    400: 'A field failed validation (e.g. bad date, adults < 1, infants > adults, unknown field), an airport is not in the list, or minPrice is greater than maxPrice',
+  })
+  search(@Query() dto: SearchFlightsDto): Promise<FlightSearchResponseDto> {
+    const seatsNeeded = this.bookings.seatsNeeded({
+      adults: dto.adults,
+      children: dto.children,
+      infants: dto.infants,
+    });
+    return this.flights.searchFlights(dto, seatsNeeded);
+  }
+
+  @Get(':id')
+  @Public()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiOperation({
+    summary: 'Flight details (FLT-17)',
+    description:
+      "Open to guests. The airline (with isActive and logoUrl), flight number, airports, local times, duration, every cabin with its price, seats remaining and baggage allowance, the airline's extra-bag policy and cancellation tiers. Cancelled and Departed flights are shown with their status. A deactivated airline's flight is shown with airline.isActive false and cannot be booked.",
+  })
+  @ApiOkResponse({ type: FlightDetailsResponseDto })
+  @ApiErrors({ 400: 'Invalid id', 404: 'Flight not found' })
+  findOne(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<FlightDetailsResponseDto> {
+    return this.flights.findDetails(id);
+  }
 
   @Post()
   @Roles(Role.AIRLINE_MODERATOR)
