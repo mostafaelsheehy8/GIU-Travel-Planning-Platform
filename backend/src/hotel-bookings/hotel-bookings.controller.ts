@@ -6,7 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { Role } from '../users/user.enums';
 import { CreateHotelReservationDto } from './dto/create-hotel-reservation.dto';
 import { HotelReservationDto } from './dto/hotel-reservation.dto';
@@ -39,7 +39,6 @@ export class HotelBookingsController {
     403: 'Only registered users can book',
     404: 'Hotel not found',
     409: 'A room is taken, blocked or not bookable on a night, or the hotel is deactivated',
-    501: NOT_INTEGRATED,
   })
   hold(
     @CurrentUser() user: AuthenticatedUser,

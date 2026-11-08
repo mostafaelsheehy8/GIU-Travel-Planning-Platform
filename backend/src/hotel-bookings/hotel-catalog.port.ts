@@ -1,11 +1,9 @@
-import { NotImplementedException } from '@nestjs/common';
 import { NightRange } from './rules/coverage';
 
 /**
  * What Member 5 reads from Member 4's hotels module (HOTELS-DESIGN.md section
- * 8). Member 5 depends on this interface instead of HotelsService, so this
- * module can be built and tested before the hotels module is on develop.
- * At integration, HOTEL_CATALOG is bound to an adapter over HotelsService.
+ * 8). The services depend on this interface, bound to HotelCatalogAdapter
+ * (over HotelsService and RoomsService), so their tests can use a fake.
  */
 export const HOTEL_CATALOG = Symbol('HOTEL_CATALOG');
 
@@ -43,19 +41,3 @@ export interface HotelCatalog {
   findRooms(hotelId: string): Promise<CatalogRoom[]>;
   getPolicy(hotelId: string): Promise<CatalogPolicy>;
 }
-
-const notIntegrated = () => {
-  throw new NotImplementedException(
-    'Hotel data is not integrated yet (Member 4)',
-  );
-};
-
-/**
- * Used until Member 4's hotels module is on develop. Like the team's other
- * placeholders, it fails with 501 instead of guessing an answer.
- */
-export const notIntegratedHotelCatalog: HotelCatalog = {
-  findById: notIntegrated,
-  findRooms: notIntegrated,
-  getPolicy: notIntegrated,
-};

@@ -54,6 +54,18 @@ export class RoomLocksService {
     await this.locks.insertMany(docs, { session, ordered: true });
   }
 
+  /** The earliest lock on these rooms and nights, to report who holds it. */
+  findFirst(
+    roomIds: Types.ObjectId[],
+    nights: string[],
+  ): Promise<RoomNightLock | null> {
+    return this.locks
+      .findOne({ roomId: { $in: roomIds }, night: { $in: nights } })
+      .sort({ night: 1 })
+      .lean<RoomNightLock>()
+      .exec();
+  }
+
   /**
    * HTL-17: a paid hold's locks never expire. Returns how many locks the
    * owner had, so the caller can check none were released in the meantime.

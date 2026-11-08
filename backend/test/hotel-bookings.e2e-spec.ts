@@ -6,11 +6,8 @@ import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
-import {
-  CatalogRoom,
-  HOTEL_CATALOG,
-} from '../src/hotel-bookings/hotel-catalog.port';
-import { PROVIDER_DIRECTORY } from '../src/integration/integration.ports';
+import { Hotel } from '../src/hotels/schemas/hotel.schema';
+import { Room } from '../src/hotels/schemas/room.schema';
 import { UsersService } from '../src/users/users.service';
 import {
   ADMIN,
@@ -24,37 +21,17 @@ import {
 /**
  * HTL-16, HTL-18 over HTTP. Holds use transactions, which need a replica set,
  * so this suite builds its own app instead of createTestContext (whose
- * standalone server cannot run transactions). Member 4's hotel data is a fake.
+ * standalone server cannot run transactions). Hotel data and the provider
+ * check are real: Member 4's hotels module and Member 1's provider adapter.
  */
 describe('Hotel bookings (e2e)', () => {
   let ctx: TestContext;
   let replSet: MongoMemoryReplSet;
 
-  const hotelId = new Types.ObjectId().toHexString();
-  const room: CatalogRoom = {
-    id: new Types.ObjectId().toHexString(),
-    hotelId,
-    name: '101',
-    type: 'Double',
-    beds: 2,
-    maxOccupancy: 2,
-    pricePerNight: 12000,
-    availability: [{ startDate: '2026-01-01', endDate: '2099-01-01' }],
-    blocks: [],
-  };
-  const catalog = {
-    findById: jest.fn(async () => ({
-      id: hotelId,
-      name: 'Nile View',
-      isActive: true,
-    })),
-    findRooms: jest.fn(async () => [room]),
-    getPolicy: jest.fn(async () => ({
-      checkInTime: '14:00',
-      checkOutTime: '12:00',
-      cancellationTiers: [],
-    })),
-  };
+  let hotelId: string;
+  let roomId: string;
+  let inactiveHotelId: string;
+  let inactiveRoomId: string;
 
   beforeAll(async () => {
     replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -62,12 +39,9 @@ describe('Hotel bookings (e2e)', () => {
     process.env.SESSION_SECRET = 'test-only-secret';
 
     const fakes = createFakes();
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(PROVIDER_DIRECTORY)
-      .useValue(fakes.providers)
-      .overrideProvider(HOTEL_CATALOG)
-      .useValue(catalog)
-      .compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     const app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
     await app.init();
@@ -75,6 +49,36 @@ describe('Hotel bookings (e2e)', () => {
     const connection = app.get<Connection>(getConnectionToken());
     await Promise.all(Object.values(connection.models).map((m) => m.init()));
     await app.get(UsersService).seedAdmin({ name: 'Admin', ...ADMIN });
+
+    // Saved straight into Member 4's collections, as the moderator would.
+    const hotels = connection.model<Hotel>(Hotel.name);
+    const rooms = connection.model<Room>(Room.name);
+    const hotelData = {
+      address: '1 Corniche',
+      cityId: 'cairo',
+      countryCode: 'EG',
+      starClass: 4,
+      policy: { checkInTime: '14:00', checkOutTime: '12:00' },
+    };
+    const roomData = {
+      name: '101',
+      type: 'Double',
+      beds: 2,
+      maxOccupancy: 2,
+      pricePerNight: 12000,
+      availability: [{ startDate: '2026-01-01', endDate: '2099-01-01' }],
+    };
+    const hotel = await hotels.create({ name: 'Nile View', ...hotelData });
+    const closed = await hotels.create({
+      name: 'Closed Inn',
+      isActive: false,
+      ...hotelData,
+    });
+    hotelId = hotel.id;
+    roomId = (await rooms.create({ hotelId: hotel._id, ...roomData })).id;
+    inactiveHotelId = closed.id;
+    inactiveRoomId = (await rooms.create({ hotelId: closed._id, ...roomData }))
+      .id;
 
     ctx = {
       app,
@@ -98,7 +102,7 @@ describe('Hotel bookings (e2e)', () => {
     hotelId,
     checkIn: `${year}-03-10`,
     checkOut: `${year}-03-12`,
-    rooms: [{ roomId: room.id, adults: 2 }],
+    rooms: [{ roomId, adults: 2 }],
     ...overrides,
   });
 
@@ -118,7 +122,7 @@ describe('Hotel bookings (e2e)', () => {
     ).post;
 
     expect(Object.keys(op.responses).sort()).toEqual(
-      ['201', '400', '401', '403', '404', '409', '501'].sort(),
+      ['201', '400', '401', '403', '404', '409'].sort(),
     );
   });
 
@@ -153,7 +157,8 @@ describe('Hotel bookings (e2e)', () => {
       nights: 2,
       totalAmount: 24000,
       currency: 'USD',
-      rooms: [{ roomId: room.id, adults: 2, childAges: [] }],
+      rooms: [{ roomId, name: '101', adults: 2, childAges: [] }],
+      policy: { checkInTime: '14:00', checkOutTime: '12:00' },
     });
   });
 
@@ -178,22 +183,28 @@ describe('Hotel bookings (e2e)', () => {
     expect(res.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
   });
 
+  // Functions, because roomId is only known once beforeAll has run.
   it.each([
-    ['an invalid hotel id', { hotelId: 'nope' }, 'hotelId'],
-    ['no rooms', { rooms: [] }, 'rooms'],
+    ['an invalid hotel id', () => ({ hotelId: 'nope' }), 'hotelId'],
+    ['no rooms', () => ({ rooms: [] }), 'rooms'],
     [
       'a child aged 18',
-      { rooms: [{ roomId: room.id, adults: 1, childAges: [18] }] },
+      () => ({ rooms: [{ roomId, adults: 1, childAges: [18] }] }),
       'rooms.0.childAges',
     ],
-    ['an unknown field', { promoCode: 'X' }, 'promoCode'],
+    ['an unknown field', () => ({ promoCode: 'X' }), 'promoCode'],
+    [
+      "another hotel's room",
+      () => ({ rooms: [{ roomId: inactiveRoomId, adults: 1 }] }),
+      'rooms.0.roomId',
+    ],
   ])('rejects %s with the shared 400 shape', async (_label, change, field) => {
     const cookie = await asUser();
     const res = await ctx
       .http()
       .post('/api/hotel-bookings')
       .set('Cookie', cookie)
-      .send(body(change))
+      .send(body(change()))
       .expect(400);
 
     expect(res.body).toMatchObject({
@@ -204,6 +215,35 @@ describe('Hotel bookings (e2e)', () => {
     expect(res.body.details).toEqual(
       expect.arrayContaining([expect.objectContaining({ field })]),
     );
+  });
+
+  it('rejects a deactivated hotel with 409 (ACC-15, real provider check)', async () => {
+    const cookie = await asUser();
+
+    const res = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(
+        body({
+          hotelId: inactiveHotelId,
+          rooms: [{ roomId: inactiveRoomId, adults: 1 }],
+        }),
+      )
+      .expect(409);
+
+    expect(res.body.message).toMatch(/deactivated/);
+  });
+
+  it('rejects an unknown hotel with 404', async () => {
+    const cookie = await asUser();
+
+    await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body({ hotelId: new Types.ObjectId().toHexString() }))
+      .expect(404);
   });
 
   it('rejects a check-in in the past with a field error', async () => {
