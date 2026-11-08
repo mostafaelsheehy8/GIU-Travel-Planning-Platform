@@ -27,8 +27,8 @@ import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
     // findCountry and findCity are on develop. Until then: 501.
     { provide: REFERENCE_LOOKUP, useValue: referenceLookupNotIntegrated },
   ],
-  // Member 8 (GEN-09, GEN-10, BLG-12) uses exists, hide, unhide, delete and
-  // findPublicByOwner. Only the service is exported, and this module imports
+  // Member 8 (GEN-09, GEN-10, BLG-12) uses exists, isPublic, hide, delete and
+  // findPublicByOwner (unhide too, after Milestone 1). He writes the audit log. Only the service is exported, and this module imports
   // nothing of Member 8's, so there is no circular import (Member 1, 2026-11-08).
   exports: [ItinerariesService],
 })

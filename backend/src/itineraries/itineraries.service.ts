@@ -157,6 +157,22 @@ export class ItinerariesService {
     return (await this.itineraries.exists({ _id: id })) !== null;
   }
 
+  /**
+   * GEN-09 (Member 8): whether users other than the owner can see it, so it
+   * may be reported. True only if it is PUBLIC, not hidden (GEN-10), and its
+   * owner exists and is not DEACTIVATED (ACC-12). False for an unknown or
+   * malformed id, so a private itinerary's existence is never revealed.
+   */
+  async isPublic(id: string): Promise<boolean> {
+    if (!isValidObjectId(id)) return false;
+    const itinerary = await this.itineraries
+      .findOne({ _id: id, ...PUBLIC_VISIBLE }, 'ownerId')
+      .lean();
+    if (!itinerary) return false;
+    const owner = await this.users.findById(itinerary.ownerId, 'status').lean();
+    return owner !== null && owner.status !== AccountStatus.DEACTIVATED;
+  }
+
   /** GEN-10: hides the itinerary from everyone except its owner and admins. */
   hide(id: string): Promise<HiddenChangeResult> {
     return this.setHidden(id, true);

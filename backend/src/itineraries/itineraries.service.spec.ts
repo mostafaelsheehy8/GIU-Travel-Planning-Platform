@@ -174,6 +174,75 @@ describe('ItinerariesService', () => {
     });
   });
 
+  describe('isPublic (GEN-09 reports)', () => {
+    it('is true for a public, visible itinerary of an ACTIVE owner', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(true);
+    });
+
+    it('is true when the owner is SUSPENDED (their content stays visible)', async () => {
+      const owner = await createUser(AccountStatus.SUSPENDED);
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(true);
+    });
+
+    it('is false for a private itinerary', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id);
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(false);
+    });
+
+    it('is false for a hidden itinerary (GEN-10)', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+        isHidden: true,
+      });
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(false);
+    });
+
+    it('is false when the owner is DEACTIVATED (ACC-12) or missing', async () => {
+      const deactivated = await createUser(AccountStatus.DEACTIVATED);
+      const ofDeactivated = await createItinerary(deactivated._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+      const ofMissing = await createItinerary(new Types.ObjectId(), {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await expect(service.isPublic(ofDeactivated.id)).resolves.toBe(false);
+      await expect(service.isPublic(ofMissing.id)).resolves.toBe(false);
+    });
+
+    it('follows visibility changes at once', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await service.hide(itinerary.id);
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(false);
+      await service.unhide(itinerary.id);
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(true);
+    });
+
+    it('is false for an unknown or malformed id', async () => {
+      await expect(
+        service.isPublic(new Types.ObjectId().toString()),
+      ).resolves.toBe(false);
+      await expect(service.isPublic('not-an-id')).resolves.toBe(false);
+    });
+  });
+
   describe('hide and unhide (GEN-10)', () => {
     it('reports changed, then unchanged, and stores the flag', async () => {
       const owner = await createUser();
