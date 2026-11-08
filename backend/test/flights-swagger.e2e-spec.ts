@@ -24,7 +24,20 @@ describe('Swagger for the flights module', () => {
     (doc.paths[path] as Record<string, Operation> | undefined)?.[method];
 
   it.each([
-    ['/api/airports', 'get', ['200', '400', '501']],
+    ['/api/airports', 'get', ['200', '400']],
+    ['/api/flights', 'post', ['201', '400', '401', '403', '404', '409']],
+    ['/api/flights/search', 'get', ['200', '400']],
+    ['/api/flights/{id}', 'get', ['200', '400', '404']],
+    [
+      '/api/flights/{id}/cabins',
+      'post',
+      ['201', '400', '401', '403', '404', '409'],
+    ],
+    [
+      '/api/flights/{id}/cabins/{cabinId}',
+      'patch',
+      ['200', '400', '401', '403', '404', '409'],
+    ],
     ['/api/airlines', 'post', ['201', '400', '401', '403', '409']],
     ['/api/airlines/{id}', 'get', ['200', '400', '404']],
     [

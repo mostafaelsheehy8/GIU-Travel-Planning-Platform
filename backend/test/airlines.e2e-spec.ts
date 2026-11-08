@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AirlinesService } from '../src/flights/airlines.service';
+import { REFERENCE_DATA } from '../src/flights/flights.ports';
+import { NOTIFIER } from '../src/integration/payment.ports';
+import { NotificationsService } from '../src/notifications/notifications.service';
+import { ReferenceDataService } from '../src/reference-data/reference-data.service';
 import { loginAdmin, login, registerUser } from './helpers';
 import {
   createAirline,
@@ -618,12 +622,9 @@ describe('Flights ports with the agreed stubs (before other modules merge)', () 
   });
   afterAll(() => ctx.close());
 
-  it('GET /api/airports fails closed with 501 (Member 6)', async () => {
-    const res = await ctx.http().get('/api/airports').expect(501);
-
-    expect(res.body.message).toBe(
-      'Airport reference data is not integrated yet (Member 6)',
-    );
+  it("uses Member 6's real ReferenceDataService and NotificationsService", () => {
+    expect(ctx.app.get(REFERENCE_DATA)).toBe(ctx.app.get(ReferenceDataService));
+    expect(ctx.app.get(NOTIFIER)).toBe(ctx.app.get(NotificationsService));
   });
 
   it('a logo upload fails with 501 and saves nothing', async () => {

@@ -1,17 +1,9 @@
-import { Transform, Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString } from 'class-validator';
+import { Page, PageQueryDto } from '../../common/pagination';
 import { trim } from '../../common/transforms';
 
-/** GEN-05: pages start at 1 and hold 10 rows. */
-export class PageQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page: number = 1;
-}
-
-/** FLT-02. */
+/** FLT-02. Pages start at 1 and hold 10 rows (GEN-05, shared PageQueryDto). */
 export class ListAirportsQueryDto extends PageQueryDto {
   /** Matches the IATA code, airport name or city name, ignoring case. */
   @IsOptional()
@@ -42,7 +34,8 @@ export class AirportDto {
   country!: AirportCountryDto;
 }
 
-export class AirportsPageDto {
+/** Swagger's view of the shared Page<T>; `implements` keeps the two in step. */
+export class AirportsPageDto implements Page<AirportDto> {
   data!: AirportDto[];
   page!: number;
   pageSize!: number;

@@ -1,10 +1,5 @@
 import { NotImplementedException } from '@nestjs/common';
-import {
-  bookingsStub,
-  notifierStub,
-  referenceDataStub,
-  uploadsStub,
-} from './flights.stubs';
+import { bookingsStub, uploadsStub } from './flights.stubs';
 
 describe('flights stubs (agreed values until the owners merge)', () => {
   describe("Member 3's bookings stub", () => {
@@ -32,8 +27,6 @@ describe('flights stubs (agreed values until the owners merge)', () => {
 
   describe("Member 6's stubs", () => {
     it.each([
-      ['findByIata', () => referenceDataStub.findByIata('CAI')],
-      ['listAirports', () => referenceDataStub.listAirports({ page: 1 })],
       [
         'uploads.save',
         () =>
@@ -49,12 +42,6 @@ describe('flights stubs (agreed values until the owners merge)', () => {
       ],
     ])('%s fails with 501 instead of guessing', (_name, call) => {
       expect(call).toThrow(NotImplementedException);
-    });
-
-    it('notify only logs and resolves', async () => {
-      await expect(
-        notifierStub.notify(['u1'], 'FLIGHT_SCHEDULE_CHANGED', {}),
-      ).resolves.toBeUndefined();
     });
   });
 });

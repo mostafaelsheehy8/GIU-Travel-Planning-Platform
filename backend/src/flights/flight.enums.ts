@@ -12,3 +12,15 @@ export enum CabinClass {
   BUSINESS = 'Business',
   FIRST = 'First',
 }
+
+/** FLT-15: the search sort keys. Price uses each flight's cheapest matching cabin. */
+export enum FlightSortBy {
+  PRICE = 'price',
+  DURATION = 'duration',
+  DEPARTURE = 'departure',
+}
+
+export enum SortOrder {
+  ASC = 'asc',
+  DESC = 'desc',
+}

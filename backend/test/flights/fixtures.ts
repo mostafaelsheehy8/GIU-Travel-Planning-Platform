@@ -29,6 +29,8 @@ export function flightData(
     arrivalAirport: 'DXB',
     departureTimeUtc: departure,
     arrivalTimeUtc: new Date(departure.getTime() + 3.5 * HOUR),
+    departureTimeZone: 'Africa/Cairo',
+    arrivalTimeZone: 'Asia/Dubai',
     departureLocalDate: '2026-12-01',
     durationMinutes: 210,
     cabins: [cabinData()],
