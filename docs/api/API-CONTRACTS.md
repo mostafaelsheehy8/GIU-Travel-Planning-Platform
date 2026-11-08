@@ -114,6 +114,7 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | The platform currency (PAY-04) is USD. Member 6 reports that the supported currencies in `Countries.csv` are EGP, AED, GBP, USD, EUR, JPY and SAR. | Member 6 | Members 2, 3, 4, 5 |
 | Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
 | If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
+| A round trip creates two flight-booking documents linked by one `roundTripGroupId`; payment confirmation and payable totals cover both documents, while provider cancellation of the departure cancels both and cancellation of the return cancels only the return. | Members 3, 6 | Flight bookings, payments |
 | A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
 
 **Flights and reference data**

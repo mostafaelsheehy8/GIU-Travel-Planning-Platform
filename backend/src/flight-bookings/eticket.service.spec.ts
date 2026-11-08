@@ -1,0 +1,96 @@
+import { promises as fs } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { Types } from 'mongoose';
+import { EticketService } from './eticket.service';
+import { FlightBookingDocument } from './flight-booking.schema';
+
+describe('EticketService', () => {
+  const originalUploadDir = process.env.UPLOAD_DIR;
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await fs.mkdtemp(join(tmpdir(), 'giu-eticket-'));
+    process.env.UPLOAD_DIR = directory;
+  });
+
+  afterEach(async () => {
+    if (originalUploadDir === undefined) delete process.env.UPLOAD_DIR;
+    else process.env.UPLOAD_DIR = originalUploadDir;
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+
+  it('creates and then reuses a local PDF e-ticket', async () => {
+    const bookingId = new Types.ObjectId();
+    const booking = {
+      _id: bookingId,
+      status: 'Confirmed',
+      reference: 'FLT-ABC123',
+      totalAmount: 12500,
+      currency: 'USD',
+      passengers: [
+        {
+          fullName: 'Test Passenger',
+          type: 'adult',
+          passportOrIdNumber: 'P123',
+        },
+      ],
+      segments: [
+        {
+          flightId: new Types.ObjectId(),
+          cabinId: new Types.ObjectId(),
+          departureTimeUtc: new Date('2026-12-01T10:00:00.000Z'),
+          arrivalTimeUtc: new Date('2026-12-01T12:00:00.000Z'),
+        },
+      ],
+    } as unknown as FlightBookingDocument;
+    const service = new EticketService();
+
+    const first = await service.getOrCreate(booking);
+    const second = await service.getOrCreate(booking);
+
+    expect(first.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(second.equals(first)).toBe(true);
+    await expect(
+      fs.access(join(directory, 'etickets', `${bookingId.toString()}.pdf`)),
+    ).resolves.toBeUndefined();
+  });
+
+  it('creates one combined PDF for grouped round-trip bookings', async () => {
+    const groupId = 'round-trip-1';
+    const createBooking = (offset: number) =>
+      ({
+        _id: new Types.ObjectId(),
+        roundTripGroupId: groupId,
+        status: 'Confirmed',
+        reference: 'FLT-ROUND',
+        totalAmount: 12500,
+        currency: 'USD',
+        passengers: [
+          {
+            fullName: 'Round Trip Passenger',
+            type: 'adult',
+            passportOrIdNumber: 'P123',
+          },
+        ],
+        segments: [
+          {
+            flightId: new Types.ObjectId(),
+            cabinId: new Types.ObjectId(),
+            departureTimeUtc: new Date(`2026-12-0${offset}T10:00:00.000Z`),
+            arrivalTimeUtc: new Date(`2026-12-0${offset}T12:00:00.000Z`),
+          },
+        ],
+      }) as unknown as FlightBookingDocument;
+    const first = createBooking(1);
+    const second = createBooking(2);
+    const service = new EticketService();
+
+    const pdf = await service.getOrCreate(first, [first, second]);
+
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    await expect(
+      fs.access(join(directory, 'etickets', `${groupId}.pdf`)),
+    ).resolves.toBeUndefined();
+  });
+});

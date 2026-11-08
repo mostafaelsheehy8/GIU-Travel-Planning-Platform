@@ -8,32 +8,34 @@ import { ReferenceDataService } from '../reference-data/reference-data.service';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
-  AdminBookingsSource,
   BOOKING_ACTIVITY,
-  BookingActivity,
   CURRENCY_CATALOG,
   CurrencyCatalog,
   NOTIFICATIONS,
   PROVIDER_DIRECTORY,
   ProviderDirectory,
 } from './integration.ports';
-import { NOTIFIER } from './payment.ports';
+import { NOTIFIER, REFUNDS, Refunds } from './payment.ports';
 import { ProviderStatusService } from './provider-status.service';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import {
+  FlightAdminBookingsSource,
+  FlightBookingActivitySource,
+} from '../flight-bookings/booking-sources';
 
 const notIntegrated = (what: string, owner: string) => () => {
   throw new NotImplementedException(`${what} is not integrated yet (${owner})`);
+};
+
+const refunds: Refunds = {
+  issueRefund: notIntegrated('Refunds', 'Member 6'),
+  findForBooking: notIntegrated('Refund lookup', 'Member 6'),
 };
 
 /*
  * Temporary defaults until the owning modules exist. Anything an access or
  * business decision depends on fails with 501 rather than guessing an answer.
  */
-const bookingActivity: BookingActivity = {
-  hasUpcomingConfirmedBookings: notIntegrated('Booking check', 'Members 3, 5'),
-};
-const adminBookings: AdminBookingsSource = {
-  list: notIntegrated('Admin booking list', 'Members 3, 5'),
-};
 const providerDirectory: ProviderDirectory = {
   exists: notIntegrated('Provider lookup', 'Members 2, 4'),
   isActive: notIntegrated('Provider status', 'Members 2, 4'),
@@ -51,16 +53,22 @@ const providers = [
   },
   { provide: NOTIFICATIONS, useExisting: NotificationsService },
   { provide: NOTIFIER, useExisting: NotificationsService },
+  { provide: REFUNDS, useValue: refunds },
   { provide: AUDIT_LOG, useExisting: AuditLogService },
-  { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
-  { provide: ADMIN_BOOKINGS, useValue: adminBookings },
+  { provide: BOOKING_ACTIVITY, useExisting: FlightBookingActivitySource },
+  { provide: ADMIN_BOOKINGS, useExisting: FlightAdminBookingsSource },
   { provide: PROVIDER_DIRECTORY, useValue: providerDirectory },
   ProviderStatusService,
 ];
 
 @Global()
 @Module({
-  imports: [ReferenceDataModule, NotificationsModule, AuditLogModule],
+  imports: [
+    ReferenceDataModule,
+    NotificationsModule,
+    AuditLogModule,
+    FlightBookingsModule,
+  ],
   providers,
   exports: providers,
 })

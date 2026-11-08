@@ -28,6 +28,7 @@ import {
   ListAccountsQueryDto,
   ListBookingsQueryDto,
 } from './dto/admin.dto';
+import { bookingsToCsv } from './booking-csv';
 
 /** GEN-05: every list uses a page size of 10. */
 const PAGE_SIZE = 10;
@@ -203,6 +204,21 @@ export class AdminService {
       pageSize: PAGE_SIZE,
     });
     return { data: rows, ...pageMeta(query.page, total) };
+  }
+
+  async exportBookings(query: ListBookingsQueryDto): Promise<string> {
+    if (query.from && query.to && query.from > query.to) {
+      throw new BadRequestException('from must not be after to');
+    }
+    const { rows } = await this.bookings.list({
+      type: query.type,
+      status: query.status,
+      from: query.from,
+      to: query.to,
+      page: 1,
+      pageSize: 10_000,
+    });
+    return bookingsToCsv(rows);
   }
 
   /** ACC-07a, ACC-15, ACC-16 cover users and moderators, not other admins. */
