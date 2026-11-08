@@ -1,6 +1,6 @@
-import { IsBoolean } from 'class-validator';
+import { Equals } from 'class-validator';
 
 export class BookingConfirmationDto {
-  @IsBoolean()
+  @Equals(true)
   confirm!: boolean;
 }

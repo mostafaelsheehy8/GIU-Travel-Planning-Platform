@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   Controller,
   Get,
   Param,
@@ -39,6 +38,11 @@ export class FlightBookingsController {
   ) {}
 
   @Get()
+  @ApiOkResponse({ description: 'Paginated user flight bookings' })
+  @ApiErrors({
+    401: NOT_LOGGED_IN,
+    400: 'Invalid booking group or page',
+  })
   list(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: FlightBookingQueryDto,
@@ -47,6 +51,13 @@ export class FlightBookingsController {
   }
 
   @Post()
+  @ApiOkResponse({ description: 'Pending flight booking hold created' })
+  @ApiErrors({
+    400: 'A field failed validation',
+    401: NOT_LOGGED_IN,
+    404: 'The flight, cabin, or airline does not exist',
+    409: 'The flight or airline cannot be booked',
+  })
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateFlightBookingDto,
@@ -55,6 +66,11 @@ export class FlightBookingsController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ description: 'Owned flight booking details' })
+  @ApiErrors({
+    401: NOT_LOGGED_IN,
+    404: 'Flight booking not found',
+  })
   async get(
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -65,14 +81,19 @@ export class FlightBookingsController {
   }
 
   @Post(':id/cancel')
+  @ApiOkResponse({ description: 'Flight booking cancelled' })
+  @ApiErrors({
+    400: 'Confirmation must be true',
+    401: NOT_LOGGED_IN,
+    404: 'Flight booking not found',
+    409: 'The booking cannot be cancelled',
+    501: 'Refund or notification integration is not available',
+  })
   async cancel(
     @Param('id') id: string,
     @Body() body: BookingConfirmationDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<{ cancelled: true }> {
-    if (!body.confirm) {
-      throw new ConflictException('Cancellation must be confirmed');
-    }
     await this.bookings.cancelConfirmed(id, user.id);
     return { cancelled: true };
   }

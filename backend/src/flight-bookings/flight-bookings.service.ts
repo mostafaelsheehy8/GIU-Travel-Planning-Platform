@@ -76,7 +76,6 @@ export class FlightBookingsService implements PaymentTarget {
   async createPendingForUser(
     userId: string,
     input: {
-      providerId: string;
       segments: { flightId: string; cabinId: string }[];
       passengers: PassengerInput[];
     },
@@ -91,6 +90,7 @@ export class FlightBookingsService implements PaymentTarget {
     );
     const first = bookable[0];
     if (!first) throw new ConflictException('At least one flight segment is required');
+    const providerId = first.flight.airlineId.toString();
     const policy = {
       freeBags: first.cabin.freeBagsPerPassenger,
       maxWeightKg: first.cabin.maxBagWeightKg,
@@ -106,7 +106,7 @@ export class FlightBookingsService implements PaymentTarget {
     if (segments.length === 1) {
       return this.createPending({
         userId,
-        providerId: input.providerId,
+        providerId,
         segments,
         passengers: input.passengers,
         baggagePolicy: policy,
@@ -120,7 +120,7 @@ export class FlightBookingsService implements PaymentTarget {
         created.push(
           await this.createPending({
             userId,
-            providerId: input.providerId,
+            providerId,
             segments: [segment],
             passengers: input.passengers,
             baggagePolicy: policy,
@@ -266,7 +266,7 @@ export class FlightBookingsService implements PaymentTarget {
   ): Promise<void> {
     const changed = await this.bookings.updateOne(
       { _id: booking._id, status: 'Pending Payment' },
-      { $set: { status: 'Cancelled', cancelledAt: new Date() } },
+      { $set: { status: 'Expired' } },
     );
     if (changed.modifiedCount !== 1) return;
     await Promise.all(
@@ -448,6 +448,16 @@ export class FlightBookingsService implements PaymentTarget {
     return rows.map((id) => id.toString());
   }
 
+  async hasUpcomingConfirmedBooking(userId: string): Promise<boolean> {
+    return Boolean(
+      await this.bookings.exists({
+        userId: new Types.ObjectId(userId),
+        status: 'Confirmed',
+        datesStart: { $gt: new Date() },
+      }),
+    );
+  }
+
   async listForUser(
     userId: string,
     group: BookingGroup,
@@ -552,52 +562,79 @@ export class FlightBookingsService implements PaymentTarget {
     refundAmount?: number,
     now = new Date(),
   ): Promise<void> {
-    const booking = await this.bookings.findById(bookingId);
+    const booking = await this.bookings.findOne({
+      _id: bookingId,
+      userId: new Types.ObjectId(userId),
+    });
     if (!booking) throw new NotFoundException('Flight booking not found');
-    if (booking.userId.toString() !== userId) {
-      throw new ConflictException('The booking does not belong to this user');
-    }
-    if (booking.status !== 'Confirmed' && booking.status !== 'Pending Payment') {
+    if (
+      booking.status !== 'Confirmed' &&
+      booking.status !== 'Pending Payment'
+    ) {
       throw new ConflictException('Only active bookings can be cancelled');
     }
-
-    const changed = await this.bookings.updateOne(
-      { _id: booking._id, status: booking.status },
-      { $set: { status: 'Cancelled', cancelledAt: new Date() } },
+    const group = booking.roundTripGroupId
+      ? await this.bookings.find({
+          roundTripGroupId: booking.roundTripGroupId,
+          userId: new Types.ObjectId(userId),
+          status: { $in: ['Confirmed', 'Pending Payment'] },
+        })
+      : [booking];
+    const outbound = group.reduce((earliest, candidate) =>
+      candidate.datesStart < earliest.datesStart ? candidate : earliest,
     );
-    if (changed.modifiedCount !== 1) return;
-    await Promise.all(
-      booking.segments.map((segment) =>
-        booking.status === 'Confirmed'
-          ? this.inventory.releaseBooked(
-              segment.flightId.toString(),
-              segment.cabinId.toString(),
-              segment.seatsBooked,
-            )
-          : this.inventory.releaseHold(
-              segment.flightId.toString(),
-              segment.cabinId.toString(),
-              segment.seatsHeld,
-            ),
-      ),
+    if (outbound.datesStart.getTime() <= now.getTime()) {
+      throw new ConflictException('A flight has already departed');
+    }
+    const outboundPolicies = await this.getPolicies(outbound._id.toString());
+    const percent = refundPercent(
+      outboundPolicies[0]?.cancellationTiers.map((tier) => ({
+        daysBeforeDeparture: tier.daysBefore,
+        refundPercent: tier.refundPercent,
+      })) ?? [],
+      daysRemaining(outbound.datesStart, now),
     );
-    if (booking.status === 'Confirmed') {
-      const policies = await this.getPolicies(bookingId);
-      const percent = refundPercent(
-        policies[0]?.cancellationTiers.map((tier) => ({
-          daysBeforeDeparture: tier.daysBefore,
-          refundPercent: tier.refundPercent,
-        })) ?? [],
-        daysRemaining(booking.datesStart, now),
+    for (const candidate of group) {
+      const changed = await this.bookings.updateOne(
+        { _id: candidate._id, status: candidate.status },
+        {
+          $set:
+            candidate.status === 'Pending Payment'
+              ? { status: 'Expired' }
+              : { status: 'Cancelled', cancelledAt: new Date() },
+        },
       );
-      await this.refunds.issueRefund({
-        bookingType: 'flight',
-        bookingId,
-        amount: refundAmount ?? Math.floor((booking.totalAmount * percent) / 100),
-        reason: 'USER_CANCELLATION',
+      if (changed.modifiedCount !== 1) continue;
+      await Promise.all(
+        candidate.segments.map((segment) =>
+          candidate.status === 'Confirmed'
+            ? this.inventory.releaseBooked(
+                segment.flightId.toString(),
+                segment.cabinId.toString(),
+                segment.seatsBooked,
+              )
+            : this.inventory.releaseHold(
+                segment.flightId.toString(),
+                segment.cabinId.toString(),
+                segment.seatsHeld,
+              ),
+        ),
+      );
+      if (candidate.status === 'Confirmed') {
+        await this.refunds.issueRefund({
+          bookingType: 'flight',
+          bookingId: candidate._id.toString(),
+          amount:
+            refundAmount !== undefined && group.length === 1
+              ? refundAmount
+              : Math.floor((candidate.totalAmount * percent) / 100),
+          reason: 'USER_CANCELLATION',
+        });
+      }
+      await this.notifier.notify([userId], 'BOOKING_CANCELLED', {
+        bookingId: candidate._id.toString(),
       });
     }
-    await this.notifier.notify([userId], 'BOOKING_CANCELLED', { bookingId });
   }
 
   async cancelAllForFlight(flightId: string): Promise<string[]> {
@@ -629,7 +666,12 @@ export class FlightBookingsService implements PaymentTarget {
     for (const booking of bookings) {
       const changed = await this.bookings.updateOne(
         { _id: booking._id, status: booking.status },
-        { $set: { status: 'Cancelled', cancelledAt: new Date() } },
+        {
+          $set:
+            booking.status === 'Pending Payment'
+              ? { status: 'Expired' }
+              : { status: 'Cancelled', cancelledAt: new Date() },
+        },
       );
       if (changed.modifiedCount !== 1) continue;
       await Promise.all(

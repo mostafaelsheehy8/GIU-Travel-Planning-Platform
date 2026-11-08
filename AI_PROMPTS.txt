@@ -124,4 +124,45 @@ How the output was used:
   pull request description with Claude.
 - Placeholders that return 501 stand in for Member 5's reservation
   checks and Member 6's city lookup until their code is on develop.
+
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: GPS-6 team workflow and Member 3 validation
+Prompt:
+Add a workspace-level Member 3 validation skill and a read-only Member 3 reviewer
+custom agent for this repository. The skill must classify requirements as complete,
+local work, externally blocked, or out of scope. The reviewer must check the official
+requirements, contracts, Swagger, tests, and FLT-23 e-ticket behavior without editing.
+How the output was used:
+Created .github/skills/member-3-validation/SKILL.md and
+.github/agents/member-3-reviewer.agent.md with read-only review boundaries,
+traceability output, validation procedures, and blocker classification.
+================================================
+
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: FLT-12, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26, FLT-29
+Prompt:
+Implement and validate Member 3's NestJS flight-booking backend using the official
+requirements, project specification, API contracts, and Member 2 flight contracts.
+Implement passenger validation, baggage and pricing rules, booking creation, atomic
+seat holds and release, booking lifecycle, user cancellation, provider cancellation,
+policy snapshots, grouped round-trip bookings using two linked booking IDs, grouped
+payment targets, user and admin booking views, CSV export, and the FLT-23 e-ticket
+endpoint. Generate e-tickets in memory on every request with PDFKit, return the exact
+PDF response headers and Swagger binary response, enforce owner access and status
+rules, and combine linked round-trip segments in one ticket. Use explicit integration
+ports and preserve Member 6's payment/refund/notification runtime as an external
+dependency rather than silently faking it. Add focused unit and integration tests,
+resolve test MongoDB setup issues, run lint, typecheck, build, and the full Jest
+suite, then commit and push the branch and create a PR targeting develop.
+How the output was used:
+Implemented the Member 3 flight-booking module, corrected the e-ticket behavior to
+match FLT-23, and added focused tests for validation, inventory, cancellation,
+policies, grouped round trips, CSV export, and e-ticket generation. Verified lint,
+typecheck, build, and the full test suite with 21 suites and 202 tests passing.
+The branch was pushed and PR #11 was opened against develop. Remaining payment,
+refund, and notification runtime behavior is explicitly blocked on Member 6.
 ================================================

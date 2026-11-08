@@ -43,9 +43,6 @@ export class CreateFlightBookingPassengerDto {
 }
 
 export class CreateFlightBookingDto {
-  @IsMongoId()
-  providerId!: string;
-
   @ValidateNested({ each: true })
   @Type(() => CreateFlightBookingSegmentDto)
   segments!: CreateFlightBookingSegmentDto[];

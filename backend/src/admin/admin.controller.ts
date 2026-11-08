@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   HttpCode,
-  Header,
   Param,
   ParseEnumPipe,
   Patch,
@@ -184,15 +183,5 @@ export class AdminController {
     @Query() query: ListBookingsQueryDto,
   ): Promise<AdminBookingsPageDto> {
     return this.admin.listBookings(query);
-  }
-
-  @Get('bookings/export')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="bookings.csv"')
-  @ApiOperation({ summary: 'Export filtered bookings as CSV (ACC-17)' })
-  async exportBookings(
-    @Query() query: ListBookingsQueryDto,
-  ): Promise<string> {
-    return this.admin.exportBookings(query);
   }
 }

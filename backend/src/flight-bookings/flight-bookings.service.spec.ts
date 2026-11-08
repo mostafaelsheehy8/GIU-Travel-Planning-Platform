@@ -32,10 +32,10 @@ describe('FlightBookingsService cancellation', () => {
 
   function service(current: ReturnType<typeof booking>) {
     const model = {
-      findById: jest
-        .fn()
-        .mockReturnValueOnce(Promise.resolve(current))
-        .mockReturnValue({ lean: jest.fn().mockResolvedValue(current) }),
+      findOne: jest.fn().mockResolvedValue(current),
+      findById: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue(current),
+      }),
       updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
       find: jest.fn(),
     };

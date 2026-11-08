@@ -11,8 +11,7 @@ export class FlightBookingActivitySource implements BookingActivity {
   constructor(private readonly bookings: FlightBookingsService) {}
 
   async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
-    const page = await this.bookings.listForUser(userId, 'Upcoming', 1);
-    return page.data.some((booking) => booking.status === 'Confirmed');
+    return this.bookings.hasUpcomingConfirmedBooking(userId);
   }
 }
 
