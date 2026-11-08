@@ -1,15 +1,18 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -24,7 +27,13 @@ import {
   CancellationQuoteDto,
 } from './dto/cancel-reservation.dto';
 import { CreateHotelReservationDto } from './dto/create-hotel-reservation.dto';
+import {
+  CreateHotelReviewDto,
+  MyHotelReviewDto,
+  UpdateHotelReviewDto,
+} from './dto/hotel-review.dto';
 import { HotelCancellationsService } from './hotel-cancellations.service';
+import { HotelReviewsService } from './hotel-reviews.service';
 import { HotelReservationQueryDto } from './dto/hotel-reservation-query.dto';
 import {
   HotelReservationDto,
@@ -40,6 +49,7 @@ export class HotelBookingsController {
   constructor(
     private readonly reservations: HotelReservationsService,
     private readonly cancellations: HotelCancellationsService,
+    private readonly reviews: HotelReviewsService,
   ) {}
 
   @Post()
@@ -112,6 +122,81 @@ export class HotelBookingsController {
     @Param('id', ParseObjectIdStringPipe) id: string,
   ): Promise<HotelReservationDto> {
     return this.reservations.getOwned(user.id, id);
+  }
+
+  @Post(':id/review')
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'Review my Completed stay (HTL-23)',
+    description:
+      'One rating (1-5) and an optional review (at most 1000 characters) ' +
+      'per Completed reservation, however many rooms it has. Blank text ' +
+      'counts as no text. A review an admin deleted cannot be posted again.',
+  })
+  @ApiParam({ name: 'id', description: 'Reservation id' })
+  @ApiCreatedResponse({ type: MyHotelReviewDto })
+  @ApiErrors({
+    400: 'Invalid id, rating or text',
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users have reservations',
+    404: "Not found, another user's, or an expired hold",
+    409: 'Not Completed, already reviewed, or removed by an admin',
+  })
+  createReview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: CreateHotelReviewDto,
+  ): Promise<MyHotelReviewDto> {
+    return this.reviews.create(user, id, dto);
+  }
+
+  @Patch(':id/review')
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'Edit my review (HTL-23)',
+    description:
+      'Change the rating and/or the text; fields left out are unchanged and ' +
+      'blank text removes it. A review an admin has hidden cannot be edited.',
+  })
+  @ApiParam({ name: 'id', description: 'Reservation id' })
+  @ApiOkResponse({ type: MyHotelReviewDto })
+  @ApiErrors({
+    400: 'Invalid id, rating or text, or nothing to change',
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users have reservations',
+    404: 'No review for this reservation',
+    409: 'Hidden by an admin',
+  })
+  updateReview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: UpdateHotelReviewDto,
+  ): Promise<MyHotelReviewDto> {
+    return this.reviews.update(user, id, dto);
+  }
+
+  @Delete(':id/review')
+  @HttpCode(204)
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'Delete my review (HTL-23)',
+    description:
+      'Removes it completely, so the stay can be reviewed again. The ' +
+      "hotel's average no longer includes it.",
+  })
+  @ApiParam({ name: 'id', description: 'Reservation id' })
+  @ApiNoContentResponse({ description: 'Deleted' })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users have reservations',
+    404: 'No review for this reservation',
+  })
+  deleteReview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<void> {
+    return this.reviews.removeOwn(user, id);
   }
 
   @Get(':id/cancellation-quote')

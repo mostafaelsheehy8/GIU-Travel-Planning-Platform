@@ -10,6 +10,7 @@ import { configureApp } from '../src/app.setup';
 import { AuthenticatedUser } from '../src/auth/decorators';
 import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
+import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
 import { ProviderType, Role } from '../src/users/user.enums';
 import { Hotel } from '../src/hotels/schemas/hotel.schema';
 import { Room } from '../src/hotels/schemas/room.schema';
@@ -278,6 +279,143 @@ describe('Hotel bookings (e2e)', () => {
 
     expect(cron.cronTime.source).toBe('5 0 * * *');
     expect(cron.cronTime.timeZone).toBe('Africa/Cairo');
+  });
+
+  describe('reviewing my stay (HTL-23)', () => {
+    /** A hold, paid, then marked Completed as the daily job would. */
+    const completedStay = async (cookie: string, month: string) => {
+      const res = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(
+          body({
+            checkIn: `${year}-${month}-15`,
+            checkOut: `${year}-${month}-17`,
+          }),
+        )
+        .expect(201);
+      await ctx.app.get(HotelPaymentTarget).confirmPaid(res.body.id, 'pay_e2e');
+      await ctx.connection
+        .model(HotelReservation.name)
+        .updateOne({ _id: res.body.id }, { status: 'Completed' });
+      return res.body.id as string;
+    };
+
+    it.each([
+      ['post', ['201', '400', '401', '403', '404', '409']],
+      ['patch', ['200', '400', '401', '403', '404', '409']],
+      ['delete', ['204', '400', '401', '403', '404']],
+    ])('documents %s /api/hotel-bookings/{id}/review', (method, statuses) => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths['/api/hotel-bookings/{id}/review'] as Record<
+          string,
+          { responses: Record<string, unknown> }
+        >
+      )[method];
+
+      expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+    });
+
+    it('posts, edits and deletes my review', async () => {
+      const cookie = await asUser();
+      const id = await completedStay(cookie, '01');
+      const url = `/api/hotel-bookings/${id}/review`;
+
+      const posted = await ctx
+        .http()
+        .post(url)
+        .set('Cookie', cookie)
+        .send({ rating: 4, text: 'Lovely' })
+        .expect(201);
+      expect(posted.body).toMatchObject({
+        reservationId: id,
+        rating: 4,
+        text: 'Lovely',
+        hidden: false,
+        author: { name: 'Test User' },
+      });
+
+      const edited = await ctx
+        .http()
+        .patch(url)
+        .set('Cookie', cookie)
+        .send({ rating: 5 })
+        .expect(200);
+      expect(edited.body).toMatchObject({ rating: 5, text: 'Lovely' });
+
+      await ctx.http().delete(url).set('Cookie', cookie).expect(204);
+      await ctx.http().delete(url).set('Cookie', cookie).expect(404);
+    });
+
+    // Each case books its own month: the same room twice would be a 409.
+    it.each([
+      ['a rating of 0', { rating: 0 }, 'rating', '02'],
+      ['a rating of 6', { rating: 6 }, 'rating', '05'],
+      ['a rating of 4.5', { rating: 4.5 }, 'rating', '07'],
+      ['no rating', { text: 'Nice' }, 'rating', '09'],
+      ['1001 characters', { rating: 4, text: 'a'.repeat(1001) }, 'text', '11'],
+    ])('rejects %s with 400', async (_label, review, field, month) => {
+      const cookie = await asUser();
+      const id = await completedStay(cookie, month);
+
+      const res = await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/review`)
+        .set('Cookie', cookie)
+        .send(review)
+        .expect(400);
+
+      expect(res.body.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field })]),
+      );
+    });
+
+    it('accepts exactly 1000 characters', async () => {
+      const cookie = await asUser();
+      const id = await completedStay(cookie, '03');
+
+      await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/review`)
+        .set('Cookie', cookie)
+        .send({ rating: 4, text: 'a'.repeat(1000) })
+        .expect(201);
+    });
+
+    it('refuses a stay that is not Completed yet (409)', async () => {
+      const cookie = await asUser();
+      const held = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(body({ checkIn: `${year}-04-20`, checkOut: `${year}-04-22` }))
+        .expect(201);
+
+      await ctx
+        .http()
+        .post(`/api/hotel-bookings/${held.body.id}/review`)
+        .set('Cookie', cookie)
+        .send({ rating: 4 })
+        .expect(409);
+    });
+
+    it('rejects a guest (401) and an admin (403)', async () => {
+      const admin = await loginAdmin(ctx);
+      const url = `/api/hotel-bookings/${new Types.ObjectId().toHexString()}/review`;
+
+      await ctx.http().post(url).send({ rating: 4 }).expect(401);
+      await ctx
+        .http()
+        .post(url)
+        .set('Cookie', admin)
+        .send({ rating: 4 })
+        .expect(403);
+    });
   });
 
   describe("the hotel's reservations for its moderator (HTL-22)", () => {
