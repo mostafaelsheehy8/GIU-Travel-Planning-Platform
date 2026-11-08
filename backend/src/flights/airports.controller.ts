@@ -2,10 +2,10 @@ import { Controller, Get, Inject, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
 import { ApiErrors } from '../common/api-errors';
+import { Page } from '../common/pagination';
 import { AirportsPageDto, ListAirportsQueryDto } from './dto/airport.dto';
 import {
   AirportView,
-  Page,
   REFERENCE_DATA,
   ReferenceDataPort,
 } from './flights.ports';

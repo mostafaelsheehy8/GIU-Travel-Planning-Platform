@@ -6,9 +6,9 @@ import { AirlinesController } from './airlines.controller';
 import { AirlinesService } from './airlines.service';
 import { AirportsController } from './airports.controller';
 import { FlightsController } from './flights.controller';
-import { BOOKINGS, NOTIFIER, REFERENCE_DATA, UPLOADS } from './flights.ports';
+import { BOOKINGS, REFERENCE_DATA, UPLOADS } from './flights.ports';
 import { FlightsService } from './flights.service';
-import { bookingsStub, notifierStub, uploadsStub } from './flights.stubs';
+import { bookingsStub, uploadsStub } from './flights.stubs';
 import { Airline, AirlineSchema } from './schemas/airline.schema';
 import { Flight, FlightSchema } from './schemas/flight.schema';
 
@@ -27,8 +27,8 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
     FlightsService,
     { provide: REFERENCE_DATA, useExisting: ReferenceDataService },
     // Each owner replaces one line with { provide: TOKEN, useExisting: TheirService }.
+    // NOTIFIER is not bound here: it comes from Member 6's global IntegrationModule.
     { provide: UPLOADS, useValue: uploadsStub },
-    { provide: NOTIFIER, useValue: notifierStub },
     { provide: BOOKINGS, useValue: bookingsStub },
   ],
   // MongooseModule gives Member 3 the Flight model for the atomic seat updates.

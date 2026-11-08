@@ -1,7 +1,11 @@
+import { Page } from '../common/pagination';
+
 /**
  * What the flights module needs from other members' modules, with the
  * signatures agreed in writing. flights.stubs.ts binds a stub to each token
  * until the owner replaces it in flights.module.ts (one useExisting line).
+ * Notifications are not here: the module injects Member 6's NOTIFIER from
+ * src/integration/payment.ports.ts, which the global IntegrationModule binds.
  */
 
 // ---------------------------------------------------------------------------
@@ -18,15 +22,6 @@ export interface AirportView {
   timeZone: string;
   city: { id: string; name: string };
   country: { code: string; name: string };
-}
-
-/** The agreed pagination shape (API-CONTRACTS section 1). */
-export interface Page<T> {
-  data: T[];
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
 }
 
 export interface ReferenceDataPort {
@@ -54,23 +49,6 @@ export interface UploadsPort {
     file: UploadedImage,
     options: { ownerType: 'airline'; ownerId: string; max: 1 },
   ): Promise<{ id: string; url: string }>;
-}
-
-// ---------------------------------------------------------------------------
-// Member 6 (Ahmed): in-app notifications (GEN-01)
-// ---------------------------------------------------------------------------
-
-export const NOTIFIER = Symbol('FLIGHTS_NOTIFIER');
-
-/** The notification type this module sends (FLT-05). */
-export type FlightNotificationType = 'FLIGHT_SCHEDULE_CHANGED';
-
-export interface NotifierPort {
-  notify(
-    userIds: string[],
-    type: FlightNotificationType,
-    payload: Record<string, unknown>,
-  ): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------

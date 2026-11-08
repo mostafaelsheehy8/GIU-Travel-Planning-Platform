@@ -8,11 +8,11 @@ import { configureApp } from '../../src/app.setup';
 import {
   AirportView,
   BOOKINGS,
-  NOTIFIER,
   PassengerCounts,
   REFERENCE_DATA,
   UPLOADS,
 } from '../../src/flights/flights.ports';
+import { NOTIFIER } from '../../src/integration/payment.ports';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
@@ -104,7 +104,8 @@ export interface FlightsTestContext extends TestContext {
 /**
  * Like createTestContext in ../helpers.ts, plus the flights ports.
  * useFlightFakes: false runs Member 6's real ReferenceDataService (seed it
- * first) and the stubs from flights.stubs.ts for the other ports.
+ * first) and NotificationsService (NOTIFIER), and the stubs from
+ * flights.stubs.ts for the other ports.
  */
 export async function createFlightsTestContext(
   options: { useFlightFakes: boolean } = { useFlightFakes: true },

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Types } from 'mongoose';
+import { Page } from '../../common/pagination';
 import { toZonedTime } from '../flight-time';
 import { AirlineDocument } from '../schemas/airline.schema';
 import { Cabin, FlightDocument } from '../schemas/flight.schema';
@@ -55,8 +56,8 @@ export class FlightSearchItemDto {
   cabins!: CabinResponseDto[];
 }
 
-/** One leg of a search, in the agreed pagination shape (GEN-05). */
-export class FlightSearchPageDto {
+/** One leg of a search: Swagger's view of the shared Page<T> (GEN-05). */
+export class FlightSearchPageDto implements Page<FlightSearchItemDto> {
   @ApiProperty({ type: [FlightSearchItemDto] })
   data!: FlightSearchItemDto[];
   page!: number;
