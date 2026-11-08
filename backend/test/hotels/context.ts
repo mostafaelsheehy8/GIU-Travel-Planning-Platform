@@ -5,7 +5,7 @@ import { Connection } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
-import { DateTime } from 'luxon';
+import { nightsIn } from '../../src/hotels/date-ranges';
 import {
   CITY_LOOKUP,
   CityRef,
@@ -39,18 +39,6 @@ export const CITIES: Record<string, CityRef> = {
   cairo: { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' },
   dubai: { cityId: 'dubai', name: 'Dubai', countryCode: 'AE' },
 };
-
-/** Every night in [from, to), as "YYYY-MM-DD". */
-export function nightsIn(from: string, to: string): string[] {
-  const nights: string[] = [];
-  let night = DateTime.fromISO(from, { zone: 'utc' });
-  const end = DateTime.fromISO(to, { zone: 'utc' });
-  while (night < end) {
-    nights.push(night.toISODate() as string);
-    night = night.plus({ days: 1 });
-  }
-  return nights;
-}
 
 const ownerKey = (owner: LockOwner) => JSON.stringify(owner);
 

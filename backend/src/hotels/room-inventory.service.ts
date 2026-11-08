@@ -7,6 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, UpdateQuery } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
+import { Page } from '../common/pagination';
 import { todayInPlatformZone } from '../common/time';
 import { byStartDate, findOverlap, NightRange, subtract } from './date-ranges';
 import {
@@ -16,7 +17,16 @@ import {
   ReservationInventory,
   ReservationOverlap,
 } from './hotels.ports';
+import { NightStatusView, roomNightStatuses } from './room-status';
 import { RoomsService } from './rooms.service';
+
+export interface RoomStatusView {
+  roomId: string;
+  name: string;
+  type: string;
+  isActive: boolean;
+  nights: NightStatusView[];
+}
 import { Room, RoomDocument } from './schemas/room.schema';
 
 /** A change re-reads the room this many times if another change lands first. */
@@ -325,6 +335,47 @@ export class RoomInventoryService {
       const { id } = block as unknown as { id: string };
       await this.inventory.unlockNights({ kind: 'BLOCK', blockId: id });
     }
+  }
+
+  /**
+   * HTL-08: each room's status for every night in [from, to), 10 rooms per
+   * page (sorted by name, inactive rooms included). One reservation lookup
+   * covers the whole page.
+   */
+  async statusGrid(
+    user: AuthenticatedUser,
+    hotelId: string,
+    from: string,
+    to: string,
+    page: number,
+  ): Promise<Page<RoomStatusView> & { from: string; to: string }> {
+    const rooms = await this.roomsService.list(user, hotelId, page);
+    const roomIds = rooms.data.map((room) => room.id as string);
+    const reservations =
+      roomIds.length > 0
+        ? await this.inventory.findOverlapping(roomIds, from, to)
+        : [];
+
+    const data = rooms.data.map((room) => ({
+      roomId: room.id as string,
+      name: room.name,
+      type: room.type,
+      isActive: room.isActive,
+      nights: roomNightStatuses(
+        {
+          availability: room.availability,
+          blocks: room.blocks.map((block) => ({
+            id: (block as unknown as { id: string }).id,
+            startDate: block.startDate,
+            endDate: block.endDate,
+          })),
+        },
+        reservations.filter((r) => r.roomId === room.id),
+        from,
+        to,
+      ),
+    }));
+    return { from, to, ...rooms, data };
   }
 
   private async snapshot(roomId: string): Promise<RoomSnapshot> {

@@ -22,6 +22,25 @@ export function isCalendarDate(value: unknown): value is string {
   );
 }
 
+/** Every night in [from, to), as "YYYY-MM-DD". Empty if `to` is not after `from`. */
+export function nightsIn(from: string, to: string): string[] {
+  const nights: string[] = [];
+  let night = DateTime.fromISO(from, { zone: 'utc' });
+  const end = DateTime.fromISO(to, { zone: 'utc' });
+  while (night < end) {
+    nights.push(night.toISODate() as string);
+    night = night.plus({ days: 1 });
+  }
+  return nights;
+}
+
+/** How many nights [from, to) covers. */
+export function nightCount(from: string, to: string): number {
+  return DateTime.fromISO(to, { zone: 'utc' })
+    .diff(DateTime.fromISO(from, { zone: 'utc' }), 'days')
+    .as('days');
+}
+
 /** Two ranges share at least one night. Adjacent ranges do not overlap. */
 export function overlaps(a: NightRange, b: NightRange): boolean {
   return a.startDate < b.endDate && b.startDate < a.endDate;

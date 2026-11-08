@@ -30,6 +30,8 @@ import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
 import {
   AddAvailabilityDto,
+  RoomStatusPageDto,
+  RoomStatusQueryDto,
   UpdateAvailabilityDto,
 } from './dto/availability.dto';
 import {
@@ -139,6 +141,37 @@ export class HotelsController {
         refundPercent: tier.refundPercent,
       })),
     };
+  }
+
+  @Get(':id/availability')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: "Each room's status per night (HTL-08)",
+    description:
+      'Nights [from, to): to is the first night NOT included. At most 92 nights per request (400 above that); past dates are allowed. Each night is Available, Booked (with the reservation reference, or reference null and reservationStatus "Pending Payment" for an unexpired hold), Blocked (with blockId), or Not bookable (outside every bookable range). If several apply, Booked wins, then Blocked, then Not bookable. 10 rooms per page, sorted by name, inactive rooms included (isActive false).',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiOkResponse({ type: RoomStatusPageDto })
+  @ApiErrors({
+    400: 'Invalid id or page, a date not in YYYY-MM-DD, to not after from, or more than 92 nights',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found',
+    501: NOT_INTEGRATED,
+  })
+  roomStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: RoomStatusQueryDto,
+  ): Promise<RoomStatusPageDto> {
+    return this.inventory.statusGrid(
+      user,
+      id,
+      query.from,
+      query.to,
+      query.page,
+    );
   }
 
   // Member 5's GET :id/rooms/available must be declared before any

@@ -1204,6 +1204,207 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
           .expect(404);
       });
     });
+
+    describe('GET /api/hotels/:id/availability (HTL-08)', () => {
+      const grid = (
+        cookie: string,
+        hotelId: string,
+        from: string,
+        to: string,
+        extra = '',
+      ) =>
+        ctx
+          .http()
+          .get(
+            `/api/hotels/${hotelId}/availability?from=${from}&to=${to}${extra}`,
+          )
+          .set('Cookie', cookie);
+      const statusesOf = (room: { nights: { status: string }[] }) =>
+        room.nights.map((n) => n.status);
+
+      it('shows Available, Booked with reference, Blocked and Not bookable per night', async () => {
+        const r = await newRoom();
+        await addRange(r, day(1), day(6)).expect(201);
+        const blocked = await changeRange(r, {
+          action: 'block',
+          startDate: day(4),
+          endDate: day(5),
+        }).expect(200);
+        inventory().findOverlapping.mockResolvedValueOnce([
+          {
+            roomId: r.roomId,
+            reservationId: 'res-1',
+            reference: 'HTL-GRID1',
+            status: 'Confirmed',
+            checkIn: day(2),
+            checkOut: day(3),
+          },
+          {
+            roomId: r.roomId,
+            reservationId: 'res-2',
+            reference: null,
+            status: 'Pending Payment',
+            checkIn: day(3),
+            checkOut: day(4),
+          },
+        ]);
+
+        const res = await grid(r.moderator, r.id, day(0), day(7)).expect(200);
+
+        expect(res.body).toMatchObject({
+          from: day(0),
+          to: day(7),
+          page: 1,
+          pageSize: 10,
+          total: 1,
+          totalPages: 1,
+        });
+        const [room] = res.body.data;
+        expect(room).toMatchObject({
+          roomId: r.roomId,
+          name: '101',
+          type: 'Double',
+          isActive: true,
+        });
+        expect(statusesOf(room)).toEqual([
+          'Not bookable',
+          'Available',
+          'Booked',
+          'Booked',
+          'Blocked',
+          'Available',
+          'Not bookable',
+        ]);
+        expect(room.nights[2]).toEqual({
+          date: day(2),
+          status: 'Booked',
+          reference: 'HTL-GRID1',
+          reservationStatus: 'Confirmed',
+        });
+        expect(room.nights[3]).toEqual({
+          date: day(3),
+          status: 'Booked',
+          reference: null,
+          reservationStatus: 'Pending Payment',
+        });
+        expect(room.nights[4]).toEqual({
+          date: day(4),
+          status: 'Blocked',
+          blockId: blocked.body.blocks[0].id,
+        });
+        expect(inventory().findOverlapping).toHaveBeenCalledWith(
+          [r.roomId],
+          day(0),
+          day(7),
+        );
+      });
+
+      it('includes inactive rooms, flagged with isActive false', async () => {
+        const r = await newRoom();
+        await editRoom(r, { isActive: false }).expect(200);
+
+        const res = await grid(r.moderator, r.id, day(0), day(1)).expect(200);
+
+        expect(res.body.data[0].isActive).toBe(false);
+      });
+
+      it('pages the rooms, 10 per page, and looks up reservations once per page', async () => {
+        const r = await newRoom();
+        for (let i = 2; i <= 12; i++) {
+          await ctx
+            .http()
+            .post(`/api/hotels/${r.id}/rooms`)
+            .set('Cookie', r.moderator)
+            .send({
+              name: `${100 + i}`,
+              type: 'Single',
+              beds: 1,
+              maxOccupancy: 1,
+              pricePerNight: 5000,
+            })
+            .expect(201);
+        }
+        inventory().findOverlapping.mockClear();
+
+        const second = await grid(
+          r.moderator,
+          r.id,
+          day(0),
+          day(1),
+          '&page=2',
+        ).expect(200);
+
+        expect(second.body).toMatchObject({
+          page: 2,
+          total: 12,
+          totalPages: 2,
+        });
+        expect(second.body.data.map((x: { name: string }) => x.name)).toEqual([
+          '111',
+          '112',
+        ]);
+        expect(inventory().findOverlapping).toHaveBeenCalledTimes(1);
+        expect(inventory().findOverlapping.mock.calls[0][0]).toHaveLength(2);
+      });
+
+      it('returns an empty page without a reservation lookup for a hotel with no rooms', async () => {
+        const { id, moderator } = await hotelWithModerator();
+
+        const res = await grid(moderator, id, day(0), day(1)).expect(200);
+
+        expect(res.body.data).toEqual([]);
+        expect(inventory().findOverlapping).not.toHaveBeenCalled();
+      });
+
+      it('accepts exactly 92 nights and past dates', async () => {
+        const r = await newRoom();
+
+        const res = await grid(r.moderator, r.id, day(-30), day(62)).expect(
+          200,
+        );
+
+        expect(res.body.data[0].nights).toHaveLength(92);
+      });
+
+      it.each([
+        ['93 nights', () => [day(0), day(93)], 'to'],
+        ['to equal to from', () => [day(5), day(5)], 'to'],
+        ['to before from', () => [day(5), day(1)], 'to'],
+        ['a missing from', () => ['', day(1)], 'from'],
+        [
+          'a date that does not exist',
+          () => ['2027-02-30', '2027-03-02'],
+          'from',
+        ],
+      ])('rejects %s', async (_case, dates, field) => {
+        const r = await newRoom();
+        const [from, to] = dates();
+
+        const res = await grid(r.moderator, r.id, from, to).expect(400);
+
+        expect(
+          res.body.details.map((d: { field: string }) => d.field),
+        ).toContain(field);
+      });
+
+      it('returns 403 for the moderator of another hotel and 401 for a guest', async () => {
+        const r = await newRoom();
+        const other = await newRoom();
+
+        await grid(other.moderator, r.id, day(0), day(1)).expect(403);
+        await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/availability?from=${day(0)}&to=${day(1)}`)
+          .expect(401);
+      });
+
+      it('returns 501 while reservation checks are not integrated (Member 5)', async () => {
+        const r = await newRoom();
+        inventory().findOverlapping.mockImplementationOnce(notIntegrated);
+
+        await grid(r.moderator, r.id, day(0), day(1)).expect(501);
+      });
+    });
   });
 
   describe('Swagger', () => {
@@ -1268,6 +1469,14 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
       expect(document.components?.schemas).toHaveProperty(
         'UpdateAvailabilityDto',
       );
+
+      const status = document.paths['/api/hotels/{id}/availability']?.get;
+      expect(status?.summary).toContain('HTL-08');
+      expect(status?.description).toContain('92 nights');
+      expect(Object.keys(status?.responses ?? {})).toEqual(
+        expect.arrayContaining(['200', '400', '401', '403', '404', '501']),
+      );
+      expect(document.components?.schemas).toHaveProperty('RoomStatusPageDto');
     });
   });
 });
