@@ -98,6 +98,31 @@ export class HotelsService {
   }
 
   /**
+   * For Member 5's search (HTL-11): active hotels only, in a city or a
+   * country (official ids). With neither, every active hotel.
+   */
+  async findSearchableHotels(filter: {
+    cityId?: string;
+    countryCode?: string;
+  }): Promise<HotelDocument[]> {
+    return this.hotels.find({
+      isActive: true,
+      ...(filter.cityId !== undefined && { cityId: filter.cityId }),
+      ...(filter.countryCode !== undefined && {
+        countryCode: filter.countryCode,
+      }),
+    });
+  }
+
+  /**
+   * For Member 5 (HTL-02, PAY-02, HTL-21): the hotel's check-in/out times and
+   * cancellation tiers, or null if the hotel does not exist.
+   */
+  async getPolicy(hotelId: string): Promise<HotelPolicy | null> {
+    return (await this.findById(hotelId))?.policy ?? null;
+  }
+
+  /**
    * ACC-15. The filter only matches when the flag differs, so a single update
    * tells 'changed' apart; modifiedCount alone cannot, because timestamps
    * rewrite updatedAt. Same approach as AirlinesService.setActive.

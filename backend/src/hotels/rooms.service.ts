@@ -83,6 +83,24 @@ export class RoomsService {
   }
 
   /**
+   * For Member 5 (HTL-11, HTL-15, HTL-16): a hotel's active rooms, with their
+   * bookable ranges and blocks. Empty for a malformed id.
+   */
+  async findRooms(hotelId: string): Promise<RoomDocument[]> {
+    return this.findRoomsForHotels([hotelId]);
+  }
+
+  /** The same for many hotels in one query, so search needs no query per hotel. */
+  async findRoomsForHotels(hotelIds: string[]): Promise<RoomDocument[]> {
+    const ids = hotelIds.filter((id) => isValidObjectId(id));
+    if (ids.length === 0) return [];
+    return this.rooms
+      .find({ hotelId: { $in: ids }, isActive: true })
+      .collation(ROOM_NAME_COLLATION)
+      .sort({ hotelId: 1, name: 1 });
+  }
+
+  /**
    * A room of a hotel the caller moderates. 404 if the hotel does not exist or
    * the room is not in it; 403 if it is not the moderator's hotel.
    */
