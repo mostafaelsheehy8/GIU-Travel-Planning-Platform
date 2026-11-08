@@ -1,11 +1,12 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import { ReservationInventoryService } from '../hotel-bookings/reservation-inventory.service';
 import { HotelsController } from './hotels.controller';
 import {
   CITY_LOOKUP,
   cityLookupNotIntegrated,
   RESERVATION_INVENTORY,
-  reservationInventoryNotIntegrated,
 } from './hotels.ports';
 import { HotelsService } from './hotels.service';
 import { RoomInventoryService } from './room-inventory.service';
@@ -19,6 +20,8 @@ import { Room, RoomSchema } from './schemas/room.schema';
       { name: Hotel.name, schema: HotelSchema },
       { name: Room.name, schema: RoomSchema },
     ]),
+    // Member 5's module reads ours too (HOTEL_CATALOG), hence forwardRef.
+    forwardRef(() => HotelBookingsModule),
   ],
   controllers: [HotelsController],
   providers: [
@@ -27,10 +30,10 @@ import { Room, RoomSchema } from './schemas/room.schema';
     RoomInventoryService,
     // Replaced by an adapter over ReferenceDataService.findCity (Member 6).
     { provide: CITY_LOOKUP, useValue: cityLookupNotIntegrated },
-    // Replaced by Member 5's service through forwardRef once it is on develop.
+    // Member 5's room-night locks and reservations (HOTELS-DESIGN.md section 4).
     {
       provide: RESERVATION_INVENTORY,
-      useValue: reservationInventoryNotIntegrated,
+      useExisting: ReservationInventoryService,
     },
   ],
   // Member 1 (ProviderDirectory adapter) and Member 5 use these services.

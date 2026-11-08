@@ -118,9 +118,9 @@ type LockResult =
   | { ok: false; conflict: { night; owner: LockOwner; reference?: string | null; status?: BookingStatus } };
 ```
 
-None of Member 4's checks run inside an open transaction. Member 5's transactions need a replica set: Atlas has one, and his tests use `MongoMemoryReplSet`. Member 4's tests use a fake `RESERVATION_INVENTORY`.
+None of Member 4's checks run inside an open transaction. Member 5's transactions need a replica set: Atlas has one, and his tests use `MongoMemoryReplSet`. Member 4's rule tests (`test/hotels.e2e-spec.ts`) use a fake `RESERVATION_INVENTORY`; `test/hotels-integration.e2e-spec.ts` boots the whole `AppModule` on a replica set with Member 5's real service.
 
-Until Member 5's module is on `develop`, the token is a stub that returns **501**. It never pretends there are no conflicts.
+The token is bound to Member 5's `ReservationInventoryService` (`useExisting`), with `forwardRef` imports between `HotelsModule` and `HotelBookingsModule`.
 
 ## 5. Endpoints (all under /api)
 
@@ -158,7 +158,7 @@ Route order: `/hotels/search` is declared before `/hotels/:id`, and `/hotels/:id
 The photo routes and `GET /hotels/:id/rooms` are not in the specification's table. They are added as the specification allows (section 8).
 
 - Errors use `{ statusCode, message, error, details? }`. Lists use `{ data, page, pageSize: 10, total, totalPages }`.
-- Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG; 501 while Member 5's port is still a stub.
+- Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG; 501 from `POST /hotels` and `PATCH /hotels/:id` with a `cityId` while Member 6's city lookup is still a stub.
 - Swagger: every endpoint, DTO, response and important error, using `ApiErrors`. Photo upload uses `@ApiConsumes('multipart/form-data')`.
 
 ## 6. DTOs (class-validator, unknown fields rejected)
@@ -265,4 +265,6 @@ From the team decisions in `API-CONTRACTS.md` section 7:
 
 - Member 6: `findCity`, needed for `POST /hotels` by 15 Nov (Member 1 is asking Ahmed). Until then `POST /hotels` returns 501.
 - Member 6: upload service. Photo routes are not built until it is on `develop`.
-- Member 5: when his module lands, an e2e test that boots the whole `AppModule` with both modules, so a missing `forwardRef` fails a test instead of startup (Member 1's request).
+- Member 5: his routes in `HotelsController` as each of his PRs lands: `GET /hotels/:id/reservations` (HTL-22), then reviews (HTL-24), then search, details and available rooms (HTL-11, HTL-12, HTL-02, HTL-15).
+
+Done: `RESERVATION_INVENTORY` uses Member 5's service, and the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`.

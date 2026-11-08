@@ -277,12 +277,12 @@ The photo routes are added once Member 6's upload service is on `develop`.
 | Member 5 | `HotelsService.findById(id)` | Profile, photos, amenities and policy for HTL-02 |
 | Member 5 | `findSearchableHotels`, `findRooms`, `findRoomsForHotels`, `getPolicy` | Active hotels and rooms only, with `availability[]` and `blocks[]` |
 
-**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; each returns 501 until the owner's code is on `develop`).
+**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; a token returns 501 until the owner's code is on `develop`).
 
-| From | Token | Methods |
-|---|---|---|
-| Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` |
-| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` |
+| From | Token | Methods | Status |
+|---|---|---|---|
+| Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` | Bound to `ReservationInventoryService` |
+| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` | Stub (501) |
 
 **Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
 
