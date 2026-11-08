@@ -27,7 +27,7 @@ Airports come from Member 6's `ReferenceDataModule`. The flights module defines 
 Airline {                                   // FLT-01, FLT-08, FLT-09, ACC-15
   name: string                              // required
   code: string                              // /^[A-Z0-9]{2,3}$/, unique (approved by team)
-  logoUrl?: string                          // from Member 6 uploadsService; a new logo replaces the old
+  logo?: { id, url, contentType, size }     // Member 6 SavedImage; set via uploads.replaceLogo (new logo replaces old)
   isActive: boolean                         // default true; false = hidden from search, not bookable
   baggagePolicy?: {                         // optional; absent = no extra bags allowed (FLT-08)
     extraBagPrice: number                   // integer > 0, USD cents
@@ -47,6 +47,8 @@ Flight {                                    // FLT-03, FLT-30
   departureTimeUtc: Date
   arrivalTimeUtc: Date
   departureLocalDate: string                // "YYYY-MM-DD" at the departure airport
+  departureTimeZone: string                 // IANA zone of the departure airport, copied from findByIata at creation
+  arrivalTimeZone: string                   // IANA zone of the arrival airport, copied from findByIata at creation
   durationMinutes: number
   status: 'Scheduled' | 'Cancelled' | 'Departed'
   cabins: Cabin[]                           // embedded
@@ -88,7 +90,7 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
 | --- | --- | --- | --- |
 | POST | /airlines | @Roles(ADMIN) | FLT-01 |
 | GET | /airlines/:id | @Public | FLT-01 |
-| PATCH | /airlines/:id | AIRLINE_MODERATOR, own; logo file via FileInterceptor | FLT-01 |
+| PATCH | /airlines/:id | AIRLINE_MODERATOR, own; optional multipart field `logo` via Member 6's `@ImageUpload('airline-logo')` | FLT-01 |
 | PUT | /airlines/:id/baggage-policy | AIRLINE_MODERATOR, own | FLT-08 |
 | PUT | /airlines/:id/cancellation-policy | AIRLINE_MODERATOR, own | FLT-09 |
 | GET | /airports | @Public. Query: `q`, `page`. Returns `ReferenceDataService.listAirports` | FLT-02 |
@@ -108,13 +110,13 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
 **Swagger:**
 
 - Every endpoint, DTO, response and important error is documented. Errors use `ApiErrors` from `common/api-errors.ts`.
-- The logo upload on `PATCH /airlines/:id` uses `@ApiConsumes('multipart/form-data')` with a file field.
+- The logo upload on `PATCH /airlines/:id` uses Member 6's `@ImageUpload('airline-logo')` (multipart field `logo`, max 1, documents 400/413/415). The logo in responses uses `SavedImageDto`, and every response that shows the airline (airline endpoints and FLT-17 flight details) keeps the logo URL (`logo.url`), because GEN-08 serves images by URL (Mostafa's review). Swagger and FLT-17 are updated in the same change.
 - The search response `{ outbound, return? }` is documented with each leg in the agreed pagination shape: `{ data, page, pageSize, total, totalPages }`.
 
 ## 5. DTOs (class-validator, unknown fields rejected)
 
 - CreateAirlineDto: `name`, `code` (format above), `baggagePolicy?` (BaggagePolicyDto)
-- UpdateAirlineDto: `name?`, `code?`, and a logo file
+- UpdateAirlineDto: `name?`, `code?`, and an optional `logo` file
 - BaggagePolicyDto: `extraBagPrice` (positive integer), `maxExtraBagsPerPassenger` (integer >= 0)
 - CancellationPolicyDto: `tiers[]` of `{ daysBeforeDeparture: integer >= 0, refundPercent: 0..100 }`, with no duplicate thresholds
 - CreateFlightDto: `flightNumber`, `departureAirport`, `arrivalAirport` (uppercase IATA), `departureLocal`, `arrivalLocal` (ISO local time with no offset), `cabins?`
@@ -177,7 +179,7 @@ Member 2 needs:
 - **Member 3:** `hasAnyBooking`, `getConfirmedPassengerUserIds` and `cancelAllForFlight`, plus a helper for `seatsNeeded`. Ali agreed that Kareem stubs these behind a token in the flights module until he implements them.
 - **Member 6:**
     - `ReferenceDataService.findByIata` and `listAirports`
-    - `notify()` and `uploadsService.save()`
+    - `notify()` and `uploads.replaceLogo(files, oldUrl, saveFn)`: saves the new file, runs our DB update, then deletes the old file; if our save fails the new file is deleted and the old logo stays. 413 over 5 MB, 415 not JPG/PNG, 400 for zero or several files.
     - `ScheduleModule.forRoot()`
 
 Search: `GET /api/flights/search` has one handler. It searches the outbound leg, and searches the return leg too when `returnDate` is set. The response is `{ outbound, return? }`, confirmed by Ali.
@@ -185,6 +187,7 @@ Search: `GET /api/flights/search` has one handler. It searches the outbound leg,
 ## 8. Team decisions that are not workbook rules
 
 - A deactivated airline's moderator can still edit and cancel flights. A suspended moderator cannot log in.
+- A deactivated airline's moderator can also create flights and add cabins (extends D3; to confirm with Member 1). Those flights stay hidden from search and can't be booked while the airline is inactive.
 - A cabin can be added after bookings exist, on Scheduled flights only.
 - Platform currency is USD, stored as integer cents.
 - Airline code format `/^[A-Z0-9]{2,3}$/` and a unique airline code (approved by Member 1).
