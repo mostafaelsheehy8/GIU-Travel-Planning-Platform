@@ -60,9 +60,22 @@ interface CabinFilter {
   maxPrice?: number;
 }
 
+/** Service-level search options for other members (not on the HTTP endpoint). */
+export interface SearchFlightsOptions {
+  /**
+   * Member 7 (ITN-26): search to any of these airports instead of `dto.to`,
+   * e.g. every airport of a city. The return leg then leaves from any of them.
+   * `dto.to` is ignored. An empty array finds nothing.
+   */
+  toAirports?: string[];
+}
+
+/** One airport code, or any of several. */
+type AirportMatch = string | string[];
+
 interface LegQuery {
-  from: string;
-  to: string;
+  from: AirportMatch;
+  to: AirportMatch;
   date: string;
   now: Date;
   cabins: CabinFilter;
@@ -420,10 +433,15 @@ export class FlightsService {
    *   the inclusive price range; a flight with no such cabin is dropped.
    * - Past dates are not rejected: they find nothing. from == to finds nothing.
    * - One `page` applies to both legs (Kareem's decision).
+   * - Member 7 (ITN-26): `options.toAirports` replaces `dto.to` with a set of
+   *   airports, matched with $in inside the same aggregation, so sorting and
+   *   paging stay correct across all of them. Those codes come from Member 6's
+   *   reference data, so only `dto.from` is looked up.
    */
   async searchFlights(
     dto: SearchFlightsDto,
     seatsNeeded: number,
+    options: SearchFlightsOptions = {},
   ): Promise<FlightSearchResponseDto> {
     if (
       dto.minPrice !== undefined &&
@@ -432,9 +450,10 @@ export class FlightsService {
     ) {
       throw new BadRequestException('minPrice cannot be greater than maxPrice');
     }
+    const destination: AirportMatch = options.toAirports ?? dto.to;
     await Promise.all([
       this.findAirport('from', dto.from),
-      this.findAirport('to', dto.to),
+      options.toAirports ? undefined : this.findAirport('to', dto.to),
     ]);
 
     const leg = {
@@ -450,12 +469,17 @@ export class FlightsService {
       page: dto.page ?? 1,
     };
     const [outbound, returnLeg] = await Promise.all([
-      this.searchLeg({ ...leg, from: dto.from, to: dto.to, date: dto.date }),
+      this.searchLeg({
+        ...leg,
+        from: dto.from,
+        to: destination,
+        date: dto.date,
+      }),
       dto.returnDate === undefined
         ? undefined
         : this.searchLeg({
             ...leg,
-            from: dto.to,
+            from: destination,
             to: dto.from,
             date: dto.returnDate,
           }),
@@ -499,8 +523,8 @@ export class FlightsService {
     const pipeline: PipelineStage[] = [
       {
         $match: {
-          departureAirport: query.from,
-          arrivalAirport: query.to,
+          departureAirport: airportFilter(query.from),
+          arrivalAirport: airportFilter(query.to),
           departureLocalDate: query.date,
           status: FlightStatus.SCHEDULED,
           // The Departed job runs once a minute, so check the time as well.
@@ -737,6 +761,11 @@ function duplicateFlight(): ConflictException {
   return new ConflictException(
     'This airline already has a flight with this number on that local departure date',
   );
+}
+
+/** One code matches exactly; several match any of them (ITN-26). */
+function airportFilter(match: AirportMatch): string | { $in: string[] } {
+  return Array.isArray(match) ? { $in: match } : match;
 }
 
 /** FLT-06: only Scheduled flights that have not departed (400). */
