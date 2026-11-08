@@ -5,6 +5,7 @@ import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelCompletionJob } from './hotel-completion.job';
+import { HotelDetailsService } from './hotel-details.service';
 import { HotelReviewsService } from './hotel-reviews.service';
 import { HotelModeratorViewService } from './hotel-moderator-view.service';
 import { HotelCatalogAdapter } from './hotel-catalog.adapter';
@@ -45,6 +46,7 @@ import {
     HotelModeratorViewService,
     HotelCompletionJob,
     HotelReviewsService,
+    HotelDetailsService,
     RoomLocksService,
     HotelPaymentTarget,
     ReservationInventoryService,
@@ -63,6 +65,8 @@ import {
     // Member 8's moderation (exists/hide/unhide/delete) and Member 4's
     // GET /api/hotels/:id/reviews (HTL-24) call this.
     HotelReviewsService,
+    // Member 4's GET /api/hotels/:id and :id/rooms/available (HTL-02, HTL-15).
+    HotelDetailsService,
   ],
 })
 export class HotelBookingsModule {}

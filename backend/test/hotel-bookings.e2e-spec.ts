@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { AuthenticatedUser } from '../src/auth/decorators';
 import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
+import { HotelDetailsService } from '../src/hotel-bookings/hotel-details.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
 import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
 import { ProviderType, Role } from '../src/users/user.enums';
@@ -415,6 +416,42 @@ describe('Hotel bookings (e2e)', () => {
         .set('Cookie', admin)
         .send({ rating: 4 })
         .expect(403);
+    });
+  });
+
+  describe('details page and free rooms (HTL-02, HTL-15)', () => {
+    // The routes go in Member 4's HotelsController; until then the service is
+    // called inside the real app, on Member 4's real hotel and room.
+    it("shows a real hotel's details and its free room", async () => {
+      const details = await ctx.app.get(HotelDetailsService).details(hotelId, {
+        // No other test books these dates for this room.
+        checkIn: `${year}-08-20`,
+        checkOut: `${year}-08-22`,
+      });
+
+      expect(details).toMatchObject({
+        name: 'Nile View',
+        isActive: true,
+        cityId: 'cairo',
+        policy: { checkInTime: '14:00', checkOutTime: '12:00' },
+        availableRooms: {
+          nights: 2,
+          total: 1,
+          data: [{ id: roomId, totalStayPrice: 24000 }],
+        },
+      });
+    });
+
+    it('shows a deactivated hotel with no free rooms', async () => {
+      const details = await ctx.app
+        .get(HotelDetailsService)
+        .details(inactiveHotelId, {
+          checkIn: `${year}-12-01`,
+          checkOut: `${year}-12-03`,
+        });
+
+      expect(details.isActive).toBe(false);
+      expect(details.availableRooms?.total).toBe(0);
     });
   });
 

@@ -89,6 +89,65 @@ describe("HotelCatalogAdapter (Member 4's hotel data)", () => {
     );
   });
 
+  describe('getProfile (HTL-02)', () => {
+    it('returns the profile, photos, amenities and policy', async () => {
+      const hotel = await createHotel({
+        description: 'On the river',
+        amenities: ['Pool'],
+        photos: [{ url: '/uploads/a.jpg' }],
+        policy: {
+          checkInTime: '14:00',
+          checkOutTime: '12:00',
+          cancellationTiers: [{ daysBefore: 7, refundPercent: 50 }],
+        },
+      });
+
+      expect(await adapter.getProfile(hotel.id)).toEqual({
+        id: hotel.id,
+        name: 'Nile View',
+        isActive: true,
+        address: '1 Corniche',
+        cityId: 'cairo',
+        countryCode: 'EG',
+        description: 'On the river',
+        starClass: 4,
+        amenities: ['Pool'],
+        photos: [
+          {
+            id: String((hotel.photos[0] as unknown as { _id: unknown })._id),
+            url: '/uploads/a.jpg',
+          },
+        ],
+        policy: {
+          checkInTime: '14:00',
+          checkOutTime: '12:00',
+          cancellationTiers: [{ daysBefore: 7, refundPercent: 50 }],
+        },
+      });
+    });
+
+    it('fills in a hotel with no description, photos or policy', async () => {
+      const hotel = await createHotel();
+
+      expect(await adapter.getProfile(hotel.id)).toMatchObject({
+        description: null,
+        amenities: [],
+        photos: [],
+        policy: {
+          checkInTime: null,
+          checkOutTime: null,
+          cancellationTiers: [],
+        },
+      });
+    });
+
+    it('returns null for an unknown hotel', async () => {
+      expect(
+        await adapter.getProfile(new Types.ObjectId().toHexString()),
+      ).toBeNull();
+    });
+  });
+
   describe('findRooms', () => {
     it('converts each active room, with its ranges and blocks', async () => {
       const hotel = await createHotel();
