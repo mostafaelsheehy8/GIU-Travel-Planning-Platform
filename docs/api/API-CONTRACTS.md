@@ -197,6 +197,72 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 
 **Admin routes owned elsewhere (Jira GPS-11):** Member 8 owns `/api/admin/reports` and `/api/admin/content`; Member 6 owns `/api/admin/audit-logs`.
 
+### Hotels contract (Member 4)
+
+Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full design is in `docs/api/HOTELS-DESIGN.md`; the code is in `backend/src/hotels/`.
+
+**One controller for `/api/hotels`.** `HotelsController` belongs to Member 4. Member 5's handlers live in it and call his service, with his exported DTOs. Static routes come first: `search` before `:id`, and `:id/rooms/available` before `:id/rooms/:roomId`.
+
+| Method | Path | Owner | Access | Req |
+|---|---|---|---|---|
+| GET | /hotels/search | Member 5 | @Public | HTL-11, HTL-12 |
+| POST | /hotels | Member 4 | @Roles(ADMIN) | HTL-01 |
+| GET | /hotels/:id | Member 5 | @Public | HTL-02 |
+| PATCH | /hotels/:id | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01 |
+| POST, DELETE | /hotels/:id/photos, /hotels/:id/photos/:photoId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01, GEN-08 |
+| PUT | /hotels/:id/policies | Member 4 | HOTEL_MODERATOR, own hotel | HTL-09, HTL-10 |
+| GET | /hotels/:id/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-08 |
+| GET | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
+| POST | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
+| GET | /hotels/:id/rooms/available | Member 5 | @Public | HTL-15 |
+| PATCH | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
+| DELETE | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-06 |
+| POST | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-04 |
+| PATCH | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
+| GET | /hotels/:id/reservations | Member 5 | @Roles(HOTEL_MODERATOR); his service checks the hotel | HTL-22 |
+| GET | /hotels/:id/reviews | Member 5 | @OptionalAuth | HTL-24 |
+
+The photo routes are added once Member 6's upload service is on `develop`.
+
+**Data and formats.**
+
+- Money is integer USD cents (`pricePerNight`). Cities and countries use the official `cityId` and `countryCode`; a hotel's country is taken from its city.
+- Hotel dates are `YYYY-MM-DD`, and "today" is `todayInPlatformZone()` (Africa/Cairo).
+- **Every hotel range is half-open over nights: `[startDate, endDate)`**, the same as a stay `[checkIn, checkOut)`. Adjacent bookable ranges together cover a stay.
+- A room with no bookable range is not bookable. Inactive rooms and inactive hotels are left out of search.
+- Hotel policy: `{ checkInTime, checkOutTime, cancellationTiers }`. Times are `"HH:mm"` (24-hour, hotel local time) or `null` until set. Tiers are `{ daysBefore, refundPercent }`: `daysBefore` is an integer ≥ 0 and unique, and `refundPercent` is 0 to 100 and may have decimals. No tiers means a 0% refund. Member 5 picks the tier with Member 2's `refundPercent()` (FLT-09 rule) and rounds the amount down to whole cents.
+
+**What Member 4 provides.**
+
+| To | Method | Notes |
+|---|---|---|
+| Member 1 | `HotelsService.findById(id)` | The hotel including `isActive`, or `null` (also for a malformed id) |
+| Member 1 | `HotelsService.setActive(id, isActive)` | `'changed'`, `'unchanged'` or `'not_found'` |
+| Member 5 | `HotelsService.findById(id)` | Profile, photos, amenities and policy for HTL-02 |
+| Member 5 | `findSearchableHotels`, `findRooms`, `findRoomsForHotels`, `getPolicy` | Active hotels and rooms only, with `availability[]` and `blocks[]` |
+
+**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; each returns 501 until the owner's code is on `develop`).
+
+| From | Token | Methods |
+|---|---|---|
+| Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` |
+| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` |
+
+**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
+
+**Team decisions for hotels** (not workbook rules):
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Removing bookable nights is refused over a Confirmed reservation or an unexpired hold. HTL-05 only names Confirmed; this matches HTL-06. | Members 4, 5 | |
+| Unblocking dates and reactivating rooms are allowed. | Member 4 | |
+| Deactivating a room checks reservations from today on, with no end date. | Member 4 | Member 5 |
+| New bookable ranges, blocks and removals cannot start before today. | Member 4 | |
+| HTL-08 shows at most 92 nights per request (400 above that). Besides Available, Booked and Blocked, it shows `Not bookable`, and `Booked` with `reservationStatus: 'Pending Payment'` and `reference: null` for an unexpired hold. | Members 4, 5 | |
+| Room names are unique per hotel, ignoring case. Room type and amenities are free text. Beds and occupancy are integers ≥ 1. Star class is an integer from 1 to 5. Hotel names need not be unique. | Member 4 | |
+| Admins create hotels; only the hotel's moderator edits it. A deactivated hotel's moderator can still edit it. | Members 1, 4 | |
+| Lowering a room's occupancy is allowed; existing reservations keep their own copy of the room. | Members 4, 5 | |
+
 
 ## 8. Updated project-description clarifications (2026-11-04)
 
