@@ -1,4 +1,5 @@
 import { getConnectionToken } from '@nestjs/mongoose';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -268,6 +269,15 @@ describe('Hotel bookings (e2e)', () => {
         .set('Cookie', stranger)
         .expect(404);
     });
+  });
+
+  it('schedules the Completed job in the real app (HTL-23)', () => {
+    const cron = ctx.app
+      .get(SchedulerRegistry)
+      .getCronJob('complete-ended-hotel-stays');
+
+    expect(cron.cronTime.source).toBe('5 0 * * *');
+    expect(cron.cronTime.timeZone).toBe('Africa/Cairo');
   });
 
   describe("the hotel's reservations for its moderator (HTL-22)", () => {

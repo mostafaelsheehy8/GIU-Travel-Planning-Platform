@@ -4,6 +4,7 @@ import { HotelsModule } from '../hotels/hotels.module';
 import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelCancellationsService } from './hotel-cancellations.service';
+import { HotelCompletionJob } from './hotel-completion.job';
 import { HotelModeratorViewService } from './hotel-moderator-view.service';
 import { HotelCatalogAdapter } from './hotel-catalog.adapter';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
@@ -41,6 +42,7 @@ import {
     HotelReservationsService,
     HotelCancellationsService,
     HotelModeratorViewService,
+    HotelCompletionJob,
     RoomLocksService,
     HotelPaymentTarget,
     ReservationInventoryService,
