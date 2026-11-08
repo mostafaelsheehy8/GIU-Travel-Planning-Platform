@@ -190,6 +190,10 @@ Search: `GET /api/flights/search` has one handler. It searches the outbound leg,
 - A deactivated airline's moderator can also create flights and add cabins (extends D3; to confirm with Member 1). Those flights stay hidden from search and can't be booked while the airline is inactive.
 - A cabin can be added after bookings exist, on Scheduled flights only.
 - Platform currency is USD, stored as integer cents.
+- Search with `from == to` returns 200 with `data: []` (no extra rule; such flights can't exist).
+- Search does not check `returnDate >= date`; that rule belongs to Ali (FLT-12a).
+- One `page` value applies to both legs of a round trip; each leg has its own `total` and `totalPages`.
+- Flight details for a deactivated airline show the real cabin data plus `airline.isActive: false`; booking is refused by `assertBookable`.
 - Airline code format `/^[A-Z0-9]{2,3}$/` and a unique airline code (approved by Member 1).
 - `daysRemaining` uses `floor` (whole days); Kareem's choice, because the workbook does not say how to count days.
 - The duplicate flight-number check uses the local departure date (approved by Member 1: FLT-03 says "same departure date", and FLT-11 also searches by the local date).
