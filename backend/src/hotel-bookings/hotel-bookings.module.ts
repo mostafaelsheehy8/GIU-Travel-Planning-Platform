@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { HotelsModule } from '../hotels/hotels.module';
 import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
 import { HotelBookingsController } from './hotel-bookings.controller';
+import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelCatalogAdapter } from './hotel-catalog.adapter';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelPaymentTarget } from './hotel-payment-target';
@@ -37,6 +38,7 @@ import {
   controllers: [HotelBookingsController],
   providers: [
     HotelReservationsService,
+    HotelCancellationsService,
     RoomLocksService,
     HotelPaymentTarget,
     ReservationInventoryService,

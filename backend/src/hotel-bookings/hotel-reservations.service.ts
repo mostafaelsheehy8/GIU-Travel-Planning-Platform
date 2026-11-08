@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
@@ -11,6 +12,7 @@ import { AuthenticatedUser } from '../auth/decorators';
 import { ValidationErrorDetail } from '../common/error-response.dto';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { todayInPlatformZone } from '../common/time';
+import { REFUNDS, Refunds } from '../integration/payment.ports';
 import { ProviderStatusService } from '../integration/provider-status.service';
 import { ProviderType } from '../users/user.enums';
 import { CreateHotelReservationDto } from './dto/create-hotel-reservation.dto';
@@ -60,6 +62,8 @@ export class HotelReservationsService {
     private readonly locks: RoomLocksService,
     private readonly providerStatus: ProviderStatusService,
     @Inject(HOTEL_CATALOG) private readonly catalog: HotelCatalog,
+    // Member 6 registers REFUNDS; until then details show no refund.
+    @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
   ) {}
 
   /**
@@ -170,6 +174,24 @@ export class HotelReservationsService {
     reservationId: string,
     now: Date = new Date(),
   ): Promise<HotelReservationDto> {
+    const reservation = await this.findOwned(userId, reservationId, now);
+    // PAY-03: a cancelled reservation shows its refund (Member 6's REFUNDS).
+    const refund =
+      reservation.status === 'Cancelled' && this.refunds
+        ? await this.refunds.findForBooking('hotel', reservation.id)
+        : null;
+    return toHotelReservationDto(reservation, refund);
+  }
+
+  /**
+   * One of the user's reservations that appears in a history group, or 404.
+   * Shared by details (HTL-20) and cancellation (HTL-21).
+   */
+  async findOwned(
+    userId: string,
+    reservationId: string,
+    now: Date = new Date(),
+  ): Promise<HotelReservationDocument> {
     const reservation = await this.reservations.findOne({
       _id: reservationId,
       userId: new Types.ObjectId(userId),
@@ -180,7 +202,7 @@ export class HotelReservationsService {
     ) {
       throw new NotFoundException('Hotel reservation not found');
     }
-    return toHotelReservationDto(reservation);
+    return reservation;
   }
 
   /**

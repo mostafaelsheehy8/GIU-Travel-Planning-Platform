@@ -3,6 +3,11 @@ import {
   BOOKING_STATUSES,
   BookingStatus,
 } from '../../integration/integration.ports';
+import {
+  RefundReason,
+  RefundStatus,
+  RefundView,
+} from '../../integration/payment.ports';
 import { nightsBetween } from '../rules/dates';
 import { HotelReservationDocument } from '../schemas/hotel-reservation.schema';
 
@@ -49,6 +54,40 @@ export class ReservationPolicyDto {
 
   @ApiProperty({ type: [CancellationTierDto] })
   cancellationTiers!: CancellationTierDto[];
+}
+
+/** HTL-21, PAY-03: a refund as Member 6's REFUNDS port returns it. */
+export class RefundDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ enum: ['Pending', 'Refunded', 'Failed'] })
+  status!: RefundStatus;
+
+  @ApiProperty({ description: 'USD cents' })
+  amount!: number;
+
+  @ApiProperty({ example: 'USD' })
+  currency!: string;
+
+  @ApiProperty({ enum: ['USER_CANCELLATION', 'PROVIDER_CANCELLATION'] })
+  reason!: RefundReason;
+
+  @ApiProperty()
+  createdAt!: Date;
+}
+
+export function toRefundDto(refund: RefundView | null): RefundDto | null {
+  return refund
+    ? {
+        id: refund.id,
+        status: refund.status,
+        amount: refund.amount,
+        currency: refund.currency,
+        reason: refund.reason,
+        createdAt: refund.createdAt,
+      }
+    : null;
 }
 
 /** A hotel reservation as its owner sees it (HTL-16 to HTL-21). */
@@ -102,6 +141,15 @@ export class HotelReservationDto {
 
   @ApiProperty({ type: Date, nullable: true })
   cancelledAt!: Date | null;
+
+  @ApiProperty({
+    type: RefundDto,
+    nullable: true,
+    description:
+      'For a Cancelled reservation: its refund (PAY-03). Null when there is ' +
+      'none, such as a 0% refund',
+  })
+  refund!: RefundDto | null;
 
   @ApiProperty()
   createdAt!: Date;
@@ -206,6 +254,7 @@ export function toHotelReservationSummaryDto(
 
 export function toHotelReservationDto(
   doc: HotelReservationDocument,
+  refund: RefundView | null = null,
 ): HotelReservationDto {
   return {
     id: doc.id,
@@ -230,6 +279,7 @@ export function toHotelReservationDto(
     },
     confirmedAt: doc.confirmedAt ?? null,
     cancelledAt: doc.cancelledAt ?? null,
+    refund: toRefundDto(refund),
     createdAt: doc.createdAt,
   };
 }

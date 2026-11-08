@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -8,10 +16,15 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
+import {
+  CancelReservationDto,
+  CancellationQuoteDto,
+} from './dto/cancel-reservation.dto';
 import { CreateHotelReservationDto } from './dto/create-hotel-reservation.dto';
+import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelReservationQueryDto } from './dto/hotel-reservation-query.dto';
 import {
   HotelReservationDto,
@@ -24,7 +37,10 @@ import { HotelReservationsService } from './hotel-reservations.service';
 @ApiCookieAuth()
 @Controller('hotel-bookings')
 export class HotelBookingsController {
-  constructor(private readonly reservations: HotelReservationsService) {}
+  constructor(
+    private readonly reservations: HotelReservationsService,
+    private readonly cancellations: HotelCancellationsService,
+  ) {}
 
   @Post()
   @Roles(Role.USER)
@@ -96,5 +112,62 @@ export class HotelBookingsController {
     @Param('id', ParseObjectIdStringPipe) id: string,
   ): Promise<HotelReservationDto> {
     return this.reservations.getOwned(user.id, id);
+  }
+
+  @Get(':id/cancellation-quote')
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'See the refund before cancelling (HTL-21)',
+    description:
+      'The refund if the reservation were cancelled today: the tier with the ' +
+      'highest threshold not above the days left before check-in (HTL-10), ' +
+      'applied to the full total and rounded down to a whole cent. The tiers ' +
+      'are the ones copied when the reservation was made.',
+  })
+  @ApiParam({ name: 'id', description: 'Reservation id' })
+  @ApiOkResponse({ type: CancellationQuoteDto })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users have reservations',
+    404: "Not found, another user's, or an expired hold",
+    409: 'Not Confirmed, or the check-in date has been reached',
+  })
+  cancellationQuote(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<CancellationQuoteDto> {
+    return this.cancellations.quote(user.id, id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'Cancel my reservation as a whole (HTL-21)',
+    description:
+      'Requires { "confirm": true }. Only a Confirmed reservation, before its ' +
+      'check-in date. It becomes Cancelled, all its rooms are released for ' +
+      'those dates, the user is notified and the refund shown by ' +
+      'cancellation-quote is created (PAY-03). Partial cancellation is not ' +
+      'supported. If creating the refund fails, the reservation stays ' +
+      'Cancelled and calling this again retries the refund.',
+  })
+  @ApiParam({ name: 'id', description: 'Reservation id' })
+  @ApiOkResponse({ type: HotelReservationDto })
+  @ApiErrors({
+    400: 'Invalid id, or confirm is not true',
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users have reservations',
+    404: "Not found, another user's, or an expired hold",
+    409: 'Not Confirmed, or the check-in date has been reached',
+    501: NOT_INTEGRATED,
+  })
+  cancel(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() _dto: CancelReservationDto,
+  ): Promise<HotelReservationDto> {
+    return this.cancellations.cancel(user.id, id);
   }
 }

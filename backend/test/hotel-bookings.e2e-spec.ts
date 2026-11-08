@@ -6,6 +6,7 @@ import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
 import { Hotel } from '../src/hotels/schemas/hotel.schema';
 import { Room } from '../src/hotels/schemas/room.schema';
 import { UsersService } from '../src/users/users.service';
@@ -139,6 +140,131 @@ describe('Hotel bookings (e2e)', () => {
     )[method];
 
     expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+  });
+
+  describe('cancellation (HTL-21)', () => {
+    /** A hold for its own dates, confirmed as if Stripe had succeeded. */
+    const confirmed = async (cookie: string, month: string) => {
+      const res = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(
+          body({
+            checkIn: `${year}-${month}-01`,
+            checkOut: `${year}-${month}-03`,
+          }),
+        )
+        .expect(201);
+      await ctx.app.get(HotelPaymentTarget).confirmPaid(res.body.id, 'pay_e2e');
+      return res.body.id as string;
+    };
+
+    it.each([
+      [
+        '/api/hotel-bookings/{id}/cancellation-quote',
+        'get',
+        ['200', '400', '401', '403', '404', '409'],
+      ],
+      [
+        '/api/hotel-bookings/{id}/cancel',
+        'post',
+        ['200', '400', '401', '403', '404', '409', '501'],
+      ],
+    ])('documents %s %s with every response', (path, method, statuses) => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths[path] as Record<
+          string,
+          { responses: Record<string, unknown> }
+        >
+      )[method];
+
+      expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+    });
+
+    it('shows the refund quote to the owner (no tiers set: 0%)', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '08');
+
+      const res = await ctx
+        .http()
+        .get(`/api/hotel-bookings/${id}/cancellation-quote`)
+        .set('Cookie', cookie)
+        .expect(200);
+
+      expect(res.body).toMatchObject({
+        refundPercent: 0,
+        refundAmount: 0,
+        currency: 'USD',
+      });
+    });
+
+    it('requires { confirm: true } (400)', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '09');
+
+      const res = await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .send({ confirm: false })
+        .expect(400);
+
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'confirm' }),
+      ]);
+    });
+
+    it('refuses a partial cancellation: only the whole reservation (400)', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '12');
+
+      const res = await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .send({ confirm: true, roomIds: [roomId] })
+        .expect(400);
+
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'roomIds' }),
+      ]);
+    });
+
+    it('returns 501 and changes nothing until Member 6 registers REFUNDS', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '10');
+
+      await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .send({ confirm: true })
+        .expect(501);
+
+      const details = await ctx
+        .http()
+        .get(`/api/hotel-bookings/${id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(details.body.status).toBe('Confirmed');
+    });
+
+    it("hides another user's reservation (404)", async () => {
+      const id = await confirmed(await asUser(), '11');
+      // Logged in before the request starts: a login inside it closes it.
+      const stranger = await asUser();
+
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${id}/cancellation-quote`)
+        .set('Cookie', stranger)
+        .expect(404);
+    });
   });
 
   describe('my reservations (HTL-20)', () => {
