@@ -15,10 +15,12 @@ import {
 } from './booking-sources';
 import { PassengerValidationService } from './passenger-validation.service';
 import { SeatInventoryService } from './seat-inventory.service';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 
 @Module({
   imports: [
     FlightsModule,
+    ReferenceDataModule,
     MongooseModule.forFeature([
       { name: FlightBooking.name, schema: FlightBookingSchema },
     ]),

@@ -8,7 +8,12 @@ import {
   Query,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiProduces, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiOkResponse,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   AuthenticatedUser,
   CurrentUser,
@@ -19,8 +24,13 @@ import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingQueryDto } from './flight-booking-query.dto';
 import { BookingConfirmationDto } from './booking-confirmation.dto';
 import { CreateFlightBookingDto } from './create-flight-booking.dto';
+import {
+  ApiErrors,
+  NOT_LOGGED_IN,
+} from '../common/api-errors';
 
 @ApiTags('flight-bookings')
+@ApiCookieAuth()
 @Controller('flight-bookings')
 export class FlightBookingsController {
   constructor(
@@ -67,8 +77,17 @@ export class FlightBookingsController {
     return { cancelled: true };
   }
 
-  @Get(':id/eticket')
+  @Get(':id/e-ticket')
   @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description: 'PDF e-ticket',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiErrors({
+    401: NOT_LOGGED_IN,
+    404: 'Booking, airline, flight, or airport data was not found',
+    409: 'The booking is not Confirmed or Completed',
+  })
   async downloadEticket(
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -77,10 +96,10 @@ export class FlightBookingsController {
     const booking = bookings[0];
     assertOwnerOrThrow(user, booking.userId);
     const pdf = await this.etickets.getOrCreate(booking, bookings);
-    const fileKey = booking.roundTripGroupId ?? id;
+    const reference = booking.reference ?? id;
     return new StreamableFile(pdf, {
       type: 'application/pdf',
-      disposition: `attachment; filename="${fileKey}.pdf"`,
+      disposition: `attachment; filename="e-ticket-${reference}.pdf"`,
     });
   }
 }

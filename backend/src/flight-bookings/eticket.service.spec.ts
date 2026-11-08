@@ -44,16 +44,32 @@ describe('EticketService', () => {
         },
       ],
     } as unknown as FlightBookingDocument;
-    const service = new EticketService();
+    const service = new EticketService(
+      {
+        findById: jest.fn().mockResolvedValue({
+          flightNumber: 'MS101',
+          departureAirport: 'CAI',
+          arrivalAirport: 'LHR',
+          cabins: [{ _id: booking.segments[0].cabinId, class: 'Economy' }],
+        }),
+      } as never,
+      { findById: jest.fn().mockResolvedValue({ name: 'EgyptAir' }) } as never,
+      {
+        findByIata: jest.fn().mockImplementation(async (code: string) => ({
+          iataCode: code,
+          timeZone: code === 'CAI' ? 'Africa/Cairo' : 'Europe/London',
+        })),
+      } as never,
+    );
 
     const first = await service.getOrCreate(booking);
     const second = await service.getOrCreate(booking);
 
     expect(first.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(second.equals(first)).toBe(true);
+    expect(second.subarray(0, 5).toString()).toBe('%PDF-');
     await expect(
       fs.access(join(directory, 'etickets', `${bookingId.toString()}.pdf`)),
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('creates one combined PDF for grouped round-trip bookings', async () => {
@@ -84,13 +100,49 @@ describe('EticketService', () => {
       }) as unknown as FlightBookingDocument;
     const first = createBooking(1);
     const second = createBooking(2);
-    const service = new EticketService();
+    const service = new EticketService(
+      {
+        findById: jest.fn().mockImplementation(async (id: Types.ObjectId) => ({
+          flightNumber: id ? 'MS101' : 'MS102',
+          departureAirport: 'CAI',
+          arrivalAirport: 'LHR',
+          cabins: [{ _id: first.segments[0].cabinId, class: 'Economy' }],
+        })),
+      } as never,
+      { findById: jest.fn().mockResolvedValue({ name: 'EgyptAir' }) } as never,
+      {
+        findByIata: jest.fn().mockImplementation(async (code: string) => ({
+          iataCode: code,
+          timeZone: code === 'CAI' ? 'Africa/Cairo' : 'Europe/London',
+        })),
+      } as never,
+    );
 
     const pdf = await service.getOrCreate(first, [first, second]);
 
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     await expect(
       fs.access(join(directory, 'etickets', `${groupId}.pdf`)),
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('rejects tickets for bookings that are not confirmed or completed', async () => {
+    const bookingId = new Types.ObjectId();
+    const booking = {
+      _id: bookingId,
+      status: 'Pending Payment',
+      reference: null,
+      passengers: [],
+      segments: [],
+    } as unknown as FlightBookingDocument;
+    const service = new EticketService(
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(service.getOrCreate(booking)).rejects.toMatchObject({
+      status: 409,
+    });
   });
 });
