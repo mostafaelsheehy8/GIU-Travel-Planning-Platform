@@ -181,6 +181,61 @@ export class RoomInventoryService {
   }
 
   /**
+   * Removes a block (team decision), so its nights can be booked again. The
+   * block is removed from the room first, then its locks are released, so a
+   * new hold can never take a night that still shows as blocked.
+   */
+  async unblock(
+    user: AuthenticatedUser,
+    hotelId: string,
+    roomId: string,
+    blockId: string,
+  ): Promise<RoomDocument> {
+    await this.roomsService.findOwnedOrThrow(user, hotelId, roomId);
+
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const room = await this.rooms
+        .findById(roomId, { rangesVersion: 1, blocks: 1, availability: 1 })
+        .lean<RoomSnapshot & { blocks: StoredRange[] }>();
+      if (!room) throw new NotFoundException('Room not found');
+      if (!room.blocks.some((block) => block._id.toString() === blockId)) {
+        throw new NotFoundException('Block not found in this room');
+      }
+      const updated = await this.saveIfUnchanged(room, {
+        $pull: { blocks: { _id: new Types.ObjectId(blockId) } },
+      });
+      if (updated) {
+        await this.inventory.unlockNights({ kind: 'BLOCK', blockId });
+        return updated;
+      }
+    }
+    throw this.busy();
+  }
+
+  /**
+   * Reactivates a room (team decision). Making a room bookable again cannot
+   * clash with a reservation, so no check is needed.
+   */
+  async reactivate(
+    user: AuthenticatedUser,
+    hotelId: string,
+    roomId: string,
+  ): Promise<RoomDocument> {
+    const room = await this.roomsService.findOwnedOrThrow(
+      user,
+      hotelId,
+      roomId,
+    );
+    const updated = await this.rooms.findOneAndUpdate(
+      { _id: room._id },
+      { $set: { isActive: true } },
+      { new: true },
+    );
+    if (!updated) throw new NotFoundException('Room not found');
+    return updated;
+  }
+
+  /**
    * HTL-06: a deactivated room is excluded from search. It is saved as
    * inactive first, then checked, so a hold made at the same moment either
    * sees the inactive room (Member 5 checks after committing) or is found

@@ -1,4 +1,10 @@
-import { IsIn, ValidateBy, ValidationOptions } from 'class-validator';
+import {
+  IsIn,
+  IsMongoId,
+  ValidateBy,
+  ValidateIf,
+  ValidationOptions,
+} from 'class-validator';
 import { todayInPlatformZone } from '../../common/time';
 import { isCalendarDate } from '../date-ranges';
 
@@ -74,17 +80,42 @@ export class NightRangeDto {
 /** HTL-04: a new bookable range. It must not overlap the room's other ranges. */
 export class AddAvailabilityDto extends NightRangeDto {}
 
-export const AVAILABILITY_ACTIONS = ['removeRange', 'block'] as const;
+export const AVAILABILITY_ACTIONS = [
+  'removeRange',
+  'block',
+  'unblock',
+] as const;
 export type AvailabilityAction = (typeof AVAILABILITY_ACTIONS)[number];
+
+const usesDates = (dto: UpdateAvailabilityDto) => dto.action !== 'unblock';
+const isUnblock = (dto: UpdateAvailabilityDto) => dto.action === 'unblock';
 
 /**
  * HTL-05 and HTL-06.
- * - removeRange: those nights stop being bookable. Refused (409) if a
- *   Confirmed reservation or an unexpired hold has any of them.
- * - block: those nights cannot be booked. Refused (409) if a Confirmed
- *   reservation, an unexpired hold or another block has any of them.
+ * - removeRange (startDate, endDate): those nights stop being bookable.
+ *   Refused (409) if a Confirmed reservation or an unexpired hold has any.
+ * - block (startDate, endDate): those nights cannot be booked. Refused (409)
+ *   if a Confirmed reservation, an unexpired hold or another block has any.
+ * - unblock (blockId): removes a block, so its nights can be booked again.
  */
-export class UpdateAvailabilityDto extends NightRangeDto {
+export class UpdateAvailabilityDto {
   @IsIn(AVAILABILITY_ACTIONS)
   action!: AvailabilityAction;
+
+  /** removeRange and block: first night, "YYYY-MM-DD", not before today. */
+  @ValidateIf(usesDates)
+  @IsCalendarDate()
+  @IsNotBeforeToday()
+  startDate?: string;
+
+  /** removeRange and block: first night NOT included, after startDate. */
+  @ValidateIf(usesDates)
+  @IsCalendarDate()
+  @IsAfterStartDate()
+  endDate?: string;
+
+  /** unblock: the block's id, from the room's `blocks` list. */
+  @ValidateIf(isUnblock)
+  @IsMongoId()
+  blockId?: string;
 }

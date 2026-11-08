@@ -199,9 +199,9 @@ export class HotelsController {
   @ApiCookieAuth()
   @ApiOperation({
     summary:
-      "Edit a room's beds, occupancy or price, or deactivate it (HTL-05, HTL-06)",
+      "Edit a room's beds, occupancy or price, or deactivate or reactivate it (HTL-05, HTL-06)",
     description:
-      'Fields left out are unchanged; null is rejected. Existing reservations keep the values they were made with. isActive: false deactivates the room (excluded from search); it is refused with 409 if a Confirmed reservation or an unexpired hold has a night from today on, and then nothing is changed.',
+      'Fields left out are unchanged; null is rejected. Existing reservations keep the values they were made with. isActive: false deactivates the room (excluded from search); it is refused with 409 if a Confirmed reservation or an unexpired hold has a night from today on, and then nothing is changed. isActive: true reactivates it.',
   })
   @ApiParam({ name: 'id', description: 'Hotel id' })
   @ApiParam({ name: 'roomId', description: 'Room id' })
@@ -224,6 +224,8 @@ export class HotelsController {
     // Deactivate first: if it is refused, the other fields are not saved either.
     if (isActive === false) {
       await this.inventory.deactivate(user, id, roomId);
+    } else if (isActive === true) {
+      await this.inventory.reactivate(user, id, roomId);
     }
     return toRoomResponse(await this.rooms.update(user, id, roomId, fields));
   }
@@ -287,9 +289,10 @@ export class HotelsController {
   @Roles(Role.HOTEL_MODERATOR)
   @ApiCookieAuth()
   @ApiOperation({
-    summary: 'Remove bookable dates or block dates for a room (HTL-05, HTL-06)',
+    summary:
+      'Remove bookable dates, block dates or remove a block (HTL-05, HTL-06)',
     description:
-      'Nights [startDate, endDate), not starting in the past. action "removeRange": those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block": those nights cannot be booked; refused if a Confirmed reservation, an unexpired hold or another block has any of them.',
+      'action "removeRange" with startDate and endDate: those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block" with startDate and endDate: those nights cannot be booked; refused if a Confirmed reservation, an unexpired hold or another block has any of them. action "unblock" with blockId: removes that block. Dates are nights [startDate, endDate), not starting in the past.',
   })
   @ApiParam({ name: 'id', description: 'Hotel id' })
   @ApiParam({ name: 'roomId', description: 'Room id' })
@@ -298,7 +301,7 @@ export class HotelsController {
     400: 'Invalid id or action, a date not in YYYY-MM-DD, a start in the past, or endDate not after startDate',
     401: NOT_LOGGED_IN,
     403: NOT_OWN_HOTEL,
-    404: 'Hotel not found, or the room is not in this hotel',
+    404: 'Hotel not found, the room is not in this hotel, or the block is not in this room',
     409: 'A reservation, a hold or another block has one of the nights, or the room was changed at the same time',
     501: NOT_INTEGRATED,
   })
@@ -308,7 +311,16 @@ export class HotelsController {
     @Param('roomId', ParseObjectIdStringPipe) roomId: string,
     @Body() dto: UpdateAvailabilityDto,
   ): Promise<RoomResponseDto> {
-    const range = { startDate: dto.startDate, endDate: dto.endDate };
+    if (dto.action === 'unblock') {
+      return toRoomResponse(
+        await this.inventory.unblock(user, id, roomId, dto.blockId as string),
+      );
+    }
+    // The DTO requires both dates for removeRange and block.
+    const range = {
+      startDate: dto.startDate as string,
+      endDate: dto.endDate as string,
+    };
     const room =
       dto.action === 'block'
         ? await this.inventory.block(user, id, roomId, range)

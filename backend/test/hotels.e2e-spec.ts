@@ -964,7 +964,7 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
       });
 
       it.each([
-        ['an unknown action', { action: 'unblock' }, 'action'],
+        ['an unknown action', { action: 'delete' }, 'action'],
         ['a missing action', { action: undefined }, 'action'],
         ['a start in the past', { startDate: day(-2) }, 'startDate'],
       ])('rejects %s', async (_case, change, field) => {
@@ -1038,12 +1038,95 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
         expect(list.body.data[0].isActive).toBe(true);
       });
 
-      it('rejects isActive true: reactivating is not available yet', async () => {
+      it('reactivates a deactivated room without a reservation check', async () => {
+        const r = await newRoom();
+        await editRoom(r, { isActive: false }).expect(200);
+        inventory().findOverlapping.mockClear();
+
+        const res = await editRoom(r, { isActive: true }).expect(200);
+
+        expect(res.body.isActive).toBe(true);
+        expect(inventory().findOverlapping).not.toHaveBeenCalled();
+      });
+
+      it('rejects a non-boolean isActive', async () => {
         const r = await newRoom();
 
-        const res = await editRoom(r, { isActive: true }).expect(400);
+        const res = await editRoom(r, { isActive: 'no' }).expect(400);
 
         expect(res.body.details[0].field).toBe('isActive');
+      });
+    });
+
+    describe('PATCH …/availability, action unblock', () => {
+      const blockNights = async (
+        r: { id: string; roomId: string; moderator: string },
+        from: number,
+        to: number,
+      ) => {
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(from),
+          endDate: day(to),
+        }).expect(200);
+        return res.body.blocks.find(
+          (b: { startDate: string }) => b.startDate === day(from),
+        ).id as string;
+      };
+
+      it('removes the block and frees its nights, leaving other blocks alone', async () => {
+        const r = await newRoom();
+        const first = await blockNights(r, 5, 7);
+        await blockNights(r, 10, 11);
+
+        const res = await changeRange(r, {
+          action: 'unblock',
+          blockId: first,
+        }).expect(200);
+
+        expect(res.body.blocks.map((b: { id: string }) => b.id)).not.toContain(
+          first,
+        );
+        expect(res.body.blocks).toHaveLength(1);
+        expect(inventory().lockedNights(r.roomId)).toEqual([day(10)]);
+        // The nights can be blocked again now.
+        await blockNights(r, 5, 7);
+      });
+
+      it('returns 404 for a block that is not in this room', async () => {
+        const r = await newRoom();
+        const other = await newRoom();
+        const otherBlock = await blockNights(other, 5, 6);
+
+        await changeRange(r, { action: 'unblock', blockId: otherBlock }).expect(
+          404,
+        );
+        // The other room's block is untouched.
+        expect(inventory().lockedNights(other.roomId)).toEqual([day(5)]);
+      });
+
+      it('rejects a missing or malformed blockId, and does not need dates', async () => {
+        const r = await newRoom();
+
+        const missing = await changeRange(r, { action: 'unblock' }).expect(400);
+        expect(missing.body.details[0].field).toBe('blockId');
+
+        const malformed = await changeRange(r, {
+          action: 'unblock',
+          blockId: 'not-an-id',
+        }).expect(400);
+        expect(malformed.body.details[0].field).toBe('blockId');
+      });
+
+      it('still requires dates for block and removeRange', async () => {
+        const r = await newRoom();
+
+        const res = await changeRange(r, { action: 'block' }).expect(400);
+
+        const fields = res.body.details.map((d: { field: string }) => d.field);
+        expect(fields).toEqual(
+          expect.arrayContaining(['startDate', 'endDate']),
+        );
       });
     });
 
