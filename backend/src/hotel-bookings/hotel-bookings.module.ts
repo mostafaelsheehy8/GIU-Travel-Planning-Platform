@@ -4,6 +4,7 @@ import { HotelsModule } from '../hotels/hotels.module';
 import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelCancellationsService } from './hotel-cancellations.service';
+import { HotelModeratorViewService } from './hotel-moderator-view.service';
 import { HotelCatalogAdapter } from './hotel-catalog.adapter';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelPaymentTarget } from './hotel-payment-target';
@@ -39,6 +40,7 @@ import {
   providers: [
     HotelReservationsService,
     HotelCancellationsService,
+    HotelModeratorViewService,
     RoomLocksService,
     HotelPaymentTarget,
     ReservationInventoryService,
@@ -52,6 +54,8 @@ import {
     HOTEL_PAYMENT_TARGET,
     // Member 4 binds RESERVATION_INVENTORY to this (hotels/hotels.ports.ts).
     ReservationInventoryService,
+    // Member 4's GET /api/hotels/:id/reservations calls this (HTL-22).
+    HotelModeratorViewService,
   ],
 })
 export class HotelBookingsModule {}

@@ -6,7 +6,10 @@ import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { AuthenticatedUser } from '../src/auth/decorators';
+import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
+import { ProviderType, Role } from '../src/users/user.enums';
 import { Hotel } from '../src/hotels/schemas/hotel.schema';
 import { Room } from '../src/hotels/schemas/room.schema';
 import { UsersService } from '../src/users/users.service';
@@ -264,6 +267,42 @@ describe('Hotel bookings (e2e)', () => {
         .get(`/api/hotel-bookings/${id}/cancellation-quote`)
         .set('Cookie', stranger)
         .expect(404);
+    });
+  });
+
+  describe("the hotel's reservations for its moderator (HTL-22)", () => {
+    // The route goes in Member 4's HotelsController; until then the service is
+    // called directly, inside the real app with Member 1's User model.
+    it("lists this hotel's reservations with the guest's name and email", async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(body({ checkIn: `${year}-06-10`, checkOut: `${year}-06-12` }))
+        .expect(201);
+      const moderator = {
+        id: new Types.ObjectId().toHexString(),
+        role: Role.HOTEL_MODERATOR,
+        assignedProvider: { type: ProviderType.HOTEL, id: hotelId },
+      } as AuthenticatedUser;
+
+      const page = await ctx.app
+        .get(HotelModeratorViewService)
+        .listForHotel(moderator, hotelId, {
+          page: 1,
+          status: 'Pending Payment',
+        });
+
+      expect(page.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            checkIn: `${year}-06-10`,
+            guest: expect.objectContaining({ name: 'Test User', email }),
+          }),
+        ]),
+      );
     });
   });
 
