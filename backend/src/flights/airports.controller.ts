@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED } from '../common/api-errors';
+import { ApiErrors } from '../common/api-errors';
 import { AirportsPageDto, ListAirportsQueryDto } from './dto/airport.dto';
 import {
   AirportView,
@@ -26,10 +26,7 @@ export class AirportsController {
       'Open to guests. q matches the IATA code, airport name or city name. 10 per page.',
   })
   @ApiOkResponse({ type: AirportsPageDto })
-  @ApiErrors({
-    400: 'Invalid page or unknown query field',
-    501: NOT_INTEGRATED,
-  })
+  @ApiErrors({ 400: 'Invalid page or unknown query field' })
   list(@Query() query: ListAirportsQueryDto): Promise<Page<AirportView>> {
     return this.referenceData.listAirports({ q: query.q, page: query.page });
   }

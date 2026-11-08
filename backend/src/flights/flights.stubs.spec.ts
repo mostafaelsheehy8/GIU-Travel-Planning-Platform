@@ -1,10 +1,5 @@
 import { NotImplementedException } from '@nestjs/common';
-import {
-  bookingsStub,
-  notifierStub,
-  referenceDataStub,
-  uploadsStub,
-} from './flights.stubs';
+import { bookingsStub, notifierStub, uploadsStub } from './flights.stubs';
 
 describe('flights stubs (agreed values until the owners merge)', () => {
   describe("Member 3's bookings stub", () => {
@@ -32,8 +27,6 @@ describe('flights stubs (agreed values until the owners merge)', () => {
 
   describe("Member 6's stubs", () => {
     it.each([
-      ['findByIata', () => referenceDataStub.findByIata('CAI')],
-      ['listAirports', () => referenceDataStub.listAirports({ page: 1 })],
       [
         'uploads.save',
         () =>

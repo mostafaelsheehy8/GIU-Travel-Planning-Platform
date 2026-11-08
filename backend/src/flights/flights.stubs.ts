@@ -1,27 +1,17 @@
 import { Logger, NotImplementedException } from '@nestjs/common';
-import {
-  BookingsPort,
-  NotifierPort,
-  ReferenceDataPort,
-  UploadsPort,
-} from './flights.ports';
+import { BookingsPort, NotifierPort, UploadsPort } from './flights.ports';
 
 /*
  * Temporary bindings until the owners' services are on develop. The values
  * were agreed with each owner:
- * - Member 6: reference data and uploads fail with 501 rather than guess, and
- *   there are no fake airports in the app. notify logs a warning.
+ * - Member 6: uploads fail with 501 rather than guess. notify logs a warning.
+ *   Reference data is already Member 6's real ReferenceDataService.
  * - Member 3: hasAnyBooking false, no passengers, nothing cancelled, and
  *   seatsNeeded = adults + children. The passenger rules arrive with Ali's code.
  */
 
 const notIntegrated = (what: string, owner: string) => () => {
   throw new NotImplementedException(`${what} is not integrated yet (${owner})`);
-};
-
-export const referenceDataStub: ReferenceDataPort = {
-  findByIata: notIntegrated('Airport reference data', 'Member 6'),
-  listAirports: notIntegrated('Airport reference data', 'Member 6'),
 };
 
 export const uploadsStub: UploadsPort = {

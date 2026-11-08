@@ -103,7 +103,8 @@ export interface FlightsTestContext extends TestContext {
 
 /**
  * Like createTestContext in ../helpers.ts, plus the flights ports.
- * useFlightFakes: false runs the real stubs from flights.stubs.ts.
+ * useFlightFakes: false runs Member 6's real ReferenceDataService (seed it
+ * first) and the stubs from flights.stubs.ts for the other ports.
  */
 export async function createFlightsTestContext(
   options: { useFlightFakes: boolean } = { useFlightFakes: true },

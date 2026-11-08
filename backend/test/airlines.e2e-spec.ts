@@ -618,14 +618,6 @@ describe('Flights ports with the agreed stubs (before other modules merge)', () 
   });
   afterAll(() => ctx.close());
 
-  it('GET /api/airports fails closed with 501 (Member 6)', async () => {
-    const res = await ctx.http().get('/api/airports').expect(501);
-
-    expect(res.body.message).toBe(
-      'Airport reference data is not integrated yet (Member 6)',
-    );
-  });
-
   it('a logo upload fails with 501 and saves nothing', async () => {
     const airline = await createAirline(ctx, adminCookie, { name: 'Before' });
     const cookie = await createModeratorCookie(ctx, adminCookie, airline.id);
