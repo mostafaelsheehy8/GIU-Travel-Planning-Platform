@@ -194,6 +194,8 @@ Search: `GET /api/flights/search` has one handler. It searches the outbound leg,
 - Search does not check `returnDate >= date`; that rule belongs to Ali (FLT-12a).
 - One `page` value applies to both legs of a round trip; each leg has its own `total` and `totalPages`.
 - Flight details for a deactivated airline show the real cabin data plus `airline.isActive: false`; booking is refused by `assertBookable`.
+- Flight edit (FLT-05): resending the stored airport is not an airport change, so it isn't blocked by bookings.
+- Flight edit (FLT-05): the schedule-change notification is skipped when no passenger has a Confirmed booking; a failure in the passenger lookup is logged like a notify failure, and the edit still returns 200.
 - Airline code format `/^[A-Z0-9]{2,3}$/` and a unique airline code (approved by Member 1).
 - `daysRemaining` uses `floor` (whole days); Kareem's choice, because the workbook does not say how to count days.
 - The duplicate flight-number check uses the local departure date (approved by Member 1: FLT-03 says "same departure date", and FLT-11 also searches by the local date).
