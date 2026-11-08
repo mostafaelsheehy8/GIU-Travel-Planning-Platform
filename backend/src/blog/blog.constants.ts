@@ -22,3 +22,4 @@ export const MAX_TITLE_LENGTH = 150;
 export const MAX_BODY_LENGTH = 20000;
 export const EXCERPT_LENGTH = 150;
 export const MAX_REPORT_REASON_LENGTH = 500;
+export const MAX_SEARCH_LENGTH = 100;
