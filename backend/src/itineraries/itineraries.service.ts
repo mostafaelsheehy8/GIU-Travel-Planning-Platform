@@ -12,9 +12,10 @@ import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { toPublicAuthor } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
+import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import { CreateItineraryDto, UpdateItineraryDto } from './dto/itinerary.dto';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
-import { dateOfDay } from './itinerary-dates';
+import { groupByCity, moveItem, numberDays } from './itinerary-days';
 import {
   ItineraryDetail,
   ItineraryListItem,
@@ -23,7 +24,9 @@ import {
 import {
   ClonedFrom,
   Itinerary,
+  ItineraryDocument,
   ItineraryVisibility,
+  MAX_ITINERARY_DAYS,
 } from './schemas/itinerary.schema';
 
 /** The stored fields toDetail reads, from a lean query or toObject(). */
@@ -38,6 +41,19 @@ interface StoredItinerary {
   clonedFrom?: ClonedFrom;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * A 400 in the shared validation shape, for rules checked after the DTO
+ * (reference data, positions), so clients show it next to the field.
+ */
+function fieldError(field: string, message: string): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    message: 'Validation failed',
+    error: 'Bad Request',
+    details: [{ field, messages: [message] }],
+  });
 }
 
 /** What hide and unhide report, the same values as ProviderActiveResult. */
@@ -145,6 +161,108 @@ export class ItinerariesService {
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     await this.findOwnedOrThrow(user, id);
     await this.delete(id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Days (ITN-05, ITN-07, ITN-08, ITN-09). Numbers, dates and city groups are
+  // computed in toDetail, so every change below recalculates them.
+  // ---------------------------------------------------------------------------
+
+  /**
+   * ITN-05: adds a day at the end. The update only matches while the 60th
+   * slot is empty, so two requests at once cannot pass the limit.
+   */
+  async addDay(
+    user: AuthenticatedUser,
+    id: string,
+    dto: CreateDayDto,
+  ): Promise<ItineraryDetail> {
+    await this.findOwnedOrThrow(user, id);
+    await this.requireCity(dto.cityId);
+
+    const updated = await this.itineraries.findOneAndUpdate(
+      { _id: id, [`days.${MAX_ITINERARY_DAYS - 1}`]: { $exists: false } },
+      {
+        $push: {
+          days: { cityId: dto.cityId, ...(dto.notes && { notes: dto.notes }) },
+        },
+      },
+      { new: true },
+    );
+    if (!updated) {
+      if (!(await this.exists(id))) {
+        throw new NotFoundException('Itinerary not found');
+      }
+      throw new BadRequestException(
+        `An itinerary can have at most ${MAX_ITINERARY_DAYS} days`,
+      );
+    }
+    return this.toDetail(updated.toObject());
+  }
+
+  /** ITN-05: edits a day's city or notes; an empty note clears it. */
+  async updateDay(
+    user: AuthenticatedUser,
+    id: string,
+    dayId: string,
+    dto: UpdateDayDto,
+  ): Promise<ItineraryDetail> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    const day = this.findDayOrThrow(itinerary, dayId);
+    if (dto.cityId !== undefined) {
+      await this.requireCity(dto.cityId);
+      day.cityId = dto.cityId;
+    }
+    if (dto.notes !== undefined) {
+      day.notes = dto.notes === '' ? undefined : dto.notes;
+    }
+    await itinerary.save();
+    return this.toDetail(itinerary.toObject());
+  }
+
+  /**
+   * ITN-07: deletes a day after confirmation (checked by ConfirmDeleteDto).
+   * The later days move up one number and one date.
+   * TODO(ITN-10, ITN-14, ITN-16): also delete the day's activities, budget
+   * entries and transport costs once those collections exist (team decision).
+   */
+  async deleteDay(
+    user: AuthenticatedUser,
+    id: string,
+    dayId: string,
+  ): Promise<ItineraryDetail> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    this.findDayOrThrow(itinerary, dayId);
+    itinerary.days.pull({ _id: dayId });
+    await itinerary.save();
+    return this.toDetail(itinerary.toObject());
+  }
+
+  /** ITN-08: moves a day to a new position (1-based); the rest shift by one. */
+  async reorderDay(
+    user: AuthenticatedUser,
+    id: string,
+    dto: ReorderDayDto,
+  ): Promise<ItineraryDetail> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    const from = itinerary.days.findIndex(
+      (day) => String(day._id) === dto.dayId,
+    );
+    if (from === -1) throw new NotFoundException('Day not found');
+    const dayCount = itinerary.days.length;
+    if (dto.position > dayCount) {
+      throw fieldError(
+        'position',
+        `position must be between 1 and ${dayCount}, the number of days`,
+      );
+    }
+
+    if (from !== dto.position - 1) {
+      const days = itinerary.days.map((day) => day.toObject());
+      itinerary.set('days', moveItem(days, from, dto.position - 1));
+      await itinerary.save();
+    }
+    return this.toDetail(itinerary.toObject());
   }
 
   // ---------------------------------------------------------------------------
@@ -261,30 +379,33 @@ export class ItinerariesService {
     );
     const unknown = codes.filter((_, index) => found[index] === null);
     if (unknown.length === 0) return;
-    throw new BadRequestException({
-      statusCode: 400,
-      message: 'Validation failed',
-      error: 'Bad Request',
-      details: [
-        {
-          field: 'countryCodes',
-          messages: [
-            `countryCodes must be countries from the reference data; unknown: ${unknown.join(', ')}`,
-          ],
-        },
-      ],
-    });
+    throw fieldError(
+      'countryCodes',
+      `countryCodes must be countries from the reference data; unknown: ${unknown.join(', ')}`,
+    );
   }
 
-  /** Day numbers and dates are computed here, never stored (ITN-05, ITN-07, ITN-08). */
+  /** ITN-05, ITN-09: each day needs a city from the reference data (GEN-12). */
+  private async requireCity(cityId: string): Promise<void> {
+    if ((await this.reference.findCity(cityId)) !== null) return;
+    throw fieldError(
+      'cityId',
+      `cityId must be a city from the reference data; unknown: ${cityId}`,
+    );
+  }
+
+  private findDayOrThrow(itinerary: ItineraryDocument, dayId: string) {
+    const day = itinerary.days.id(dayId);
+    if (!day) throw new NotFoundException('Day not found');
+    return day;
+  }
+
+  /**
+   * Day numbers, dates and city groups are computed here, never stored
+   * (ITN-05, ITN-07, ITN-08, ITN-09).
+   */
   private async toDetail(itinerary: StoredItinerary): Promise<ItineraryDetail> {
-    const days = itinerary.days.map((day, index) => ({
-      id: String(day._id),
-      dayNumber: index + 1,
-      date: dateOfDay(itinerary.startDate, index + 1),
-      cityId: day.cityId,
-      ...(day.notes !== undefined && { notes: day.notes }),
-    }));
+    const days = numberDays(itinerary.startDate, itinerary.days);
 
     let clonedFrom: ItineraryDetail['clonedFrom'] = null;
     if (itinerary.clonedFrom) {
@@ -308,6 +429,7 @@ export class ItinerariesService {
       isHidden: itinerary.isHidden,
       clonedFrom,
       days,
+      groups: groupByCity(days),
       createdAt: itinerary.createdAt,
       updatedAt: itinerary.updatedAt,
     };

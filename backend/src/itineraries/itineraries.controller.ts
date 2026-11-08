@@ -23,6 +23,7 @@ import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
 import { Page } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
+import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import {
   ConfirmDeleteDto,
   CreateItineraryDto,
@@ -35,6 +36,7 @@ import {
   ItineraryListItem,
   ItineraryListPage,
 } from './itinerary.views';
+import { MAX_ITINERARY_DAYS } from './schemas/itinerary.schema';
 
 const NOT_OWNER = 'Not your itinerary, or a password change is required';
 const NOT_FOUND = 'Itinerary not found';
@@ -42,8 +44,9 @@ const INVALID_ID = 'Invalid itinerary id';
 
 /**
  * The single controller for /api/itineraries (Member 7). Every route needs a
- * login. Static routes (public/search, public/:id, days/reorder) will be
- * declared before the :id routes as they are added.
+ * login so far. Static routes come before the routes they could be mistaken
+ * for: days/reorder before days/:dayId, and later public/search and
+ * public/:id before :id.
  */
 @ApiTags('Itineraries')
 @ApiCookieAuth()
@@ -151,5 +154,100 @@ export class ItinerariesController {
     @Body() _confirmation: ConfirmDeleteDto,
   ): Promise<void> {
     await this.itineraries.remove(user, id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Days (ITN-05, ITN-07, ITN-08, ITN-09). Each returns the whole itinerary,
+  // so the client sees the new numbers, dates and city groups at once.
+  // ---------------------------------------------------------------------------
+
+  @Post(':id/days')
+  @ApiOperation({
+    summary: 'Add a day at the end (ITN-05)',
+    description: `The day needs a city from the reference data. At most ${MAX_ITINERARY_DAYS} days. Use reorder to move it.`,
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiCreatedResponse({ type: ItineraryDetail })
+  @ApiErrors({
+    400: `Invalid id, a field failed validation, the city is not in the reference data, or the itinerary already has ${MAX_ITINERARY_DAYS} days`,
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+    501: NOT_INTEGRATED,
+  })
+  addDay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: CreateDayDto,
+  ): Promise<ItineraryDetail> {
+    return this.itineraries.addDay(user, id, dto);
+  }
+
+  // Declared before ':id/days/:dayId' so "reorder" is not taken as a day id.
+  @Patch(':id/days/reorder')
+  @ApiOperation({
+    summary: 'Move a day to a new position (ITN-08)',
+    description:
+      'Days are renumbered, and their dates and city groups recalculated.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiOkResponse({ type: ItineraryDetail })
+  @ApiErrors({
+    400: 'Invalid id, or the position is not between 1 and the number of days',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary or day not found',
+  })
+  reorderDay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: ReorderDayDto,
+  ): Promise<ItineraryDetail> {
+    return this.itineraries.reorderDay(user, id, dto);
+  }
+
+  @Patch(':id/days/:dayId')
+  @ApiOperation({ summary: "Edit a day's city or notes (ITN-05)" })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiParam({ name: 'dayId', description: 'Day id' })
+  @ApiOkResponse({ type: ItineraryDetail })
+  @ApiErrors({
+    400: 'Invalid id, a field failed validation, or the city is not in the reference data',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary or day not found',
+    501: NOT_INTEGRATED,
+  })
+  updateDay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('dayId', ParseObjectIdStringPipe) dayId: string,
+    @Body() dto: UpdateDayDto,
+  ): Promise<ItineraryDetail> {
+    return this.itineraries.updateDay(user, id, dayId, dto);
+  }
+
+  @Delete(':id/days/:dayId')
+  @ApiOperation({
+    summary: 'Delete a day after confirmation (ITN-07)',
+    description:
+      'Requires the body { "confirm": true }. The remaining days are renumbered, and their dates and city groups recalculated.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiParam({ name: 'dayId', description: 'Day id' })
+  @ApiOkResponse({ type: ItineraryDetail })
+  @ApiErrors({
+    400: 'Invalid id, or confirm is not true',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary or day not found',
+  })
+  deleteDay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('dayId', ParseObjectIdStringPipe) dayId: string,
+    @Body() _confirmation: ConfirmDeleteDto,
+  ): Promise<ItineraryDetail> {
+    return this.itineraries.deleteDay(user, id, dayId);
   }
 }

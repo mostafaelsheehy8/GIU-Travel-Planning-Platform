@@ -108,6 +108,36 @@ export class ItineraryDayView {
   notes?: string;
 }
 
+/**
+ * ITN-09: consecutive days in the same city. The budget subtotal is added
+ * with budgets (ITN-14).
+ */
+export class CityGroupView {
+  @ApiProperty({ example: 1, description: 'Used to pick a group in ITN-25' })
+  groupNumber!: number;
+
+  @ApiProperty({ example: 'cairo' })
+  cityId!: string;
+
+  @ApiProperty({ example: 1 })
+  firstDayNumber!: number;
+
+  @ApiProperty({ example: 3 })
+  lastDayNumber!: number;
+
+  @ApiProperty({ example: '2026-12-20', description: "The group's first day" })
+  startDate!: string;
+
+  @ApiProperty({ example: '2026-12-22', description: "The group's last day" })
+  endDate!: string;
+
+  @ApiProperty({ example: 3 })
+  dayCount!: number;
+
+  @ApiProperty({ type: [String] })
+  dayIds!: string[];
+}
+
 /** ITN-21: who the clone came from. */
 export class ClonedFromView {
   @ApiProperty()
@@ -155,6 +185,9 @@ export class ItineraryDetail {
 
   @ApiProperty({ type: [ItineraryDayView] })
   days!: ItineraryDayView[];
+
+  @ApiProperty({ type: [CityGroupView] })
+  groups!: CityGroupView[];
 
   @ApiProperty()
   createdAt!: Date;
