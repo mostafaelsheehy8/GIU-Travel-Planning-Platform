@@ -1,4 +1,13 @@
-import { Body, Controller, Param, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -24,7 +33,16 @@ import {
   toHotelResponse,
   UpdateHotelDto,
 } from './dto/hotel.dto';
+import {
+  CreateRoomDto,
+  ListRoomsQueryDto,
+  RoomResponseDto,
+  RoomsPageDto,
+  toRoomResponse,
+  UpdateRoomDto,
+} from './dto/room.dto';
 import { HotelsService } from './hotels.service';
+import { RoomsService } from './rooms.service';
 
 const NOT_OWN_HOTEL =
   'Not a hotel moderator, not the moderator of this hotel, or a password change is required';
@@ -37,7 +55,10 @@ const NOT_OWN_HOTEL =
 @ApiTags('Hotels')
 @Controller('hotels')
 export class HotelsController {
-  constructor(private readonly hotels: HotelsService) {}
+  constructor(
+    private readonly hotels: HotelsService,
+    private readonly rooms: RoomsService,
+  ) {}
 
   @Post()
   @Roles(Role.ADMIN)
@@ -109,5 +130,84 @@ export class HotelsController {
         refundPercent: tier.refundPercent,
       })),
     };
+  }
+
+  // Member 5's GET :id/rooms/available must be declared before any
+  // GET :id/rooms/:roomId route, if one is added later.
+
+  @Get(':id/rooms')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: "List your hotel's rooms (HTL-03)",
+    description:
+      'Only the moderator assigned to this hotel. Includes inactive rooms. Sorted by name, 10 per page.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiOkResponse({ type: RoomsPageDto })
+  @ApiErrors({
+    400: 'Invalid id or page',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found',
+  })
+  async listRooms(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ListRoomsQueryDto,
+  ): Promise<RoomsPageDto> {
+    const page = await this.rooms.list(user, id, query.page);
+    return { ...page, data: page.data.map(toRoomResponse) };
+  }
+
+  @Post(':id/rooms')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Add a room to your hotel (HTL-03)',
+    description:
+      'The room name must be unique within the hotel, ignoring case. A new room has no bookable dates until a range is added (HTL-04).',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiCreatedResponse({ type: RoomResponseDto })
+  @ApiErrors({
+    400: 'Invalid id, or a field failed validation',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found',
+    409: 'The hotel already has a room with this name',
+  })
+  async createRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: CreateRoomDto,
+  ): Promise<RoomResponseDto> {
+    return toRoomResponse(await this.rooms.create(user, id, dto));
+  }
+
+  @Patch(':id/rooms/:roomId')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: "Edit a room's beds, occupancy or price (HTL-05)",
+    description:
+      'Fields left out are unchanged; null is rejected. Existing reservations keep the values they were made with.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'roomId', description: 'Room id' })
+  @ApiOkResponse({ type: RoomResponseDto })
+  @ApiErrors({
+    400: 'Invalid id, or a field failed validation',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the room is not in this hotel',
+  })
+  async updateRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('roomId', ParseObjectIdStringPipe) roomId: string,
+    @Body() dto: UpdateRoomDto,
+  ): Promise<RoomResponseDto> {
+    return toRoomResponse(await this.rooms.update(user, id, roomId, dto));
   }
 }

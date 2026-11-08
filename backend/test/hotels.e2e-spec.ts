@@ -372,6 +372,262 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
     });
   });
 
+  describe('Rooms (HTL-03, HTL-05)', () => {
+    const validRoom = {
+      name: '101',
+      type: 'Double',
+      beds: 2,
+      maxOccupancy: 3,
+      pricePerNight: 12000,
+    };
+    const addRoom = (
+      cookie: string,
+      hotelId: string,
+      body: object = validRoom,
+    ) =>
+      ctx
+        .http()
+        .post(`/api/hotels/${hotelId}/rooms`)
+        .set('Cookie', cookie)
+        .send(body);
+    const editRoom = (
+      cookie: string,
+      hotelId: string,
+      roomId: string,
+      body: object,
+    ) =>
+      ctx
+        .http()
+        .patch(`/api/hotels/${hotelId}/rooms/${roomId}`)
+        .set('Cookie', cookie)
+        .send(body);
+    const listRooms = (cookie: string, hotelId: string, query = '') =>
+      ctx
+        .http()
+        .get(`/api/hotels/${hotelId}/rooms${query}`)
+        .set('Cookie', cookie);
+
+    describe('POST /api/hotels/:id/rooms', () => {
+      it('adds an active room with no bookable dates yet', async () => {
+        const { id, moderator } = await hotelWithModerator();
+
+        const res = await addRoom(moderator, id).expect(201);
+
+        expect(res.body).toMatchObject({
+          hotelId: id,
+          ...validRoom,
+          isActive: true,
+          availability: [],
+          blocks: [],
+        });
+        expect(Types.ObjectId.isValid(res.body.id)).toBe(true);
+      });
+
+      it('returns 409 for a name already used in the hotel, ignoring case', async () => {
+        const { id, moderator } = await hotelWithModerator();
+        await addRoom(moderator, id, {
+          ...validRoom,
+          name: 'Sea Suite',
+        }).expect(201);
+
+        const res = await addRoom(moderator, id, {
+          ...validRoom,
+          name: ' sea SUITE ',
+        }).expect(409);
+        expect(res.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
+      });
+
+      it('allows the same name in another hotel', async () => {
+        const a = await hotelWithModerator();
+        const b = await hotelWithModerator();
+
+        await addRoom(a.moderator, a.id).expect(201);
+        await addRoom(b.moderator, b.id).expect(201);
+      });
+
+      it('returns 403 for the moderator of another hotel, and adds nothing', async () => {
+        const { id, moderator } = await hotelWithModerator();
+        const other = await hotelWithModerator();
+
+        await addRoom(other.moderator, id).expect(403);
+
+        const list = await listRooms(moderator, id).expect(200);
+        expect(list.body.total).toBe(0);
+      });
+
+      it('returns 403 for an admin and 401 for a guest', async () => {
+        const { id } = await hotelWithModerator();
+        await addRoom(adminCookie, id).expect(403);
+        await ctx
+          .http()
+          .post(`/api/hotels/${id}/rooms`)
+          .send(validRoom)
+          .expect(401);
+      });
+
+      it('returns 404 for a hotel that does not exist', async () => {
+        const { moderator } = await hotelWithModerator();
+        await addRoom(moderator, new Types.ObjectId().toString()).expect(404);
+      });
+
+      it.each([
+        ['a blank name', { name: ' ' }, 'name'],
+        ['a missing type', { type: undefined }, 'type'],
+        ['0 beds', { beds: 0 }, 'beds'],
+        ['a decimal number of beds', { beds: 1.5 }, 'beds'],
+        ['a maximum occupancy of 0', { maxOccupancy: 0 }, 'maxOccupancy'],
+        ['a price of 0', { pricePerNight: 0 }, 'pricePerNight'],
+        [
+          'a price in decimal dollars',
+          { pricePerNight: 120.5 },
+          'pricePerNight',
+        ],
+        [
+          'isActive, which is set in its own step',
+          { isActive: false },
+          'isActive',
+        ],
+        [
+          'bookable dates, which have their own route',
+          { availability: [] },
+          'availability',
+        ],
+      ])('rejects %s', async (_case, change, field) => {
+        const { id, moderator } = await hotelWithModerator();
+
+        const res = await addRoom(moderator, id, {
+          ...validRoom,
+          ...change,
+        }).expect(400);
+
+        expect(
+          res.body.details.map((d: { field: string }) => d.field),
+        ).toContain(field);
+      });
+    });
+
+    describe('GET /api/hotels/:id/rooms', () => {
+      it("lists only this hotel's rooms, sorted by name, 10 per page", async () => {
+        const { id, moderator } = await hotelWithModerator();
+        const other = await hotelWithModerator();
+        await addRoom(other.moderator, other.id, { ...validRoom, name: '000' });
+        const names = Array.from(
+          { length: 12 },
+          (_, i) => `R${String(i + 1).padStart(2, '0')}`,
+        ).reverse();
+        for (const name of names) {
+          await addRoom(moderator, id, { ...validRoom, name }).expect(201);
+        }
+
+        const first = await listRooms(moderator, id).expect(200);
+        expect(first.body).toMatchObject({
+          page: 1,
+          pageSize: 10,
+          total: 12,
+          totalPages: 2,
+        });
+        expect(first.body.data).toHaveLength(10);
+        expect(first.body.data[0].name).toBe('R01');
+
+        const second = await listRooms(moderator, id, '?page=2').expect(200);
+        expect(second.body.data.map((r: { name: string }) => r.name)).toEqual([
+          'R11',
+          'R12',
+        ]);
+      });
+
+      it('returns an empty page for a hotel with no rooms', async () => {
+        const { id, moderator } = await hotelWithModerator();
+
+        const res = await listRooms(moderator, id).expect(200);
+
+        expect(res.body).toEqual({
+          data: [],
+          page: 1,
+          pageSize: 10,
+          total: 0,
+          totalPages: 0,
+        });
+      });
+
+      it('returns 403 for the moderator of another hotel', async () => {
+        const { id } = await hotelWithModerator();
+        const other = await hotelWithModerator();
+        await listRooms(other.moderator, id).expect(403);
+      });
+
+      it('returns 400 for page 0', async () => {
+        const { id, moderator } = await hotelWithModerator();
+        await listRooms(moderator, id, '?page=0').expect(400);
+      });
+    });
+
+    describe('PATCH /api/hotels/:id/rooms/:roomId', () => {
+      const roomOf = async () => {
+        const hotel = await hotelWithModerator();
+        const room = await addRoom(hotel.moderator, hotel.id).expect(201);
+        return { ...hotel, roomId: room.body.id as string };
+      };
+
+      it('changes beds, occupancy and price and leaves the rest', async () => {
+        const { id, moderator, roomId } = await roomOf();
+
+        const res = await editRoom(moderator, id, roomId, {
+          beds: 1,
+          maxOccupancy: 1,
+          pricePerNight: 9900,
+        }).expect(200);
+
+        expect(res.body).toMatchObject({
+          id: roomId,
+          name: '101',
+          type: 'Double',
+          beds: 1,
+          maxOccupancy: 1,
+          pricePerNight: 9900,
+        });
+      });
+
+      it('returns 403 for the moderator of another hotel', async () => {
+        const { id, roomId } = await roomOf();
+        const other = await hotelWithModerator();
+        await editRoom(other.moderator, id, roomId, { beds: 1 }).expect(403);
+      });
+
+      it("returns 404 when the room belongs to another hotel, even the caller's own", async () => {
+        const a = await roomOf();
+        const b = await hotelWithModerator();
+
+        // b's moderator names their own hotel but a's room.
+        await editRoom(b.moderator, b.id, a.roomId, { beds: 1 }).expect(404);
+      });
+
+      it('returns 404 for an unknown room and 400 for a malformed room id', async () => {
+        const { id, moderator } = await roomOf();
+        await editRoom(moderator, id, new Types.ObjectId().toString(), {
+          beds: 1,
+        }).expect(404);
+        await editRoom(moderator, id, 'not-an-id', { beds: 1 }).expect(400);
+      });
+
+      it.each([
+        ['null', { beds: null }, 'beds'],
+        ['0 occupancy', { maxOccupancy: 0 }, 'maxOccupancy'],
+        ['a price of 0', { pricePerNight: 0 }, 'pricePerNight'],
+        ['a new name, which cannot change', { name: '102' }, 'name'],
+        ['a new type, which cannot change', { type: 'Suite' }, 'type'],
+      ])('rejects %s', async (_case, body, field) => {
+        const { id, moderator, roomId } = await roomOf();
+
+        const res = await editRoom(moderator, id, roomId, body).expect(400);
+
+        expect(
+          res.body.details.map((d: { field: string }) => d.field),
+        ).toContain(field);
+      });
+    });
+  });
+
   describe('Swagger', () => {
     it('documents POST /api/hotels with its errors', async () => {
       const { SwaggerModule, DocumentBuilder } =
@@ -402,6 +658,19 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
         expect.arrayContaining(['200', '400', '401', '403', '404']),
       );
       expect(document.components?.schemas).toHaveProperty('HotelPolicyDto');
+
+      const rooms = document.paths['/api/hotels/{id}/rooms'];
+      expect(rooms?.get?.summary).toContain('HTL-03');
+      expect(rooms?.post?.summary).toContain('HTL-03');
+      expect(Object.keys(rooms?.post?.responses ?? {})).toEqual(
+        expect.arrayContaining(['201', '400', '401', '403', '404', '409']),
+      );
+      const room = document.paths['/api/hotels/{id}/rooms/{roomId}']?.patch;
+      expect(room?.summary).toContain('HTL-05');
+      expect(Object.keys(room?.responses ?? {})).toEqual(
+        expect.arrayContaining(['200', '400', '401', '403', '404']),
+      );
+      expect(document.components?.schemas).toHaveProperty('RoomsPageDto');
     });
   });
 });
