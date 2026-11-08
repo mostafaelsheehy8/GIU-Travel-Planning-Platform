@@ -187,7 +187,7 @@ Search: `GET /api/flights/search` has one handler. It searches the outbound leg,
 ## 8. Team decisions that are not workbook rules
 
 - A deactivated airline's moderator can still edit and cancel flights. A suspended moderator cannot log in.
-- A deactivated airline's moderator can also create flights and add cabins (extends D3; to confirm with Member 1). Those flights stay hidden from search and can't be booked while the airline is inactive.
+- A deactivated airline's moderator can also create flights and add cabins (extends D3; confirmed by Member 1). Those flights stay hidden from search and can't be booked while the airline is inactive.
 - A cabin can be added after bookings exist, on Scheduled flights only.
 - Platform currency is USD, stored as integer cents.
 - Search with `from == to` returns 200 with `data: []` (no extra rule; such flights can't exist).
