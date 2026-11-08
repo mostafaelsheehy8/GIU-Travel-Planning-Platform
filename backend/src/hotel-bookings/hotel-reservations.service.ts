@@ -9,18 +9,26 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { ValidationErrorDetail } from '../common/error-response.dto';
+import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { todayInPlatformZone } from '../common/time';
 import { ProviderStatusService } from '../integration/provider-status.service';
 import { ProviderType } from '../users/user.enums';
 import { CreateHotelReservationDto } from './dto/create-hotel-reservation.dto';
 import {
   HotelReservationDto,
+  HotelReservationSummaryDto,
   toHotelReservationDto,
+  toHotelReservationSummaryDto,
 } from './dto/hotel-reservation.dto';
 import { CatalogRoom, HOTEL_CATALOG, HotelCatalog } from './hotel-catalog.port';
 import { isDuplicateKeyError, RoomLocksService } from './room-locks.service';
 import { nightsInside, nightsOutside } from './rules/coverage';
 import { listNights, stayDateErrors } from './rules/dates';
+import {
+  historyGroup,
+  HistoryGroup,
+  historyGroupFilter,
+} from './rules/grouping';
 import { roomGuestErrors } from './rules/occupancy';
 import { stayTotal } from './rules/pricing';
 import {
@@ -124,6 +132,54 @@ export class HotelReservationsService {
     );
 
     await this.recheckAfterCommit(reservation, dto, nights);
+    return toHotelReservationDto(reservation);
+  }
+
+  /**
+   * HTL-20: the user's reservations in one group, newest stay first (the same
+   * order as Member 3's flight bookings), 10 per page.
+   */
+  async listForUser(
+    userId: string,
+    group: HistoryGroup,
+    page: number,
+    now: Date = new Date(),
+  ): Promise<Page<HotelReservationSummaryDto>> {
+    const filter = {
+      userId: new Types.ObjectId(userId),
+      ...historyGroupFilter(group, todayInPlatformZone(now), now),
+    };
+    const [rows, total] = await Promise.all([
+      this.reservations
+        .find(filter)
+        .sort({ checkIn: -1, _id: 1 })
+        .skip(pageOffset(page))
+        .limit(PAGE_SIZE),
+      this.reservations.countDocuments(filter),
+    ]);
+    return toPage(rows.map(toHotelReservationSummaryDto), total, page);
+  }
+
+  /**
+   * HTL-20: full details of one of the user's reservations. Another user's
+   * reservation, and one in no group (Expired, or a hold that has ended), is a
+   * 404, so nobody can learn that it exists (same as Member 3).
+   */
+  async getOwned(
+    userId: string,
+    reservationId: string,
+    now: Date = new Date(),
+  ): Promise<HotelReservationDto> {
+    const reservation = await this.reservations.findOne({
+      _id: reservationId,
+      userId: new Types.ObjectId(userId),
+    });
+    if (
+      !reservation ||
+      historyGroup(reservation, todayInPlatformZone(now), now) === null
+    ) {
+      throw new NotFoundException('Hotel reservation not found');
+    }
     return toHotelReservationDto(reservation);
   }
 

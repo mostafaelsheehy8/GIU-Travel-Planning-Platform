@@ -126,6 +126,109 @@ describe('Hotel bookings (e2e)', () => {
     );
   });
 
+  it.each([
+    ['/api/hotel-bookings', 'get', ['200', '400', '401', '403']],
+    ['/api/hotel-bookings/{id}', 'get', ['200', '400', '401', '403', '404']],
+  ])('documents %s %s with every response', (path, method, statuses) => {
+    const doc = SwaggerModule.createDocument(
+      ctx.app,
+      new DocumentBuilder().build(),
+    );
+    const op = (
+      doc.paths[path] as Record<string, { responses: Record<string, unknown> }>
+    )[method];
+
+    expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+  });
+
+  describe('my reservations (HTL-20)', () => {
+    it('rejects a guest with 401', async () => {
+      await ctx.http().get('/api/hotel-bookings').expect(401);
+    });
+
+    it('rejects an admin with 403: only registered users have reservations', async () => {
+      const cookie = await loginAdmin(ctx);
+
+      await ctx
+        .http()
+        .get('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .expect(403);
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${new Types.ObjectId().toHexString()}`)
+        .set('Cookie', cookie)
+        .expect(403);
+    });
+
+    it('rejects an unknown group with 400', async () => {
+      const cookie = await asUser();
+
+      const res = await ctx
+        .http()
+        .get('/api/hotel-bookings?group=Soon')
+        .set('Cookie', cookie)
+        .expect(400);
+
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'group' }),
+      ]);
+    });
+
+    it('shows a new hold in Upcoming, and its details to its owner only', async () => {
+      const owner = await asUser();
+      const stranger = await asUser();
+      const held = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', owner)
+        .send(body({ checkIn: `${year}-07-01`, checkOut: `${year}-07-04` }))
+        .expect(201);
+
+      const list = await ctx
+        .http()
+        .get('/api/hotel-bookings')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(list.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 1,
+        data: [
+          { id: held.body.id, status: 'Pending Payment', reference: null },
+        ],
+      });
+
+      const past = await ctx
+        .http()
+        .get('/api/hotel-bookings?group=Past')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(past.body.total).toBe(0);
+
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${held.body.id}`)
+        .set('Cookie', owner)
+        .expect(200);
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${held.body.id}`)
+        .set('Cookie', stranger)
+        .expect(404);
+    });
+
+    it('rejects an invalid id with 400', async () => {
+      const cookie = await asUser();
+
+      await ctx
+        .http()
+        .get('/api/hotel-bookings/not-an-id')
+        .set('Cookie', cookie)
+        .expect(400);
+    });
+  });
+
   it('rejects a guest with 401', async () => {
     await ctx.http().post('/api/hotel-bookings').send(body()).expect(401);
   });
