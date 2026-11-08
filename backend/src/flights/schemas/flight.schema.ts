@@ -110,6 +110,16 @@ export class Flight {
   })
   arrivalTimeUtc!: Date;
 
+  /**
+   * GEN-06: each airport's IANA time zone, copied from the reference data when
+   * the airports are set, so responses can show local times without a lookup.
+   */
+  @Prop({ required: true })
+  departureTimeZone!: string;
+
+  @Prop({ required: true })
+  arrivalTimeZone!: string;
+
   @Prop({ required: true, match: LOCAL_DATE_PATTERN })
   departureLocalDate!: string;
 
