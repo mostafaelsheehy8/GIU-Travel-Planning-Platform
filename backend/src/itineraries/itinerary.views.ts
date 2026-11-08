@@ -1,5 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PublicAuthor } from '../users/public-author';
+import { ItineraryVisibility } from './schemas/itinerary.schema';
 
 /** How an author appears to other users (ACC-12, ACC-16). */
 export class PublicAuthorView implements PublicAuthor {
@@ -43,4 +44,121 @@ export class PublicItinerarySummary {
 
   @ApiProperty({ type: PublicAuthorView })
   author!: PublicAuthorView;
+}
+
+/** ITN-03: one row of the owner's own list. */
+export class ItineraryListItem {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ example: 'Five days in Egypt' })
+  title!: string;
+
+  @ApiProperty({ type: [String], example: ['EG'] })
+  countryCodes!: string[];
+
+  @ApiProperty({ example: '2026-12-20' })
+  startDate!: string;
+
+  @ApiProperty({ example: 5 })
+  dayCount!: number;
+
+  @ApiProperty({ enum: ItineraryVisibility })
+  visibility!: ItineraryVisibility;
+
+  @ApiProperty()
+  updatedAt!: Date;
+}
+
+export class ItineraryListPage {
+  @ApiProperty({ type: [ItineraryListItem] })
+  data!: ItineraryListItem[];
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 10 })
+  pageSize!: number;
+
+  @ApiProperty()
+  total!: number;
+
+  @ApiProperty()
+  totalPages!: number;
+}
+
+/** ITN-05: a day's number and date are computed from its position and the start date. */
+export class ItineraryDayView {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ example: 1 })
+  dayNumber!: number;
+
+  @ApiProperty({ example: '2026-12-20' })
+  date!: string;
+
+  @ApiProperty({
+    example: 'cairo',
+    description: 'Official city id (Cities.csv)',
+  })
+  cityId!: string;
+
+  @ApiPropertyOptional()
+  notes?: string;
+}
+
+/** ITN-21: who the clone came from. */
+export class ClonedFromView {
+  @ApiProperty()
+  itineraryId!: string;
+
+  @ApiProperty({ type: PublicAuthorView })
+  author!: PublicAuthorView;
+}
+
+/** ITN-03: the full itinerary, as its owner sees it. */
+export class ItineraryDetail {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  title!: string;
+
+  @ApiProperty({ type: [String], example: ['EG'] })
+  countryCodes!: string[];
+
+  @ApiProperty({ example: '2026-12-20' })
+  startDate!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2026-12-24',
+    description: "The last day's date, or null with no days",
+  })
+  endDate!: string | null;
+
+  @ApiProperty({ example: 5 })
+  dayCount!: number;
+
+  @ApiProperty({ enum: ItineraryVisibility })
+  visibility!: ItineraryVisibility;
+
+  @ApiProperty({
+    description: 'GEN-10: hidden by an admin; only you and admins see it',
+  })
+  isHidden!: boolean;
+
+  @ApiProperty({ type: ClonedFromView, nullable: true })
+  clonedFrom!: ClonedFromView | null;
+
+  @ApiProperty({ type: [ItineraryDayView] })
+  days!: ItineraryDayView[];
+
+  @ApiProperty()
+  createdAt!: Date;
+
+  @ApiProperty()
+  updatedAt!: Date;
 }

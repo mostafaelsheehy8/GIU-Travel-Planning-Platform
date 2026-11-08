@@ -1,12 +1,44 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, isValidObjectId, Model } from 'mongoose';
+import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
+import { AuthenticatedUser } from '../auth/decorators';
+import { assertOwnerOrThrow } from '../auth/ownership';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { toPublicAuthor } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
-import { PublicItinerarySummary } from './itinerary.views';
-import { Itinerary, ItineraryVisibility } from './schemas/itinerary.schema';
+import { CreateItineraryDto, UpdateItineraryDto } from './dto/itinerary.dto';
+import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
+import { dateOfDay } from './itinerary-dates';
+import {
+  ItineraryDetail,
+  ItineraryListItem,
+  PublicItinerarySummary,
+} from './itinerary.views';
+import {
+  ClonedFrom,
+  Itinerary,
+  ItineraryVisibility,
+} from './schemas/itinerary.schema';
+
+/** The stored fields toDetail reads, from a lean query or toObject(). */
+interface StoredItinerary {
+  _id: Types.ObjectId;
+  title: string;
+  countryCodes: string[];
+  startDate: string;
+  days: { _id: Types.ObjectId; cityId: string; notes?: string }[];
+  visibility: ItineraryVisibility;
+  isHidden: boolean;
+  clonedFrom?: ClonedFrom;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 /** What hide and unhide report, the same values as ProviderActiveResult. */
 export type HiddenChangeResult = 'changed' | 'unchanged' | 'not_found';
@@ -26,7 +58,94 @@ export class ItinerariesService {
     @InjectModel(Itinerary.name)
     private readonly itineraries: Model<Itinerary>,
     @InjectModel(User.name) private readonly users: Model<User>,
+    @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
   ) {}
+
+  // ---------------------------------------------------------------------------
+  // The owner's itineraries (ITN-01, ITN-03, ITN-20).
+  // ---------------------------------------------------------------------------
+
+  /** ITN-01: private by default (schema default), with no days yet. */
+  async create(
+    user: AuthenticatedUser,
+    dto: CreateItineraryDto,
+  ): Promise<ItineraryDetail> {
+    await this.requireCountries(dto.countryCodes);
+    const itinerary = await this.itineraries.create({
+      ownerId: user.id,
+      title: dto.title,
+      countryCodes: dto.countryCodes,
+      startDate: dto.startDate,
+    });
+    return this.toDetail(itinerary.toObject());
+  }
+
+  /** ITN-03: the user's own itineraries, most recently updated first. */
+  async listOwn(
+    userId: string,
+    page: number,
+  ): Promise<Page<ItineraryListItem>> {
+    const filter: FilterQuery<Itinerary> = { ownerId: userId };
+    const [rows, total] = await Promise.all([
+      this.itineraries
+        .find(filter)
+        .sort({ updatedAt: -1, _id: -1 })
+        .skip(pageOffset(page))
+        .limit(PAGE_SIZE)
+        .lean(),
+      this.itineraries.countDocuments(filter),
+    ]);
+    return toPage(
+      rows.map((row) => ({
+        id: String(row._id),
+        title: row.title,
+        countryCodes: row.countryCodes,
+        startDate: row.startDate,
+        dayCount: row.days.length,
+        visibility: row.visibility,
+        updatedAt: row.updatedAt,
+      })),
+      total,
+      page,
+    );
+  }
+
+  /** ITN-03: full details, for the owner only (hidden ones included, GEN-10). */
+  async getOwned(
+    user: AuthenticatedUser,
+    id: string,
+  ): Promise<ItineraryDetail> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    return this.toDetail(itinerary.toObject());
+  }
+
+  /**
+   * ITN-01: edit title, countries and start date. ITN-20: set visibility;
+   * PRIVATE leaves public search at once, because search filters on it.
+   * Changing the start date moves every day's date with it (ITN-05).
+   */
+  async update(
+    user: AuthenticatedUser,
+    id: string,
+    dto: UpdateItineraryDto,
+  ): Promise<ItineraryDetail> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    if (dto.countryCodes !== undefined) {
+      await this.requireCountries(dto.countryCodes);
+      itinerary.countryCodes = dto.countryCodes;
+    }
+    if (dto.title !== undefined) itinerary.title = dto.title;
+    if (dto.startDate !== undefined) itinerary.startDate = dto.startDate;
+    if (dto.visibility !== undefined) itinerary.visibility = dto.visibility;
+    await itinerary.save();
+    return this.toDetail(itinerary.toObject());
+  }
+
+  /** ITN-01: the owner deletes after confirming (checked by ConfirmDeleteDto). */
+  async remove(user: AuthenticatedUser, id: string): Promise<void> {
+    await this.findOwnedOrThrow(user, id);
+    await this.delete(id);
+  }
 
   // ---------------------------------------------------------------------------
   // Moderation (GEN-09, GEN-10). Member 8 calls these through his adapter.
@@ -104,6 +223,78 @@ export class ItinerariesService {
       total,
       page,
     );
+  }
+
+  /**
+   * 404 if missing, 403 if someone else's (ACC-11). Admins are not let in:
+   * private itineraries are for their owners only (see auth/ownership.ts).
+   */
+  private async findOwnedOrThrow(user: AuthenticatedUser, id: string) {
+    const itinerary = isValidObjectId(id)
+      ? await this.itineraries.findById(id)
+      : null;
+    if (!itinerary) throw new NotFoundException('Itinerary not found');
+    assertOwnerOrThrow(user, itinerary.ownerId);
+    return itinerary;
+  }
+
+  /** ITN-01: every code must be in the reference data (GEN-12). */
+  private async requireCountries(codes: string[]): Promise<void> {
+    const found = await Promise.all(
+      codes.map((code) => this.reference.findCountry(code)),
+    );
+    const unknown = codes.filter((_, index) => found[index] === null);
+    if (unknown.length === 0) return;
+    throw new BadRequestException({
+      statusCode: 400,
+      message: 'Validation failed',
+      error: 'Bad Request',
+      details: [
+        {
+          field: 'countryCodes',
+          messages: [
+            `countryCodes must be countries from the reference data; unknown: ${unknown.join(', ')}`,
+          ],
+        },
+      ],
+    });
+  }
+
+  /** Day numbers and dates are computed here, never stored (ITN-05, ITN-07, ITN-08). */
+  private async toDetail(itinerary: StoredItinerary): Promise<ItineraryDetail> {
+    const days = itinerary.days.map((day, index) => ({
+      id: String(day._id),
+      dayNumber: index + 1,
+      date: dateOfDay(itinerary.startDate, index + 1),
+      cityId: day.cityId,
+      ...(day.notes !== undefined && { notes: day.notes }),
+    }));
+
+    let clonedFrom: ItineraryDetail['clonedFrom'] = null;
+    if (itinerary.clonedFrom) {
+      const author = await this.users
+        .findById(itinerary.clonedFrom.authorId, 'name status')
+        .lean();
+      clonedFrom = {
+        itineraryId: String(itinerary.clonedFrom.itineraryId),
+        author: toPublicAuthor(author),
+      };
+    }
+
+    return {
+      id: String(itinerary._id),
+      title: itinerary.title,
+      countryCodes: itinerary.countryCodes,
+      startDate: itinerary.startDate,
+      endDate: days.length > 0 ? days[days.length - 1].date : null,
+      dayCount: days.length,
+      visibility: itinerary.visibility,
+      isHidden: itinerary.isHidden,
+      clonedFrom,
+      days,
+      createdAt: itinerary.createdAt,
+      updatedAt: itinerary.updatedAt,
+    };
   }
 
   /**

@@ -1,6 +1,11 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from '../users/users.module';
+import { ItinerariesController } from './itineraries.controller';
+import {
+  REFERENCE_LOOKUP,
+  referenceLookupNotIntegrated,
+} from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 
@@ -15,8 +20,16 @@ import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
     ]),
     UsersModule,
   ],
-  providers: [ItinerariesService],
-  // Member 8 (GEN-09, GEN-10, BLG-12) uses exists, hide, unhide, delete and findPublicByOwner.
+  controllers: [ItinerariesController],
+  providers: [
+    ItinerariesService,
+    // Replaced by an adapter over ReferenceDataService (Member 6) once
+    // findCountry and findCity are on develop. Until then: 501.
+    { provide: REFERENCE_LOOKUP, useValue: referenceLookupNotIntegrated },
+  ],
+  // Member 8 (GEN-09, GEN-10, BLG-12) uses exists, hide, unhide, delete and
+  // findPublicByOwner. Only the service is exported, and this module imports
+  // nothing of Member 8's, so there is no circular import (Member 1, 2026-11-08).
   exports: [ItinerariesService],
 })
 export class ItinerariesModule {}
