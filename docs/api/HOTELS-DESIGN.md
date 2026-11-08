@@ -2,7 +2,7 @@
 
 Branch: `feature/HTL-03-room-management`. Milestone 1, backend only.
 Requirements: HTL-01, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10.
-Status: **draft for sign-off.** Member 5 (Mohamed Nazmy) signed off on 2026-11-08 after checking sections 4, 5, 7 and 9 against this file. Waiting for Member 1 (Mostafa E.) to sign off and for GPS-51 to close.
+Status: **draft for sign-off.** Member 5 (Mohamed Nazmy) signed off on 2026-11-08 after checking sections 4, 5, 7 and 9 against this file. GPS-51 is closed. Member 1 (Mostafa E.) approved the `app.module.ts` change, the 15 Nov provider methods and part of section 9; he is reviewing section 5 and the rest of section 9.
 
 ## 1. Scope and ownership
 
@@ -229,18 +229,25 @@ Agreed with Member 5 on 2026-11-08:
 - Lowering occupancy is allowed despite existing reservations.
 - `MAINTENANCE` lock owners and the `RESERVATION_INVENTORY` token.
 
-Proposed by Member 4, waiting for Member 1's sign-off:
+Approved by Member 1 (Mostafa E.) on 2026-11-08:
 
 - Room `type` and hotel `amenities` are free text. `beds` is an integer >= 1. `starClass` is an integer from 1 to 5. Hotel names need not be unique.
+
+From the team decisions in `API-CONTRACTS.md` section 7:
+
+- A deactivated hotel's moderator can still edit it ("A deactivated provider's moderator can still edit and cancel").
+
+Proposed by Member 4, waiting for Member 1's sign-off:
+
 - Unblocking and reactivating a room are allowed.
 - Deactivating a room checks reservations from today with no end date.
 - Separate photo routes; admins create hotels but do not edit them.
-- A deactivated hotel's moderator can still edit it (as for airlines).
+- HTL-08 accepts at most 92 nights per request (section 10).
 
 ## 10. Open items
 
-- Member 1 sign-off on this document; GPS-51.
-- Due 15 Nov for Member 1: `HotelsService.findById(id)` and `HotelsService.setActive(id, isActive)`. Admins also need `POST /hotels` before they can create hotel moderators (ACC-13).
+- Member 1 review of section 5 and the remaining items in section 9.
+- Due 15 Nov for Member 1: `HotelsService.findById(id)`, `HotelsService.setActive(id, isActive)` and `POST /hotels`. Done on `feature/HTL-03-room-management`; `POST /hotels` returns 501 until Member 6's `findCity` exists.
 - Member 6: upload service and `findCity`. Photo routes return 501 until the upload service exists.
 - Add a Hotels section to `docs/api/API-CONTRACTS.md` after sign-off, including Member 5's routes in section 5.
 - HTL-08 has no maximum date range in the workbook. Proposal: at most 92 nights per request (400 above that).
