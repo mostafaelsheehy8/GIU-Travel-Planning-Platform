@@ -549,4 +549,82 @@ describe('Integration defaults before other modules exist', () => {
       .expect(501);
     await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
   });
+
+  it('creates moderators for real airlines and rejects unknown providers (ACC-13)', async () => {
+    const airline = await ctx
+      .http()
+      .post('/api/airlines')
+      .set('Cookie', adminCookie)
+      .send({ name: 'Adapter Air', code: 'AD1' })
+      .expect(201);
+
+    const moderator = await ctx
+      .http()
+      .post('/api/admin/moderators')
+      .set('Cookie', adminCookie)
+      .send({
+        name: 'Airline Mod',
+        email: uniqueEmail(),
+        role: 'AIRLINE_MODERATOR',
+        providerId: airline.body.id,
+        temporaryPassword: TEMP_PASSWORD,
+      })
+      .expect(201);
+    expect(moderator.body.assignedProvider).toEqual({
+      type: 'airline',
+      id: airline.body.id,
+    });
+
+    for (const role of ['AIRLINE_MODERATOR', 'HOTEL_MODERATOR']) {
+      await ctx
+        .http()
+        .post('/api/admin/moderators')
+        .set('Cookie', adminCookie)
+        .send({
+          name: 'Unknown Provider Mod',
+          email: uniqueEmail(),
+          role,
+          providerId: objectId(),
+          temporaryPassword: TEMP_PASSWORD,
+        })
+        .expect(404);
+    }
+  });
+
+  it('deactivates and reactivates a real airline (ACC-15)', async () => {
+    const airline = await ctx
+      .http()
+      .post('/api/airlines')
+      .set('Cookie', adminCookie)
+      .send({ name: 'Switch Air', code: 'SW2' })
+      .expect(201);
+    const path = `/api/admin/providers/airline/${airline.body.id}`;
+
+    await ctx
+      .http()
+      .patch(`${path}/deactivate`)
+      .set('Cookie', adminCookie)
+      .expect(204);
+    const read = await ctx
+      .http()
+      .get(`/api/airlines/${airline.body.id}`)
+      .expect(200);
+    expect(read.body.isActive).toBe(false);
+
+    await ctx
+      .http()
+      .patch(`${path}/deactivate`)
+      .set('Cookie', adminCookie)
+      .expect(409);
+    await ctx
+      .http()
+      .patch(`${path}/reactivate`)
+      .set('Cookie', adminCookie)
+      .expect(204);
+    await ctx
+      .http()
+      .patch(`/api/admin/providers/hotel/${objectId()}/deactivate`)
+      .set('Cookie', adminCookie)
+      .expect(404);
+  });
 });
