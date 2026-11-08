@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
-import { CabinClass } from './flight.enums';
+import { CabinClass } from '../../src/flights/flight.enums';
 
-/** Test data only. Imported by the flights specs, never by application code. */
+/** Test data for the flights specs. Lives outside src so it is not built. */
 
 const HOUR = 60 * 60 * 1000;
 

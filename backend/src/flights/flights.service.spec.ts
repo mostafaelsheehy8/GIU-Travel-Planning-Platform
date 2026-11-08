@@ -16,7 +16,7 @@ import { FlightsModule } from './flights.module';
 import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
 import { Flight } from './schemas/flight.schema';
-import { cabinData, flightData } from './test-fixtures';
+import { cabinData, flightData } from '../../test/flights/fixtures';
 
 describe('FlightsService.findBookable (FLT-22 contract, FLT-30)', () => {
   let mongo: MongoMemoryServer;

@@ -6,6 +6,7 @@ import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
+import { HotelsModule } from './hotels/hotels.module';
 import { IntegrationModule } from './integration/integration.module';
 import { UsersModule } from './users/users.module';
 
@@ -33,6 +34,7 @@ import { UsersModule } from './users/users.module';
     AdminModule,
     FlightsModule,
     FlightBookingsModule,
+    HotelsModule,
   ],
 })
 export class AppModule {}
