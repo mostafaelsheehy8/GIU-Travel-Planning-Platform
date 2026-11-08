@@ -153,9 +153,10 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
         departureLocalDate: RETURN_DATE,
       });
 
-      const res = await search({ ...baseQuery, returnDate: RETURN_DATE }).expect(
-        200,
-      );
+      const res = await search({
+        ...baseQuery,
+        returnDate: RETURN_DATE,
+      }).expect(200);
 
       expect(res.body.outbound.data.map((f: { id: string }) => f.id)).toEqual([
         out.id,
@@ -166,7 +167,9 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
     });
 
     it('does not reject a past date', async () => {
-      const res = await search({ ...baseQuery, date: '2020-01-01' }).expect(200);
+      const res = await search({ ...baseQuery, date: '2020-01-01' }).expect(
+        200,
+      );
 
       expect(res.body.outbound.data).toEqual([]);
     });
@@ -220,7 +223,11 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
       const flight = await newFlight(airline.id, {
         cabins: [
           cabinData({ class: 'Economy' }),
-          cabinData({ class: 'Business', price: 80000, freeBagsPerPassenger: 2 }),
+          cabinData({
+            class: 'Business',
+            price: 80000,
+            freeBagsPerPassenger: 2,
+          }),
         ],
       });
 

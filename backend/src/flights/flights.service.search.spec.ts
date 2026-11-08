@@ -296,9 +296,18 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
 
   describe('FLT-15: price range', () => {
     beforeEach(async () => {
-      await newFlight({ flightNumber: 'P100', cabins: [cabinData({ price: 100 })] });
-      await newFlight({ flightNumber: 'P200', cabins: [cabinData({ price: 200 })] });
-      await newFlight({ flightNumber: 'P300', cabins: [cabinData({ price: 300 })] });
+      await newFlight({
+        flightNumber: 'P100',
+        cabins: [cabinData({ price: 100 })],
+      });
+      await newFlight({
+        flightNumber: 'P200',
+        cabins: [cabinData({ price: 200 })],
+      });
+      await newFlight({
+        flightNumber: 'P300',
+        cabins: [cabinData({ price: 300 })],
+      });
     });
 
     const numbers = (page: { data: { flightNumber: string }[] }) =>
@@ -548,7 +557,10 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
         },
       });
       expect(details.cabins).toEqual([
-        expect.objectContaining({ class: CabinClass.ECONOMY, seatsAvailable: 0 }),
+        expect.objectContaining({
+          class: CabinClass.ECONOMY,
+          seatsAvailable: 0,
+        }),
         expect.objectContaining({
           class: CabinClass.FIRST,
           seatsAvailable: 4,
