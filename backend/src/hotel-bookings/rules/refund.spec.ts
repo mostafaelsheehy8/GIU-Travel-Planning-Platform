@@ -37,9 +37,7 @@ describe('tierPercent (HTL-10 / FLT-09 rule, via flights refundPercent)', () => 
   });
 
   it('keeps decimal percentages', () => {
-    expect(tierPercent([{ daysBefore: 0, refundPercent: 33.5 }], 2)).toBe(
-      33.5,
-    );
+    expect(tierPercent([{ daysBefore: 0, refundPercent: 33.5 }], 2)).toBe(33.5);
   });
 });
 
