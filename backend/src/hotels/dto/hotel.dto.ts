@@ -1,16 +1,20 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { trim } from '../../common/transforms';
-import { HotelDocument } from '../schemas/hotel.schema';
+import { IsOmittable } from '../../common/validation';
+import { HotelDocument, TIME_OF_DAY_PATTERN } from '../schemas/hotel.schema';
 
 const trimEach = ({ value }: { value: unknown }): unknown =>
   Array.isArray(value)
@@ -54,6 +58,94 @@ export class CreateHotelDto {
   @IsNotEmpty({ each: true })
   @ArrayUnique()
   amenities?: string[];
+}
+
+/**
+ * HTL-01: the moderator edits their own hotel. Every field may be left out,
+ * but null is rejected so it cannot erase a required field. Photos have their
+ * own routes; isActive is changed only by an admin (ACC-15).
+ */
+export class UpdateHotelDto {
+  @IsOmittable()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  name?: string;
+
+  @IsOmittable()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  address?: string;
+
+  /** Changing the city also changes the country. */
+  @IsOmittable()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  cityId?: string;
+
+  @IsOmittable()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  starClass?: number;
+
+  /** An empty string clears the description. */
+  @IsOmittable()
+  @Transform(trim)
+  @IsString()
+  description?: string;
+
+  /** Replaces the whole list. Free text, no duplicates. */
+  @IsOmittable()
+  @Transform(trimEach)
+  @IsArray()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @ArrayUnique()
+  amenities?: string[];
+}
+
+export class HotelCancellationTierInputDto {
+  /** Whole days before the check-in date, >= 0. */
+  @IsInt()
+  @Min(0)
+  daysBefore!: number;
+
+  /** 0 to 100; decimals allowed (same as airline tiers). */
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(100)
+  refundPercent!: number;
+}
+
+/** HTL-09, HTL-10. PUT replaces the whole policy. */
+export class HotelPolicyDto {
+  /** "HH:mm", 24-hour, hotel local time, for example "14:00". */
+  @Matches(TIME_OF_DAY_PATTERN, {
+    message: 'checkInTime must be a time in HH:mm format',
+  })
+  checkInTime!: string;
+
+  /** "HH:mm", 24-hour, hotel local time, for example "12:00". */
+  @Matches(TIME_OF_DAY_PATTERN, {
+    message: 'checkOutTime must be a time in HH:mm format',
+  })
+  checkOutTime!: string;
+
+  /**
+   * Each daysBefore must be unique. The refund uses the tier with the highest
+   * threshold not above the days left before check-in, otherwise 0% (FLT-09
+   * rule, applied by Member 5 in HTL-21). An empty list means no refund.
+   */
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HotelCancellationTierInputDto)
+  @ArrayUnique((tier: HotelCancellationTierInputDto) => tier?.daysBefore, {
+    message: 'Each daysBefore threshold must be unique',
+  })
+  cancellationTiers!: HotelCancellationTierInputDto[];
 }
 
 export class HotelPhotoDto {

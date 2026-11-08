@@ -1,10 +1,22 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
+import { AuthenticatedUser } from '../auth/decorators';
+import { assertProviderModeratorOrThrow } from '../auth/ownership';
 import { ProviderActiveResult } from '../integration/integration.ports';
-import { CreateHotelDto } from './dto/hotel.dto';
-import { CITY_LOOKUP, CityLookup } from './hotels.ports';
-import { Hotel, HotelDocument } from './schemas/hotel.schema';
+import { ProviderType } from '../users/user.enums';
+import {
+  CreateHotelDto,
+  HotelPolicyDto,
+  UpdateHotelDto,
+} from './dto/hotel.dto';
+import { CITY_LOOKUP, CityLookup, CityRef } from './hotels.ports';
+import { Hotel, HotelDocument, HotelPolicy } from './schemas/hotel.schema';
 
 @Injectable()
 export class HotelsService {
@@ -15,26 +27,65 @@ export class HotelsService {
 
   /** HTL-01: an admin creates a hotel. The country comes from the city. */
   async create(dto: CreateHotelDto): Promise<HotelDocument> {
-    const city = await this.cities.findCity(dto.cityId);
-    if (!city) {
-      // Same shape as other validation errors, so clients can show it inline (GEN-02).
-      throw new BadRequestException({
-        statusCode: 400,
-        message: 'Validation failed',
-        error: 'Bad Request',
-        details: [
-          {
-            field: 'cityId',
-            messages: ['cityId must be a city from the reference data'],
-          },
-        ],
-      });
-    }
+    const city = await this.requireCity(dto.cityId);
     return this.hotels.create({
       ...dto,
       cityId: city.cityId,
       countryCode: city.countryCode,
     });
+  }
+
+  /**
+   * HTL-01: the hotel's own moderator edits its profile. A deactivated hotel
+   * can still be edited (team decision, as for airlines).
+   */
+  async update(
+    user: AuthenticatedUser,
+    hotelId: string,
+    dto: UpdateHotelDto,
+  ): Promise<HotelDocument> {
+    await this.findOwnedOrThrow(user, hotelId);
+
+    const changes: Partial<Hotel> = { ...dto };
+    if (dto.cityId !== undefined) {
+      const city = await this.requireCity(dto.cityId);
+      changes.cityId = city.cityId;
+      changes.countryCode = city.countryCode;
+    }
+    return this.saveOrThrow(hotelId, changes);
+  }
+
+  /** HTL-09, HTL-10: replaces the whole policy. Existing reservations keep their own copy (Member 5). */
+  async setPolicy(
+    user: AuthenticatedUser,
+    hotelId: string,
+    dto: HotelPolicyDto,
+  ): Promise<HotelPolicy> {
+    await this.findOwnedOrThrow(user, hotelId);
+
+    const policy: HotelPolicy = {
+      checkInTime: dto.checkInTime,
+      checkOutTime: dto.checkOutTime,
+      cancellationTiers: dto.cancellationTiers.map((tier) => ({
+        daysBefore: tier.daysBefore,
+        refundPercent: tier.refundPercent,
+      })),
+    };
+    return (await this.saveOrThrow(hotelId, { policy })).policy;
+  }
+
+  /**
+   * Loads a hotel the caller moderates: 404 if it does not exist, 403 if it
+   * is not the moderator's assigned hotel. Used by every moderator route.
+   */
+  async findOwnedOrThrow(
+    user: AuthenticatedUser,
+    hotelId: string,
+  ): Promise<HotelDocument> {
+    const hotel = await this.findById(hotelId);
+    if (!hotel) throw new NotFoundException('Hotel not found');
+    assertProviderModeratorOrThrow(user, ProviderType.HOTEL, hotel.id);
+    return hotel;
   }
 
   /**
@@ -64,5 +115,36 @@ export class HotelsService {
     if (matchedCount > 0) return 'changed';
 
     return (await this.hotels.exists({ _id: id })) ? 'unchanged' : 'not_found';
+  }
+
+  /** One atomic update with schema validation; 404 if the hotel was deleted meanwhile. */
+  private async saveOrThrow(
+    hotelId: string,
+    changes: Partial<Hotel>,
+  ): Promise<HotelDocument> {
+    const updated = await this.hotels.findByIdAndUpdate(
+      hotelId,
+      { $set: changes },
+      { new: true, runValidators: true },
+    );
+    if (!updated) throw new NotFoundException('Hotel not found');
+    return updated;
+  }
+
+  /** The city from the reference data, or a field-level 400 (GEN-02). */
+  private async requireCity(cityId: string): Promise<CityRef> {
+    const city = await this.cities.findCity(cityId);
+    if (city) return city;
+    throw new BadRequestException({
+      statusCode: 400,
+      message: 'Validation failed',
+      error: 'Bad Request',
+      details: [
+        {
+          field: 'cityId',
+          messages: ['cityId must be a city from the reference data'],
+        },
+      ],
+    });
   }
 }
