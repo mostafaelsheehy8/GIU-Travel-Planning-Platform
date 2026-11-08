@@ -2,12 +2,13 @@ import { DynamicModule } from '@nestjs/common';
 import {
   PROVIDER_DIRECTORY,
   ProviderDirectory,
-} from '../../integration/integration.ports';
-import { NOTIFIER, Notifier } from '../../integration/payment.ports';
-import { ProviderStatusService } from '../../integration/provider-status.service';
+} from '../../src/integration/integration.ports';
+import { NOTIFIER, Notifier } from '../../src/integration/payment.ports';
+import { ProviderStatusService } from '../../src/integration/provider-status.service';
 
 /**
- * Test data only, imported by this module's specs, never by application code.
+ * Test-only, kept outside src so it is not built (same rule as
+ * test/flights/fixtures.ts). Imported by the hotel-bookings specs.
  * Stands in for the global IntegrationModule, with the given fakes for Member
  * 1's provider directory and Member 6's notifier.
  */

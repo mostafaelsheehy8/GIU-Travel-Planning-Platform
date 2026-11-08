@@ -23,7 +23,7 @@ import {
 import { HotelReservationsService } from './hotel-reservations.service';
 import { HotelReservation } from './schemas/hotel-reservation.schema';
 import { RoomNightLock } from './schemas/room-night-lock.schema';
-import { fakeIntegrationModule } from './testing/fake-integration.module';
+import { fakeIntegrationModule } from '../../test/hotel-bookings/fake-integration.module';
 
 // Member 1's provider directory and Member 4's hotel data are fakes; the
 // database is real, with a replica set, because holds use transactions.

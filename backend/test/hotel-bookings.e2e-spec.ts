@@ -1,4 +1,5 @@
 import { getConnectionToken } from '@nestjs/mongoose';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Connection, Types } from 'mongoose';
@@ -102,6 +103,24 @@ describe('Hotel bookings (e2e)', () => {
   });
 
   const asUser = async () => login(ctx, (await registerUser(ctx)).email);
+
+  // The backend is evaluated through Swagger UI, so check what it will show.
+  it('documents POST /api/hotel-bookings with every response', () => {
+    const doc = SwaggerModule.createDocument(
+      ctx.app,
+      new DocumentBuilder().build(),
+    );
+    const op = (
+      doc.paths['/api/hotel-bookings'] as Record<
+        string,
+        { responses: Record<string, unknown> }
+      >
+    ).post;
+
+    expect(Object.keys(op.responses).sort()).toEqual(
+      ['201', '400', '401', '403', '404', '409', '501'].sort(),
+    );
+  });
 
   it('rejects a guest with 401', async () => {
     await ctx.http().post('/api/hotel-bookings').send(body()).expect(401);

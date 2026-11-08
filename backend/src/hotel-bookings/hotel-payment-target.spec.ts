@@ -18,7 +18,7 @@ import {
   RESERVATION_REFERENCE_PATTERN,
 } from './schemas/hotel-reservation.schema';
 import { RoomNightLock } from './schemas/room-night-lock.schema';
-import { fakeIntegrationModule } from './testing/fake-integration.module';
+import { fakeIntegrationModule } from '../../test/hotel-bookings/fake-integration.module';
 
 // A real database with a replica set, because confirming uses a transaction.
 const providers = {
