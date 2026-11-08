@@ -1,6 +1,11 @@
 import { plainToInstance } from 'class-transformer';
 import { validate, ValidationError } from 'class-validator';
-import { CabinDto, CreateFlightDto, UpdateCabinDto } from './flight.dto';
+import {
+  CabinDto,
+  CreateFlightDto,
+  UpdateCabinDto,
+  UpdateFlightDto,
+} from './flight.dto';
 
 /** Each failing field path, at any depth (cabins.0.price). */
 const failingFields = (errors: ValidationError[], parent = ''): string[] =>
@@ -197,6 +202,59 @@ describe('UpdateCabinDto (FLT-04, FLT-05)', () => {
     'rejects %s, which this route does not change',
     async (field) => {
       expect((await check(UpdateCabinDto, { [field]: 1 })).fields).toEqual([
+        field,
+      ]);
+    },
+  );
+});
+
+describe('UpdateFlightDto (FLT-05)', () => {
+  it.each([
+    { departureLocal: '2026-12-01T11:00' },
+    { arrivalLocal: '2026-12-01T16:00:00' },
+    { departureAirport: 'LHR' },
+    { arrivalAirport: 'DXB' },
+    {
+      departureAirport: 'CAI',
+      arrivalAirport: 'JFK',
+      departureLocal: '2026-12-01T10:00',
+      arrivalLocal: '2026-12-01T15:30',
+    },
+    {},
+  ])('accepts %j (an empty body is refused by the service)', async (body) => {
+    expect((await check(UpdateFlightDto, body)).fields).toEqual([]);
+  });
+
+  it('trims and uppercases the airports', async () => {
+    const { instance, fields } = await check(UpdateFlightDto, {
+      departureAirport: ' lhr ',
+      arrivalAirport: 'dxb',
+    });
+    expect(fields).toEqual([]);
+    expect(instance.departureAirport).toBe('LHR');
+    expect(instance.arrivalAirport).toBe('DXB');
+  });
+
+  it.each([
+    ['departureLocal', '2026-12-01T11:00Z'],
+    ['departureLocal', '2026-12-01T11:00+02:00'],
+    ['departureLocal', '2026-12-01'],
+    ['departureLocal', null],
+    ['arrivalLocal', '2026-12-01 16:00'],
+    ['arrivalLocal', 5],
+    ['departureAirport', 'LOND'],
+    ['departureAirport', null],
+    ['arrivalAirport', 'D1B'],
+  ])('rejects %s = %p', async (field, value) => {
+    expect((await check(UpdateFlightDto, { [field]: value })).fields).toEqual([
+      field,
+    ]);
+  });
+
+  it.each(['flightNumber', 'cabins', 'status', 'airlineId'])(
+    'rejects %s, which this route does not change',
+    async (field) => {
+      expect((await check(UpdateFlightDto, { [field]: 'x' })).fields).toEqual([
         field,
       ]);
     },

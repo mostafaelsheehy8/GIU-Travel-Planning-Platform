@@ -8,6 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { AirlinesService } from './airlines.service';
 import { FlightsModule } from './flights.module';
+import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { Airline } from './schemas/airline.schema';
 
 // A real database, because setActive depends on how MongoDB counts matches and
@@ -21,7 +22,11 @@ describe('AirlinesService', () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), FlightsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        NotifierTestModule,
+        FlightsModule,
+      ],
     }).compile();
     service = moduleRef.get(AirlinesService);
     airlines = moduleRef.get(getModelToken(Airline.name));

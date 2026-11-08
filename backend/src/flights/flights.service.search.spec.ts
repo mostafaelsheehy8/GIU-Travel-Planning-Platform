@@ -16,6 +16,7 @@ import {
   SortOrder,
 } from './flight.enums';
 import { FlightsModule } from './flights.module';
+import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { AirportView, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
 import { Airline, AirlineDocument } from './schemas/airline.schema';
@@ -56,7 +57,11 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), FlightsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        NotifierTestModule,
+        FlightsModule,
+      ],
     })
       .overrideProvider(REFERENCE_DATA)
       .useValue(referenceData)
