@@ -8,7 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { CabinClass, FlightStatus } from '../flight.enums';
 import { FlightsModule } from '../flights.module';
-import { cabinData, flightData } from '../test-fixtures';
+import { cabinData, flightData } from '../../../test/flights/fixtures';
 import { Flight } from './flight.schema';
 
 // A real database, because the duplicate rule depends on a real unique index.
