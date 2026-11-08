@@ -7,10 +7,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { BOOKING_STATUSES } from '../../integration/integration.ports';
-import { HotelBookingsModule } from '../hotel-bookings.module';
-import { HotelReservation } from './hotel-reservation.schema';
-import { HotelReview } from './hotel-review.schema';
-import { RoomNightLock } from './room-night-lock.schema';
+import {
+  HotelReservation,
+  HotelReservationSchema,
+} from './hotel-reservation.schema';
+import { HotelReview, HotelReviewSchema } from './hotel-review.schema';
+import { RoomNightLock, RoomNightLockSchema } from './room-night-lock.schema';
 
 // A real database, because the duplicate rules depend on real unique indexes.
 // Transactions are not needed yet, so a standalone server is enough here.
@@ -24,7 +26,14 @@ describe('Hotel booking schemas (HTL-16 to HTL-24)', () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), HotelBookingsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        MongooseModule.forFeature([
+          { name: HotelReservation.name, schema: HotelReservationSchema },
+          { name: RoomNightLock.name, schema: RoomNightLockSchema },
+          { name: HotelReview.name, schema: HotelReviewSchema },
+        ]),
+      ],
     }).compile();
     reservations = moduleRef.get(getModelToken(HotelReservation.name));
     locks = moduleRef.get(getModelToken(RoomNightLock.name));
