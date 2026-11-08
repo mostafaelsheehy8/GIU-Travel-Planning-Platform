@@ -54,6 +54,22 @@ export class RoomLocksService {
     await this.locks.insertMany(docs, { session, ordered: true });
   }
 
+  /**
+   * HTL-17: a paid hold's locks never expire. Returns how many locks the
+   * owner had, so the caller can check none were released in the meantime.
+   */
+  async makePermanent(
+    ownerId: string,
+    session: ClientSession,
+  ): Promise<number> {
+    const result = await this.locks.updateMany(
+      { ownerKind: 'RESERVATION', ownerId },
+      { $set: { expiresAt: null } },
+      { session },
+    );
+    return result.matchedCount;
+  }
+
   async releaseOwner(
     kind: LockOwnerKind,
     ownerId: string,

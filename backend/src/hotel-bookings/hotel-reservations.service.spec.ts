@@ -1,8 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  Global,
-  Module,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -14,8 +12,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
-import { PROVIDER_DIRECTORY } from '../integration/integration.ports';
-import { ProviderStatusService } from '../integration/provider-status.service';
 import { CreateHotelReservationDto } from './dto/create-hotel-reservation.dto';
 import { HotelBookingsModule } from './hotel-bookings.module';
 import {
@@ -27,6 +23,7 @@ import {
 import { HotelReservationsService } from './hotel-reservations.service';
 import { HotelReservation } from './schemas/hotel-reservation.schema';
 import { RoomNightLock } from './schemas/room-night-lock.schema';
+import { fakeIntegrationModule } from './testing/fake-integration.module';
 
 // Member 1's provider directory and Member 4's hotel data are fakes; the
 // database is real, with a replica set, because holds use transactions.
@@ -35,16 +32,10 @@ const providers = {
   isActive: jest.fn(async () => true),
   setActive: jest.fn(),
 };
-
-@Global()
-@Module({
-  providers: [
-    ProviderStatusService,
-    { provide: PROVIDER_DIRECTORY, useValue: providers },
-  ],
-  exports: [ProviderStatusService],
-})
-class FakeIntegrationModule {}
+const FakeIntegrationModule = fakeIntegrationModule({
+  providers,
+  notifier: { notify: jest.fn(async () => undefined) },
+});
 
 const hotelId = new Types.ObjectId().toHexString();
 const NOW = new Date('2026-11-08T10:00:00Z'); // 2026-11-08 in Cairo
