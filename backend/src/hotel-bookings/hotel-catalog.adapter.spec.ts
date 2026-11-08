@@ -6,6 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
+import { fakeIntegrationModule } from '../../test/hotel-bookings/fake-integration.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { Hotel } from '../hotels/schemas/hotel.schema';
 import { Room } from '../hotels/schemas/room.schema';
@@ -22,7 +23,20 @@ describe("HotelCatalogAdapter (Member 4's hotel data)", () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), HotelsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        HotelsModule,
+        // HotelsModule imports HotelBookingsModule (RESERVATION_INVENTORY),
+        // which needs the global integration services.
+        fakeIntegrationModule({
+          providers: {
+            exists: jest.fn(),
+            isActive: jest.fn(),
+            setActive: jest.fn(),
+          },
+          notifier: { notify: jest.fn() },
+        }),
+      ],
       providers: [HotelCatalogAdapter],
     }).compile();
     adapter = moduleRef.get(HotelCatalogAdapter);

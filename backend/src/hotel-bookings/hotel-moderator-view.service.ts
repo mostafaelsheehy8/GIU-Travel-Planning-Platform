@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
@@ -11,6 +11,7 @@ import {
   ModeratorReservationDto,
   ModeratorReservationsQueryDto,
 } from './dto/hotel-reservations-for-moderator.dto';
+import { HOTEL_CATALOG, HotelCatalog } from './hotel-catalog.port';
 import { nightsBetween } from './rules/dates';
 import { HotelReservation } from './schemas/hotel-reservation.schema';
 
@@ -30,19 +31,25 @@ export class HotelModeratorViewService {
   constructor(
     @InjectModel(HotelReservation.name)
     private readonly reservations: Model<HotelReservation>,
+    @Inject(HOTEL_CATALOG) private readonly catalog: HotelCatalog,
   ) {}
 
   /**
    * Every status unless `query.status` is given (Member 5's decision), newest
-   * stay first, 10 per page. 403 unless `moderator` manages this hotel; an
-   * admin is refused too, as HTL-22 is for the hotel's moderator (admins have
-   * the ACC-17 list).
+   * stay first, 10 per page.
+   * - 404 for an unknown hotel, checked first like Member 4's other moderator
+   *   routes in HotelsController (hotel ids are public, so this reveals nothing).
+   * - Then 403 unless `moderator` manages this hotel. An admin is refused too,
+   *   as HTL-22 is for the hotel's moderator (admins have the ACC-17 list).
    */
   async listForHotel(
     moderator: AuthenticatedUser,
     hotelId: string,
     query: ModeratorReservationsQueryDto,
   ): Promise<Page<ModeratorReservationDto>> {
+    if (!(await this.catalog.findById(hotelId))) {
+      throw new NotFoundException('Hotel not found');
+    }
     assertProviderModeratorOrThrow(moderator, ProviderType.HOTEL, hotelId);
 
     const filter: { hotelId: Types.ObjectId; status?: BookingStatus } = {

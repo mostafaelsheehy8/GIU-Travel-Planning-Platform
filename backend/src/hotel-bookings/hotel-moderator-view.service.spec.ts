@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import {
   getConnectionToken,
   getModelToken,
@@ -10,6 +10,7 @@ import { Connection, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { AccountStatus, ProviderType, Role } from '../users/user.enums';
+import { HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelModeratorViewService } from './hotel-moderator-view.service';
 import {
   HotelReservation,
@@ -45,7 +46,19 @@ describe('HotelModeratorViewService (HTL-22)', () => {
           { name: User.name, schema: UserSchema },
         ]),
       ],
-      providers: [HotelModeratorViewService],
+      providers: [
+        HotelModeratorViewService,
+        // Member 4's hotels: only hotelId and otherHotelId exist.
+        {
+          provide: HOTEL_CATALOG,
+          useValue: {
+            findById: async (id: string) =>
+              [hotelId, otherHotelId].includes(id)
+                ? { id, name: 'A hotel', isActive: true }
+                : null,
+          },
+        },
+      ],
     }).compile();
     service = moduleRef.get(HotelModeratorViewService);
     reservations = moduleRef.get(getModelToken(HotelReservation.name));
@@ -218,6 +231,20 @@ describe('HotelModeratorViewService (HTL-22)', () => {
       '2027-01-01',
     ]);
   });
+
+  it.each([
+    ["the hotel's moderator", moderator],
+    ['an admin', { id: 'a', role: Role.ADMIN } as AuthenticatedUser],
+  ])(
+    'returns 404 for an unknown hotel, before checking access (%s)',
+    async (_label, actor) => {
+      const unknown = new Types.ObjectId().toHexString();
+
+      await expect(
+        service.listForHotel(actor, unknown, { page: 1 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    },
+  );
 
   describe('who may see it', () => {
     it.each([
