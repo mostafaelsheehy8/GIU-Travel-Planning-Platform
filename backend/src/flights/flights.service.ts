@@ -232,6 +232,53 @@ export class FlightsService {
   }
 
   /**
+   * FLT-06. Own Scheduled flights that have not departed. A deactivated
+   * airline's moderator may still cancel (team decision D3).
+   * - One conditional update sets Cancelled and cancelledAt, so the flight
+   *   leaves search. Then Member 3's cancelAllForFlight cancels and refunds the
+   *   bookings, releases the holds and notifies the passengers.
+   * - Safe retry (agreed with Members 1 and 3): if cancelAllForFlight fails,
+   *   the error is returned and the flight stays Cancelled. A call on a flight
+   *   that is already Cancelled skips the update and only runs
+   *   cancelAllForFlight again, which is idempotent. This works after the
+   *   departure time too, so unfinished refunds can always be completed.
+   */
+  async cancel(
+    actor: AirlineActor,
+    flightId: string,
+  ): Promise<{ flight: FlightDocument; cancelledCount: number }> {
+    const flight = await this.flights.findById(flightId);
+    if (!flight) throw new NotFoundException('Flight not found');
+    assertProviderModeratorOrThrow(
+      actor,
+      ProviderType.AIRLINE,
+      flight.airlineId,
+    );
+
+    if (flight.status !== FlightStatus.CANCELLED) {
+      assertCancellable(flight);
+      const { matchedCount } = await this.flights.updateOne(
+        editableFilter(flightId),
+        {
+          $set: { status: FlightStatus.CANCELLED, cancelledAt: new Date() },
+        },
+      );
+      // Changed in between: carry on only if another request cancelled it.
+      if (matchedCount === 0) {
+        const current = await this.reload(flightId);
+        if (current.status !== FlightStatus.CANCELLED) {
+          assertCancellable(current);
+          throw this.changedMeanwhile();
+        }
+      }
+    }
+
+    // Not caught: a failure is returned, and calling again re-runs it.
+    const { cancelledCount } = await this.bookings.cancelAllForFlight(flightId);
+    return { flight: await this.reload(flightId), cancelledCount };
+  }
+
+  /**
    * FLT-30. Sets every Scheduled flight whose departure is at or before `now`
    * to Departed, in one update. Returns how many flights changed.
    */
@@ -690,6 +737,18 @@ function duplicateFlight(): ConflictException {
   return new ConflictException(
     'This airline already has a flight with this number on that local departure date',
   );
+}
+
+/** FLT-06: only Scheduled flights that have not departed (400). */
+function assertCancellable(flight: FlightDocument): void {
+  if (
+    flight.status !== FlightStatus.SCHEDULED ||
+    flight.departureTimeUtc.getTime() <= Date.now()
+  ) {
+    throw new BadRequestException(
+      'Only Scheduled flights that have not departed can be cancelled',
+    );
+  }
 }
 
 /** The write-time version of loadEditable's checks. */

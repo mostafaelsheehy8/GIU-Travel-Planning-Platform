@@ -30,6 +30,11 @@ describe('Swagger for the flights module', () => {
     ['/api/flights/{id}', 'get', ['200', '400', '404']],
     ['/api/flights/{id}', 'patch', ['200', '400', '401', '403', '404', '409']],
     [
+      '/api/flights/{id}/cancel',
+      'post',
+      ['200', '400', '401', '403', '404', '409'],
+    ],
+    [
       '/api/flights/{id}/cabins',
       'post',
       ['201', '400', '401', '403', '404', '409'],

@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   Patch,
@@ -29,9 +31,15 @@ import {
   FlightDetailsResponseDto,
   FlightSearchResponseDto,
 } from './dto/flight-search-response.dto';
-import { FlightResponseDto, toFlightResponse } from './dto/flight-response.dto';
+import {
+  CancelFlightResponseDto,
+  FlightResponseDto,
+  toCancelFlightResponse,
+  toFlightResponse,
+} from './dto/flight-response.dto';
 import {
   CabinDto,
+  CancelFlightDto,
   CreateFlightDto,
   UpdateCabinDto,
   UpdateFlightDto,
@@ -148,6 +156,38 @@ export class FlightsController {
     @Body() dto: UpdateFlightDto,
   ): Promise<FlightResponseDto> {
     return toFlightResponse(await this.flights.update(user, id, dto));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.AIRLINE_MODERATOR)
+  @ApiCookieAuth()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiOperation({
+    summary: 'Cancel own Scheduled flight (FLT-06)',
+    description: [
+      'The body must be { "confirm": true }. Only a Scheduled flight that has not departed can be cancelled. It becomes Cancelled and no longer appears in search.',
+      'Every Confirmed booking is then cancelled with a full refund, every Pending Payment hold is released, and the passengers get a BOOKING_CANCELLED notification (Member 3). cancelledCount is the number of bookings this call cancelled.',
+      'Safe retry: if cancelling the bookings fails, the error is returned and the flight stays Cancelled. Calling again on a Cancelled flight does not change it and only finishes the remaining bookings; nobody is refunded or notified twice.',
+      "A deactivated airline's moderator can still cancel.",
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: CancelFlightResponseDto })
+  @ApiErrors({
+    400: 'confirm is not true, an unknown field, an invalid id, or the flight is Departed or its departure time has passed',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_FLIGHT,
+    404: 'Flight not found',
+    409: 'The flight was changed by another request',
+  })
+  async cancel(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    // Validated by the global pipe; the service needs no field from it.
+    @Body() _dto: CancelFlightDto,
+  ): Promise<CancelFlightResponseDto> {
+    const { flight, cancelledCount } = await this.flights.cancel(user, id);
+    return toCancelFlightResponse(flight, cancelledCount);
   }
 
   @Post(':id/cabins')

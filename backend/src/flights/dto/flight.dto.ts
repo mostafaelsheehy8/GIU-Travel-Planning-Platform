@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, TransformFnParams, Type } from 'class-transformer';
 import {
+  Equals,
   IsArray,
   IsEnum,
   IsInt,
@@ -161,6 +162,13 @@ export class UpdateFlightDto {
   @IsString()
   @Matches(IATA_CODE_PATTERN, { message: IATA_MESSAGE('arrivalAirport') })
   arrivalAirport?: string;
+}
+
+/** FLT-06. The explicit confirmation, same pattern as DELETE /api/users/me. */
+export class CancelFlightDto {
+  /** Must be true. */
+  @Equals(true, { message: 'confirm must be true to cancel the flight' })
+  confirm!: boolean;
 }
 
 /** FLT-04, FLT-05. Send at least one field. */
