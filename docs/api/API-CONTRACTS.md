@@ -140,6 +140,42 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | Members 3 and 5 each write their own `BookingActivity` and `AdminBookingsSource`, and Member 1's adapter combines them. Each `list(query)` sorts by `dates.start` descending, then `id`, and returns its full total. For page N, the adapter requests page 1 with page size N x 10 from each source, merges, sorts and cuts out page N. | Members 1, 3, 5 | |
 | Show content authors with `toPublicAuthor(user)` from `backend/src/users/public-author.ts`, using populate with `name status`. Never return an author's email. | Members 5, 7, 8 | |
 
+### Team decisions (2026-11-08)
+
+Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. These are team decisions, not workbook rules.
+
+**Flights and flight bookings**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A deactivated airline's moderator can also create flights and cabins. They stay hidden from search and can't be booked until the airline is reactivated. | Member 2 | Member 3 |
+| A round trip is stored as two flight-booking documents linked by `roundTripGroupId`, but users and admins see one booking: one reference, one payment, one history entry (FLT-25), one e-ticket and one ACC-17 row. | Member 3 | Members 1, 6 |
+| A user cancels a round trip as a whole, using the outbound segment's tier (FLT-12). Cancelling only the return is not allowed. | Member 3 | |
+| If the airline cancels either flight of a round trip, the whole booking is cancelled with a 100% refund (FLT-06). | Members 2, 3 | Member 6 |
+| E-ticket (FLT-23): `GET /api/flight-bookings/:id/e-ticket`, owned by Member 3. The PDF is generated on each request and not stored. Only the owner can download it (404 otherwise), only for Confirmed and Completed bookings (409 otherwise), as `application/pdf` with `Content-Disposition: attachment; filename="e-ticket-<reference>.pdf"`. | Member 3 | |
+
+**Itineraries (Member 7)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Activities have no attraction link (ITN-10). | Member 7 | |
+| Budget and activity amounts are integer minor units: JPY has 0 decimals, the other supported currencies 2. An activity cost is `{ amount, currency }`, with a supported currency. | Member 7 | |
+| Transport mode is one of: flight, train, bus, car, ferry, other. From-city and to-city must differ. | Member 7 | |
+| Day cities don't need to be in the itinerary's countries. Past start dates are allowed. | Member 7 | |
+| Deleting a day also deletes its activities, budgets and transport costs (ITN-07). | Member 7 | |
+| Display currency (ITN-18) is the user's `preferredCurrency`, overridable with `?currency=` (a supported currency, otherwise 400). Guests, and users with neither set, get USD. Rates are fetched once per Cairo day; if the API fails, the last cached rates are used, and with no cached rates the response is 503. | Member 7 | Member 6 |
+| Only `USER` accounts create and clone itineraries (`@Roles(Role.USER)`), because the workbook says "Registered User". | Member 7 | |
+| ITN-25 picks a city group by its number in the itinerary detail. ITN-26 defaults adults to 1, as in `SearchFlightsDto`. | Member 7 | Members 2, 5 |
+| A clone credits its author through `toPublicAuthor`, so a deactivated author shows as "Deleted user". Cloning copies the image files, so the clone is independent (ITN-21). | Member 7 | Member 6 |
+| No text limits beyond the itinerary title's 100 characters. | Member 7 | |
+| `{ "confirm": true }` is sent as the DELETE body, the same as `DELETE /api/users/me`. | Member 7 | |
+
+**Blog (Member 8)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| BLG-12: the author page of a `DEACTIVATED` user returns 404, because their posts are hidden and they show as "Deleted user". | Member 8 | Member 7 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
