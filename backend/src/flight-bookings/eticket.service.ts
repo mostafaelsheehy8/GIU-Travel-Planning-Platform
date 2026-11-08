@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { DateTime } from 'luxon';
@@ -38,23 +42,25 @@ export class EticketService {
     const airline = await this.airlines.findById(booking.providerId);
     if (!airline) throw new NotFoundException('Airline not found');
     const segments = await Promise.all(
-      bookings.flatMap((item) => item.segments).map(async (segment) => {
-        const flight = await this.flights.findById(segment.flightId);
-        if (!flight) throw new NotFoundException('Flight not found');
-        const departureAirport = await this.references.findByIata(
-          flight.departureAirport,
-        );
-        const arrivalAirport = await this.references.findByIata(
-          flight.arrivalAirport,
-        );
-        if (!departureAirport || !arrivalAirport) {
-          throw new NotFoundException('Flight airport data not found');
-        }
-        const cabin = flight.cabins.find((item) =>
-          item._id.equals(segment.cabinId),
-        );
-        return { segment, flight, departureAirport, arrivalAirport, cabin };
-      }),
+      bookings
+        .flatMap((item) => item.segments)
+        .map(async (segment) => {
+          const flight = await this.flights.findById(segment.flightId);
+          if (!flight) throw new NotFoundException('Flight not found');
+          const departureAirport = await this.references.findByIata(
+            flight.departureAirport,
+          );
+          const arrivalAirport = await this.references.findByIata(
+            flight.arrivalAirport,
+          );
+          if (!departureAirport || !arrivalAirport) {
+            throw new NotFoundException('Flight airport data not found');
+          }
+          const cabin = flight.cabins.find((item) =>
+            item._id.equals(segment.cabinId),
+          );
+          return { segment, flight, departureAirport, arrivalAirport, cabin };
+        }),
     );
 
     return new Promise((resolve, reject) => {
@@ -64,19 +70,23 @@ export class EticketService {
       document.on('end', () => resolve(Buffer.concat(chunks)));
       document.on('error', reject);
 
-      document.fontSize(20).text(
-        bookings.length > 1
-          ? 'GIU Travel Round-Trip E-Ticket'
-          : 'GIU Travel E-Ticket',
-      );
+      document
+        .fontSize(20)
+        .text(
+          bookings.length > 1
+            ? 'GIU Travel Round-Trip E-Ticket'
+            : 'GIU Travel E-Ticket',
+        );
       document.moveDown();
-      document.fontSize(12).text(
-        `Booking reference: ${booking.reference ?? 'N/A'}`,
-      );
+      document
+        .fontSize(12)
+        .text(`Booking reference: ${booking.reference ?? 'N/A'}`);
       document.text(
         `Booking IDs: ${bookings.map((item) => item._id.toString()).join(', ')}`,
       );
-      document.text(`Status: ${bookings.map((item) => item.status).join(', ')}`);
+      document.text(
+        `Status: ${bookings.map((item) => item.status).join(', ')}`,
+      );
       document.text(
         `Total: ${bookings.reduce((sum, item) => sum + item.totalAmount, 0)} ${booking.currency}`,
       );

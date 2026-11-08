@@ -24,10 +24,7 @@ import { FlightsService } from '../flights/flights.service';
 import { AirlinesService } from '../flights/airlines.service';
 import { daysRemaining, refundPercent } from '../flights/flight-policy';
 import { SeatInventoryService } from './seat-inventory.service';
-import {
-  FlightBooking,
-  FlightBookingDocument,
-} from './flight-booking.schema';
+import { FlightBooking, FlightBookingDocument } from './flight-booking.schema';
 import {
   BookableSegmentInput,
   BaggagePolicy,
@@ -38,10 +35,7 @@ import { PassengerValidationService } from './passenger-validation.service';
 export interface NotifierPort {
   notify(
     userIds: string[],
-    type:
-      | 'BOOKING_CONFIRMED'
-      | 'BOOKING_CANCELLED'
-      | 'REFUND_UPDATED',
+    type: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'REFUND_UPDATED',
     payload: Record<string, unknown>,
   ): Promise<void>;
 }
@@ -89,14 +83,14 @@ export class FlightBookingsService implements PaymentTarget {
       ),
     );
     const first = bookable[0];
-    if (!first) throw new ConflictException('At least one flight segment is required');
+    if (!first)
+      throw new ConflictException('At least one flight segment is required');
     const providerId = first.flight.airlineId.toString();
     const policy = {
       freeBags: first.cabin.freeBagsPerPassenger,
       maxWeightKg: first.cabin.maxBagWeightKg,
       extraBagPrice: first.airline.baggagePolicy?.extraBagPrice ?? 0,
-      maxExtraBags:
-        first.airline.baggagePolicy?.maxExtraBagsPerPassenger ?? 0,
+      maxExtraBags: first.airline.baggagePolicy?.maxExtraBagsPerPassenger ?? 0,
     };
     const segments = input.segments.map((segment, index) => ({
       ...segment,
@@ -131,9 +125,7 @@ export class FlightBookingsService implements PaymentTarget {
       return created;
     } catch (error) {
       await Promise.all(
-        created.map((booking) =>
-          this.cancelPendingWithoutRefund(booking),
-        ),
+        created.map((booking) => this.cancelPendingWithoutRefund(booking)),
       );
       throw error;
     }
@@ -191,21 +183,23 @@ export class FlightBookingsService implements PaymentTarget {
 
       const airline = await this.airlines.findById(input.providerId);
       const policySnapshots = airline
-        ? [{
-            providerId: input.providerId,
-            providerName: airline.name,
-            cancellationTiers: airline.cancellationTiers.map((tier) => ({
-              daysBefore: tier.daysBeforeDeparture,
-              refundPercent: tier.refundPercent,
-            })),
-            baggage: {
-              freeBags: firstCabin.freeBagsPerPassenger,
-              maxWeightKg: firstCabin.maxBagWeightKg,
-              extraBagPrice: airline.baggagePolicy?.extraBagPrice ?? 0,
-              maxExtraBags:
-                airline.baggagePolicy?.maxExtraBagsPerPassenger ?? 0,
+        ? [
+            {
+              providerId: input.providerId,
+              providerName: airline.name,
+              cancellationTiers: airline.cancellationTiers.map((tier) => ({
+                daysBefore: tier.daysBeforeDeparture,
+                refundPercent: tier.refundPercent,
+              })),
+              baggage: {
+                freeBags: firstCabin.freeBagsPerPassenger,
+                maxWeightKg: firstCabin.maxBagWeightKg,
+                extraBagPrice: airline.baggagePolicy?.extraBagPrice ?? 0,
+                maxExtraBags:
+                  airline.baggagePolicy?.maxExtraBagsPerPassenger ?? 0,
+              },
             },
-          }]
+          ]
         : [];
 
       return await this.bookings.create({
@@ -215,7 +209,10 @@ export class FlightBookingsService implements PaymentTarget {
         reference: null,
         totalAmount:
           pricing.totalAmount * input.segments.length -
-          pricing.passengers.reduce((sum, passenger) => sum + passenger.baggageFee, 0) *
+          pricing.passengers.reduce(
+            (sum, passenger) => sum + passenger.baggageFee,
+            0,
+          ) *
             (input.segments.length - 1),
         currency: input.currency ?? 'USD',
         holdExpiresAt,
@@ -284,10 +281,12 @@ export class FlightBookingsService implements PaymentTarget {
     const booking = await this.bookings.findById(bookingId).lean();
     if (!booking) return null;
     const group = booking.roundTripGroupId
-      ? await this.bookings.find({
-          roundTripGroupId: booking.roundTripGroupId,
-          status: 'Pending Payment',
-        }).lean()
+      ? await this.bookings
+          .find({
+            roundTripGroupId: booking.roundTripGroupId,
+            status: 'Pending Payment',
+          })
+          .lean()
       : [booking];
     return {
       id: booking._id.toString(),
@@ -326,7 +325,10 @@ export class FlightBookingsService implements PaymentTarget {
       : [booking];
     const reference = `FLT-${new Types.ObjectId().toString().slice(-10).toUpperCase()}`;
     const changed = await this.bookings.updateMany(
-      { _id: { $in: group.map((item) => item._id) }, status: 'Pending Payment' },
+      {
+        _id: { $in: group.map((item) => item._id) },
+        status: 'Pending Payment',
+      },
       {
         $set: {
           status: 'Confirmed',
@@ -345,13 +347,15 @@ export class FlightBookingsService implements PaymentTarget {
     }
 
     await Promise.all(
-      group.flatMap((item) => item.segments).map((segment) =>
-        this.inventory.confirm(
-          segment.flightId.toString(),
-          segment.cabinId.toString(),
-          segment.seatsHeld,
+      group
+        .flatMap((item) => item.segments)
+        .map((segment) =>
+          this.inventory.confirm(
+            segment.flightId.toString(),
+            segment.cabinId.toString(),
+            segment.seatsHeld,
+          ),
         ),
-      ),
     );
     await Promise.all(
       group.flatMap((item) =>
@@ -415,24 +419,26 @@ export class FlightBookingsService implements PaymentTarget {
     }
     const airline = await this.airlines.findById(booking.providerId);
     if (!airline) return [];
-    return [{
-      providerId: booking.providerId,
-      providerName: airline.name,
-      cancellationTiers: airline.cancellationTiers.map((tier) => ({
-        daysBefore: tier.daysBeforeDeparture,
-        refundPercent: tier.refundPercent,
-      })),
-      ...(airline.baggagePolicy
-        ? {
-            baggage: {
-              freeBags: 0,
-              maxWeightKg: 0,
-              extraBagPrice: airline.baggagePolicy.extraBagPrice,
-              maxExtraBags: airline.baggagePolicy.maxExtraBagsPerPassenger,
-            },
-          }
-        : {}),
-    }];
+    return [
+      {
+        providerId: booking.providerId,
+        providerName: airline.name,
+        cancellationTiers: airline.cancellationTiers.map((tier) => ({
+          daysBefore: tier.daysBeforeDeparture,
+          refundPercent: tier.refundPercent,
+        })),
+        ...(airline.baggagePolicy
+          ? {
+              baggage: {
+                freeBags: 0,
+                maxWeightKg: 0,
+                extraBagPrice: airline.baggagePolicy.extraBagPrice,
+                maxExtraBags: airline.baggagePolicy.maxExtraBagsPerPassenger,
+              },
+            }
+          : {}),
+      },
+    ];
   }
 
   async findUserIdsWithUpcomingConfirmedBookings(
@@ -533,26 +539,51 @@ export class FlightBookingsService implements PaymentTarget {
       };
     }
 
-    const [bookings, total] = await Promise.all([
-      this.bookings
-        .find(filter)
-        .sort({ datesStart: -1, _id: 1 })
-        .skip(pageOffset(query.page))
-        .limit(query.pageSize),
-      this.bookings.countDocuments(filter),
-    ]);
+    const bookings = await this.bookings
+      .find(filter)
+      .sort({ datesStart: -1, _id: 1 });
+    const grouped = new Map<string, FlightBookingDocument[]>();
+    for (const booking of bookings) {
+      const key = booking.roundTripGroupId ?? booking._id.toString();
+      const group = grouped.get(key) ?? [];
+      group.push(booking);
+      grouped.set(key, group);
+    }
+    const rows = [...grouped.values()]
+      .map((group) => {
+        const ordered = [...group].sort(
+          (left, right) =>
+            left.datesStart.getTime() - right.datesStart.getTime(),
+        );
+        const outbound = ordered[0];
+        return {
+          id: outbound._id.toString(),
+          reference: outbound.reference,
+          type: 'flight' as const,
+          user: { id: outbound.userId.toString(), name: '' },
+          provider: { id: outbound.providerId, name: '' },
+          dates: {
+            start: outbound.datesStart,
+            end: ordered.reduce(
+              (latest, booking) =>
+                booking.datesEnd > latest ? booking.datesEnd : latest,
+              outbound.datesEnd,
+            ),
+          },
+          amount: {
+            value: group.reduce((sum, booking) => sum + booking.totalAmount, 0),
+            currency: outbound.currency,
+          },
+          status: outbound.status,
+          sortDate: outbound.datesStart.getTime(),
+        };
+      })
+      .sort((left, right) => right.sortDate - left.sortDate)
+      .slice(pageOffset(query.page), pageOffset(query.page) + query.pageSize)
+      .map(({ sortDate: _sortDate, ...row }) => row);
     return {
-      rows: bookings.map((booking) => ({
-        id: booking._id.toString(),
-        reference: booking.reference,
-        type: 'flight',
-        user: { id: booking.userId.toString(), name: '' },
-        provider: { id: booking.providerId, name: '' },
-        dates: { start: booking.datesStart, end: booking.datesEnd },
-        amount: { value: booking.totalAmount, currency: booking.currency },
-        status: booking.status,
-      })),
-      total,
+      rows,
+      total: grouped.size,
     };
   }
 
@@ -651,10 +682,7 @@ export class FlightBookingsService implements PaymentTarget {
             status: { $in: ['Confirmed', 'Pending Payment'] },
           })
         : [match];
-      const isDeparture = candidates.length > 1 &&
-        match.datesStart.getTime() ===
-          Math.min(...candidates.map((candidate) => candidate.datesStart.getTime()));
-      for (const candidate of isDeparture ? candidates : [match]) {
+      for (const candidate of candidates) {
         const id = candidate._id.toString();
         if (!seen.has(id)) {
           seen.add(id);

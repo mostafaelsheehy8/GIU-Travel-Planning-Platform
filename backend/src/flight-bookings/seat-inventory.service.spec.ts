@@ -6,7 +6,11 @@ describe('SeatInventoryService', () => {
     const updateOne = jest.fn().mockResolvedValue({ modifiedCount: 1 });
     const service = new SeatInventoryService({ updateOne } as never);
 
-    await service.hold('507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012', 2);
+    await service.hold(
+      '507f1f77bcf86cd799439011',
+      '507f1f77bcf86cd799439012',
+      2,
+    );
 
     expect(updateOne).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -33,11 +37,7 @@ describe('SeatInventoryService', () => {
     } as never);
 
     await expect(
-      service.hold(
-        '507f1f77bcf86cd799439011',
-        '507f1f77bcf86cd799439012',
-        2,
-      ),
+      service.hold('507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012', 2),
     ).rejects.toThrow(ConflictException);
   });
 

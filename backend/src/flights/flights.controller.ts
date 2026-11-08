@@ -56,8 +56,7 @@ export class FlightsController {
   @Get('search')
   @Public()
   @ApiOperation({
-    summary:
-      'Search flights, one-way or round trip (FLT-11, FLT-12, FLT-15)',
+    summary: 'Search flights, one-way or round trip (FLT-11, FLT-12, FLT-15)',
     description: [
       'Open to guests. Lists Scheduled flights of active airlines that have not departed, from `from` to `to` on `date` (the local date at the departure airport).',
       'A cabin is listed when it has enough seats for the passengers (adults + children; infants take no seat) and matches `cabinClass` and the inclusive `minPrice`/`maxPrice` (USD cents). A flight with no matching cabin is left out.',

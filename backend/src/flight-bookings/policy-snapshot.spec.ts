@@ -34,8 +34,8 @@ describe('Flight booking policy snapshots', () => {
       {} as never,
     );
 
-    await expect(service.getPolicies(new Types.ObjectId().toString())).resolves.toEqual(
-      booking.policySnapshots,
-    );
+    await expect(
+      service.getPolicies(new Types.ObjectId().toString()),
+    ).resolves.toEqual(booking.policySnapshots);
   });
 });

@@ -2,10 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { FlightsModule } from '../flights/flights.module';
 import { FLIGHT_PAYMENT_TARGET } from '../integration/payment.ports';
-import {
-  FlightBooking,
-  FlightBookingSchema,
-} from './flight-booking.schema';
+import { FlightBooking, FlightBookingSchema } from './flight-booking.schema';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingsController } from './flight-bookings.controller';
 import { EticketService } from './eticket.service';

@@ -95,9 +95,8 @@ export class FlightBookingSegment {
   cabinFare!: number;
 }
 
-export const FlightBookingSegmentSchema = SchemaFactory.createForClass(
-  FlightBookingSegment,
-);
+export const FlightBookingSegmentSchema =
+  SchemaFactory.createForClass(FlightBookingSegment);
 
 @Schema({ timestamps: true })
 export class FlightBooking {

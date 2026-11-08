@@ -9,11 +9,7 @@ export class SeatInventoryService {
     @InjectModel(Flight.name) private readonly flights: Model<Flight>,
   ) {}
 
-  async hold(
-    flightId: string,
-    cabinId: string,
-    seats: number,
-  ): Promise<void> {
+  async hold(flightId: string, cabinId: string, seats: number): Promise<void> {
     this.assertPositiveSeats(seats);
     const result = await this.flights.updateOne(
       {
@@ -38,7 +34,11 @@ export class SeatInventoryService {
     }
   }
 
-  async confirm(flightId: string, cabinId: string, seats: number): Promise<void> {
+  async confirm(
+    flightId: string,
+    cabinId: string,
+    seats: number,
+  ): Promise<void> {
     this.assertPositiveSeats(seats);
     const result = await this.flights.updateOne(
       {

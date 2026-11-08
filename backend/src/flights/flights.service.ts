@@ -301,9 +301,7 @@ export class FlightsService {
       dto.maxPrice !== undefined &&
       dto.minPrice > dto.maxPrice
     ) {
-      throw new BadRequestException(
-        'minPrice cannot be greater than maxPrice',
-      );
+      throw new BadRequestException('minPrice cannot be greater than maxPrice');
     }
     await Promise.all([
       this.findAirport('from', dto.from),
@@ -353,9 +351,7 @@ export class FlightsService {
   }
 
   /** One leg as one aggregation, so filtering, sorting and paging stay in MongoDB. */
-  private async searchLeg(
-    query: LegQuery,
-  ): Promise<Page<FlightSearchItemDto>> {
+  private async searchLeg(query: LegQuery): Promise<Page<FlightSearchItemDto>> {
     const { seatsNeeded, cabinClass, minPrice, maxPrice } = query.cabins;
     const cabinConditions: Record<string, unknown>[] = [
       { $gte: ['$$cabin.seatsAvailable', seatsNeeded] },

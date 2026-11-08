@@ -13,20 +13,14 @@ import {
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
-import {
-  AuthenticatedUser,
-  CurrentUser,
-} from '../auth/decorators';
+import { AuthenticatedUser, CurrentUser } from '../auth/decorators';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import { EticketService } from './eticket.service';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingQueryDto } from './flight-booking-query.dto';
 import { BookingConfirmationDto } from './booking-confirmation.dto';
 import { CreateFlightBookingDto } from './create-flight-booking.dto';
-import {
-  ApiErrors,
-  NOT_LOGGED_IN,
-} from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 
 @ApiTags('flight-bookings')
 @ApiCookieAuth()
@@ -71,10 +65,7 @@ export class FlightBookingsController {
     401: NOT_LOGGED_IN,
     404: 'Flight booking not found',
   })
-  async get(
-    @Param('id') id: string,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
+  async get(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     const booking = await this.bookings.getOwnedBooking(id, user.id);
     assertOwnerOrThrow(user, booking.userId);
     return booking;

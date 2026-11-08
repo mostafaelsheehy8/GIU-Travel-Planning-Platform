@@ -76,7 +76,9 @@ describe('FlightBookingsService cancellation', () => {
 
     expect(model.updateOne).toHaveBeenCalledWith(
       { _id: bookingId, status: 'Confirmed' },
-      expect.objectContaining({ $set: expect.objectContaining({ status: 'Cancelled' }) }),
+      expect.objectContaining({
+        $set: expect.objectContaining({ status: 'Cancelled' }),
+      }),
     );
     expect(inventory.releaseBooked).toHaveBeenCalledWith(
       flightId.toString(),
@@ -125,13 +127,20 @@ describe('FlightBookingsService cancellation', () => {
 
   it('cancels confirmed and pending bookings for a flight only once', async () => {
     const confirmed = booking('Confirmed');
-    const pending = { ...booking('Pending Payment'), _id: new Types.ObjectId() };
-    const { instance, model, inventory, refunds, notifier } = service(confirmed);
+    const pending = {
+      ...booking('Pending Payment'),
+      _id: new Types.ObjectId(),
+    };
+    const { instance, model, inventory, refunds, notifier } =
+      service(confirmed);
     model.find.mockResolvedValue([confirmed, pending]);
 
     const cancelled = await instance.cancelAllForFlight(flightId.toString());
 
-    expect(cancelled).toEqual([confirmed._id.toString(), pending._id.toString()]);
+    expect(cancelled).toEqual([
+      confirmed._id.toString(),
+      pending._id.toString(),
+    ]);
     expect(model.updateOne).toHaveBeenCalledTimes(2);
     expect(inventory.releaseBooked).toHaveBeenCalledTimes(1);
     expect(inventory.releaseHold).toHaveBeenCalledTimes(1);

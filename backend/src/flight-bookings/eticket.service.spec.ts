@@ -135,11 +135,7 @@ describe('EticketService', () => {
       passengers: [],
       segments: [],
     } as unknown as FlightBookingDocument;
-    const service = new EticketService(
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    const service = new EticketService({} as never, {} as never, {} as never);
 
     await expect(service.getOrCreate(booking)).rejects.toMatchObject({
       status: 409,

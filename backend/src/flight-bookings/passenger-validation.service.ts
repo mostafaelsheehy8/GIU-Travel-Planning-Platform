@@ -92,14 +92,18 @@ export class PassengerValidationService {
       baggageBags < 0 ||
       baggageBags > baggagePolicy.freeBags + baggagePolicy.maxExtraBags
     ) {
-      throw new BadRequestException('Passenger baggage count exceeds the limit');
+      throw new BadRequestException(
+        'Passenger baggage count exceeds the limit',
+      );
     }
     if (
       !Number.isFinite(baggageWeightKg) ||
       baggageWeightKg < 0 ||
       baggageWeightKg > baggageBags * baggagePolicy.maxWeightKg
     ) {
-      throw new BadRequestException('Passenger baggage weight exceeds the limit');
+      throw new BadRequestException(
+        'Passenger baggage weight exceeds the limit',
+      );
     }
 
     const extraBags = Math.max(0, baggageBags - baggagePolicy.freeBags);
