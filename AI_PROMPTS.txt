@@ -39,7 +39,6 @@ Updated specification received 2026-11-04: all members must use docs/Official_Pr
 
 PROMPT LOG
 
-================================================
 Date: 2026-11-06
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)
@@ -165,4 +164,28 @@ policies, grouped round trips, CSV export, and e-ticket generation. Verified lin
 typecheck, build, and the full test suite with 21 suites and 202 tests passing.
 The branch was pushed and PR #11 was opened against develop. Remaining payment,
 refund, and notification runtime behavior is explicitly blocked on Member 6.
+================================================
+
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: ACC-11, ACC-15, GEN-11, FLT-12, FLT-26, FLT-29
+Prompt:
+Apply the review fixes from the develop-merged branch: correct e2e Jest setup
+paths, remove the committed MongoDB version pin, derive booking providerId from
+the bookable flight instead of the client DTO, block cancellation after departure,
+cancel both linked round-trip booking documents using the outbound cancellation
+tier, query confirmed upcoming bookings directly, transition pending holds to
+Expired rather than Cancelled, return 404 for another user's booking, document
+booking endpoints and confirmation validation in Swagger, move @types/pdfkit to
+devDependencies, remove the out-of-scope admin booking CSV endpoint and files,
+restore the shared integration adapter boundary, remove the unapproved
+round-trip API contract row, merge develop, and run all validation.
+How the output was used:
+Implemented the requested fixes, preserved the Member 3 source adapters as
+exports from FlightBookingsModule, kept only the required explicit Member 6
+refund fallback, and merged origin/develop in commit cdb62dd. Lint, typecheck,
+build, unit tests (28 suites, 315 tests), and e2e tests (9 suites, 341 tests)
+passed. The MongoDB version was supplied only through a local command-scoped
+environment variable because the committed pin was removed.
 ================================================
