@@ -1,5 +1,7 @@
 import { NotImplementedException } from '@nestjs/common';
+import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
+import { todayInPlatformZone } from '../src/common/time';
 import { HotelsService } from '../src/hotels/hotels.service';
 import { loginAdmin, login, registerUser } from './helpers';
 import {
@@ -628,6 +630,499 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
     });
   });
 
+  describe('Bookable ranges, blocks, deactivation and deletion (HTL-04, HTL-05, HTL-06)', () => {
+    const today = todayInPlatformZone();
+    /** Today plus n days, "YYYY-MM-DD". */
+    const day = (n: number) =>
+      DateTime.fromISO(today, { zone: 'utc' })
+        .plus({ days: n })
+        .toISODate() as string;
+    const inventory = () => ctx.hotelFakes.inventory;
+
+    beforeEach(() => {
+      const fake = inventory();
+      fake.lockNights.mockClear();
+      fake.unlockNights.mockClear();
+      fake.findOverlapping.mockClear();
+      fake.hasEverBeenReserved.mockClear();
+    });
+
+    const newRoom = async () => {
+      const hotel = await hotelWithModerator();
+      const room = await ctx
+        .http()
+        .post(`/api/hotels/${hotel.id}/rooms`)
+        .set('Cookie', hotel.moderator)
+        .send({
+          name: '101',
+          type: 'Double',
+          beds: 2,
+          maxOccupancy: 2,
+          pricePerNight: 12000,
+        })
+        .expect(201);
+      return { ...hotel, roomId: room.body.id as string };
+    };
+    const addRange = (
+      r: { id: string; roomId: string; moderator: string },
+      startDate: string,
+      endDate: string,
+      cookie = r.moderator,
+    ) =>
+      ctx
+        .http()
+        .post(`/api/hotels/${r.id}/rooms/${r.roomId}/availability`)
+        .set('Cookie', cookie)
+        .send({ startDate, endDate });
+    const changeRange = (
+      r: { id: string; roomId: string; moderator: string },
+      body: object,
+      cookie = r.moderator,
+    ) =>
+      ctx
+        .http()
+        .patch(`/api/hotels/${r.id}/rooms/${r.roomId}/availability`)
+        .set('Cookie', cookie)
+        .send(body);
+    const editRoom = (
+      r: { id: string; roomId: string; moderator: string },
+      body: object,
+    ) =>
+      ctx
+        .http()
+        .patch(`/api/hotels/${r.id}/rooms/${r.roomId}`)
+        .set('Cookie', r.moderator)
+        .send(body);
+    const deleteRoom = (
+      r: { id: string; roomId: string; moderator: string },
+      cookie = r.moderator,
+    ) =>
+      ctx
+        .http()
+        .delete(`/api/hotels/${r.id}/rooms/${r.roomId}`)
+        .set('Cookie', cookie);
+    const ranges = (body: {
+      availability: { startDate: string; endDate: string }[];
+    }) => body.availability.map((a) => [a.startDate, a.endDate]);
+    const notIntegrated = () => {
+      throw new NotImplementedException(
+        'Reservation checks are not integrated yet (Member 5)',
+      );
+    };
+
+    describe('POST …/availability (HTL-04)', () => {
+      it('adds bookable ranges in date order, and adjacent ranges are allowed', async () => {
+        const r = await newRoom();
+        await addRange(r, day(20), day(30)).expect(201);
+
+        const res = await addRange(r, day(10), day(20)).expect(201);
+
+        expect(ranges(res.body)).toEqual([
+          [day(10), day(20)],
+          [day(20), day(30)],
+        ]);
+        expect(res.body.availability[0].id).toEqual(expect.any(String));
+        // Adding bookable dates never touches reservations.
+        expect(inventory().lockNights).not.toHaveBeenCalled();
+      });
+
+      it('returns 409 for a range that overlaps another bookable range', async () => {
+        const r = await newRoom();
+        await addRange(r, day(10), day(20)).expect(201);
+
+        const res = await addRange(r, day(19), day(25)).expect(409);
+
+        expect(res.body.message).toContain(day(10));
+      });
+
+      it('lets only one of two overlapping ranges added at the same time win', async () => {
+        const r = await newRoom();
+
+        const results = await Promise.all([
+          addRange(r, day(10), day(20)),
+          addRange(r, day(15), day(25)),
+        ]);
+
+        expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator)
+          .expect(200);
+        expect(list.body.data[0].availability).toHaveLength(1);
+      });
+
+      it.each([
+        ['a start in the past', () => [day(-1), day(5)], 'startDate'],
+        ['an end equal to the start', () => [day(5), day(5)], 'endDate'],
+        ['an end before the start', () => [day(5), day(2)], 'endDate'],
+        [
+          'a date that does not exist',
+          () => ['2027-02-30', '2027-03-05'],
+          'startDate',
+        ],
+        ['a date with a time', () => [`${day(5)}T10:00`, day(9)], 'startDate'],
+      ])('rejects %s', async (_case, dates, field) => {
+        const r = await newRoom();
+        const [startDate, endDate] = dates();
+
+        const res = await addRange(r, startDate, endDate).expect(400);
+
+        expect(
+          res.body.details.map((d: { field: string }) => d.field),
+        ).toContain(field);
+      });
+
+      it('accepts a range starting today', async () => {
+        const r = await newRoom();
+        await addRange(r, day(0), day(1)).expect(201);
+      });
+
+      it('returns 403 for the moderator of another hotel and 404 for a room of another hotel', async () => {
+        const r = await newRoom();
+        const other = await newRoom();
+
+        await addRange(r, day(1), day(2), other.moderator).expect(403);
+        await ctx
+          .http()
+          .post(`/api/hotels/${other.id}/rooms/${r.roomId}/availability`)
+          .set('Cookie', other.moderator)
+          .send({ startDate: day(1), endDate: day(2) })
+          .expect(404);
+      });
+    });
+
+    describe('PATCH …/availability, action removeRange (HTL-05)', () => {
+      it('splits a range when the middle is removed and releases its temporary locks', async () => {
+        const r = await newRoom();
+        await addRange(r, day(10), day(20)).expect(201);
+
+        const res = await changeRange(r, {
+          action: 'removeRange',
+          startDate: day(13),
+          endDate: day(15),
+        }).expect(200);
+
+        expect(ranges(res.body)).toEqual([
+          [day(10), day(13)],
+          [day(15), day(20)],
+        ]);
+        expect(inventory().lockNights).toHaveBeenCalledWith(
+          r.roomId,
+          day(13),
+          day(15),
+          expect.objectContaining({ kind: 'MAINTENANCE' }),
+        );
+        expect(inventory().lockedNights(r.roomId)).toEqual([]);
+      });
+
+      it('locks only the nights that were bookable', async () => {
+        const r = await newRoom();
+        await addRange(r, day(10), day(12)).expect(201);
+        await addRange(r, day(20), day(22)).expect(201);
+
+        const res = await changeRange(r, {
+          action: 'removeRange',
+          startDate: day(11),
+          endDate: day(21),
+        }).expect(200);
+
+        expect(ranges(res.body)).toEqual([
+          [day(10), day(11)],
+          [day(21), day(22)],
+        ]);
+        const locked = inventory().lockNights.mock.calls.map((c) => [
+          c[1],
+          c[2],
+        ]);
+        expect(locked).toEqual([
+          [day(11), day(12)],
+          [day(20), day(21)],
+        ]);
+      });
+
+      it('changes nothing when none of the nights were bookable', async () => {
+        const r = await newRoom();
+        await addRange(r, day(10), day(12)).expect(201);
+
+        const res = await changeRange(r, {
+          action: 'removeRange',
+          startDate: day(30),
+          endDate: day(31),
+        }).expect(200);
+
+        expect(ranges(res.body)).toEqual([[day(10), day(12)]]);
+        expect(inventory().lockNights).not.toHaveBeenCalled();
+      });
+
+      it('returns 409 when a reservation holds one of the nights, and keeps the range', async () => {
+        const r = await newRoom();
+        await addRange(r, day(10), day(20)).expect(201);
+        inventory().reserve(r.roomId, day(14), day(16));
+
+        const res = await changeRange(r, {
+          action: 'removeRange',
+          startDate: day(12),
+          endDate: day(18),
+        }).expect(409);
+
+        expect(res.body.message).toContain('HTL-REF1');
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(ranges(list.body.data[0])).toEqual([[day(10), day(20)]]);
+        // Only the reservation's own nights are still locked.
+        expect(inventory().lockedNights(r.roomId)).toEqual([day(14), day(15)]);
+      });
+
+      it('returns 501 and changes nothing while reservation checks are not integrated (Member 5)', async () => {
+        const r = await newRoom();
+        await addRange(r, day(10), day(20)).expect(201);
+        inventory().lockNights.mockImplementationOnce(notIntegrated);
+
+        await changeRange(r, {
+          action: 'removeRange',
+          startDate: day(12),
+          endDate: day(14),
+        }).expect(501);
+
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(ranges(list.body.data[0])).toEqual([[day(10), day(20)]]);
+      });
+    });
+
+    describe('PATCH …/availability, action block (HTL-06)', () => {
+      it('stores the block and locks its nights for the block', async () => {
+        const r = await newRoom();
+
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(8),
+        }).expect(200);
+
+        expect(res.body.blocks).toEqual([
+          { id: expect.any(String), startDate: day(5), endDate: day(8) },
+        ]);
+        expect(inventory().lockNights).toHaveBeenCalledWith(
+          r.roomId,
+          day(5),
+          day(8),
+          { kind: 'BLOCK', blockId: res.body.blocks[0].id },
+        );
+        expect(inventory().lockedNights(r.roomId)).toEqual([
+          day(5),
+          day(6),
+          day(7),
+        ]);
+      });
+
+      it('returns 409 when a reservation holds one of the nights, and stores nothing', async () => {
+        const r = await newRoom();
+        inventory().reserve(r.roomId, day(6), day(7));
+
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(8),
+        }).expect(409);
+
+        expect(res.body.message).toContain('HTL-REF1');
+        expect(inventory().lockedNights(r.roomId)).toEqual([day(6)]);
+      });
+
+      it('returns 409 for a block that overlaps another block', async () => {
+        const r = await newRoom();
+        await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(8),
+        }).expect(200);
+
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(7),
+          endDate: day(9),
+        }).expect(409);
+
+        expect(res.body.message).toContain('already blocked');
+      });
+
+      it('returns 501 while reservation checks are not integrated (Member 5)', async () => {
+        const r = await newRoom();
+        inventory().lockNights.mockImplementationOnce(notIntegrated);
+
+        await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(8),
+        }).expect(501);
+      });
+
+      it.each([
+        ['an unknown action', { action: 'unblock' }, 'action'],
+        ['a missing action', { action: undefined }, 'action'],
+        ['a start in the past', { startDate: day(-2) }, 'startDate'],
+      ])('rejects %s', async (_case, change, field) => {
+        const r = await newRoom();
+
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(8),
+          ...change,
+        }).expect(400);
+
+        expect(
+          res.body.details.map((d: { field: string }) => d.field),
+        ).toContain(field);
+      });
+    });
+
+    describe('PATCH /api/hotels/:id/rooms/:roomId with isActive false (HTL-06)', () => {
+      it('deactivates a room with no reservations from today on', async () => {
+        const r = await newRoom();
+
+        const res = await editRoom(r, { isActive: false }).expect(200);
+
+        expect(res.body.isActive).toBe(false);
+        expect(inventory().findOverlapping).toHaveBeenCalledWith(
+          [r.roomId],
+          today,
+        );
+      });
+
+      it('returns 409, keeps the room active and saves no other field when a reservation is found', async () => {
+        const r = await newRoom();
+        inventory().findOverlapping.mockResolvedValueOnce([
+          {
+            roomId: r.roomId,
+            reservationId: 'res-9',
+            reference: 'HTL-REF9',
+            status: 'Confirmed',
+            checkIn: day(3),
+            checkOut: day(5),
+          },
+        ]);
+
+        const res = await editRoom(r, {
+          isActive: false,
+          pricePerNight: 1,
+        }).expect(409);
+
+        expect(res.body.message).toContain('HTL-REF9');
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(list.body.data[0]).toMatchObject({
+          isActive: true,
+          pricePerNight: 12000,
+        });
+      });
+
+      it('keeps the room active when the check returns 501 (Member 5)', async () => {
+        const r = await newRoom();
+        inventory().findOverlapping.mockImplementationOnce(notIntegrated);
+
+        await editRoom(r, { isActive: false }).expect(501);
+
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(list.body.data[0].isActive).toBe(true);
+      });
+
+      it('rejects isActive true: reactivating is not available yet', async () => {
+        const r = await newRoom();
+
+        const res = await editRoom(r, { isActive: true }).expect(400);
+
+        expect(res.body.details[0].field).toBe('isActive');
+      });
+    });
+
+    describe('DELETE /api/hotels/:id/rooms/:roomId (HTL-06)', () => {
+      it('deletes a room that was never reserved and releases its block locks', async () => {
+        const r = await newRoom();
+        await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(7),
+        }).expect(200);
+
+        await deleteRoom(r).expect(204);
+
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(list.body.total).toBe(0);
+        expect(inventory().lockedNights(r.roomId)).toEqual([]);
+      });
+
+      it('returns 409 and keeps the room active when it has ever been reserved', async () => {
+        const r = await newRoom();
+        inventory().hasEverBeenReserved.mockResolvedValueOnce(true);
+
+        const res = await deleteRoom(r).expect(409);
+
+        expect(res.body.message).toContain('Deactivate it instead');
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(list.body.data[0].isActive).toBe(true);
+      });
+
+      it('keeps a deactivated room inactive when the delete is refused', async () => {
+        const r = await newRoom();
+        await editRoom(r, { isActive: false }).expect(200);
+        inventory().hasEverBeenReserved.mockResolvedValueOnce(true);
+
+        await deleteRoom(r).expect(409);
+
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(list.body.data[0].isActive).toBe(false);
+      });
+
+      it('returns 501 and keeps the room while the check is not integrated (Member 5)', async () => {
+        const r = await newRoom();
+        inventory().hasEverBeenReserved.mockImplementationOnce(notIntegrated);
+
+        await deleteRoom(r).expect(501);
+
+        const list = await ctx
+          .http()
+          .get(`/api/hotels/${r.id}/rooms`)
+          .set('Cookie', r.moderator);
+        expect(list.body.data[0].isActive).toBe(true);
+      });
+
+      it('returns 403 for the moderator of another hotel, and 404 for an unknown room', async () => {
+        const r = await newRoom();
+        const other = await newRoom();
+
+        await deleteRoom(r, other.moderator).expect(403);
+        await ctx
+          .http()
+          .delete(
+            `/api/hotels/${r.id}/rooms/${new Types.ObjectId().toString()}`,
+          )
+          .set('Cookie', r.moderator)
+          .expect(404);
+      });
+    });
+  });
+
   describe('Swagger', () => {
     it('documents POST /api/hotels with its errors', async () => {
       const { SwaggerModule, DocumentBuilder } =
@@ -671,6 +1166,25 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
         expect.arrayContaining(['200', '400', '401', '403', '404']),
       );
       expect(document.components?.schemas).toHaveProperty('RoomsPageDto');
+
+      expect(
+        Object.keys(
+          document.paths['/api/hotels/{id}/rooms/{roomId}']?.delete
+            ?.responses ?? {},
+        ),
+      ).toEqual(expect.arrayContaining(['204', '403', '404', '409', '501']));
+      const availability =
+        document.paths['/api/hotels/{id}/rooms/{roomId}/availability'];
+      expect(availability?.post?.summary).toContain('HTL-04');
+      expect(availability?.patch?.summary).toEqual(
+        expect.stringContaining('HTL-06'),
+      );
+      expect(Object.keys(availability?.patch?.responses ?? {})).toEqual(
+        expect.arrayContaining(['200', '400', '403', '404', '409', '501']),
+      );
+      expect(document.components?.schemas).toHaveProperty(
+        'UpdateAvailabilityDto',
+      );
     });
   });
 });

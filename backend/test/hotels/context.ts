@@ -5,7 +5,15 @@ import { Connection } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
-import { CITY_LOOKUP, CityRef } from '../../src/hotels/hotels.ports';
+import { DateTime } from 'luxon';
+import {
+  CITY_LOOKUP,
+  CityRef,
+  LockOwner,
+  LockResult,
+  RESERVATION_INVENTORY,
+  ReservationOverlap,
+} from '../../src/hotels/hotels.ports';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
@@ -32,11 +40,99 @@ export const CITIES: Record<string, CityRef> = {
   dubai: { cityId: 'dubai', name: 'Dubai', countryCode: 'AE' },
 };
 
+/** Every night in [from, to), as "YYYY-MM-DD". */
+export function nightsIn(from: string, to: string): string[] {
+  const nights: string[] = [];
+  let night = DateTime.fromISO(from, { zone: 'utc' });
+  const end = DateTime.fromISO(to, { zone: 'utc' });
+  while (night < end) {
+    nights.push(night.toISODate() as string);
+    night = night.plus({ days: 1 });
+  }
+  return nights;
+}
+
+const ownerKey = (owner: LockOwner) => JSON.stringify(owner);
+
+/**
+ * Stands in for Member 5's room-night lock collection: one lock per room per
+ * night, all-or-nothing, as agreed in HOTELS-DESIGN.md section 4.
+ */
+export class FakeReservationInventory {
+  /** "roomId|night" -> owner */
+  readonly locks = new Map<string, LockOwner>();
+
+  lockNights = jest.fn(
+    async (
+      roomId: string,
+      from: string,
+      to: string,
+      owner: LockOwner,
+    ): Promise<LockResult> => {
+      const keys = nightsIn(from, to).map((night) => `${roomId}|${night}`);
+      for (const key of keys) {
+        const holder = this.locks.get(key);
+        if (holder && ownerKey(holder) !== ownerKey(owner)) {
+          const night = key.split('|')[1];
+          return holder.kind === 'RESERVATION'
+            ? {
+                ok: false,
+                conflict: {
+                  night,
+                  owner: holder,
+                  reference: 'HTL-REF1',
+                  status: 'Confirmed',
+                },
+              }
+            : { ok: false, conflict: { night, owner: holder } };
+        }
+      }
+      for (const key of keys) this.locks.set(key, owner);
+      return { ok: true };
+    },
+  );
+
+  unlockNights = jest.fn(async (owner: LockOwner): Promise<void> => {
+    for (const [key, holder] of this.locks) {
+      if (ownerKey(holder) === ownerKey(owner)) this.locks.delete(key);
+    }
+  });
+
+  findOverlapping = jest.fn(
+    async (
+      _roomIds: string[],
+      _from: string,
+      _to?: string,
+    ): Promise<ReservationOverlap[]> => [],
+  );
+
+  hasEverBeenReserved = jest.fn(async (_roomId: string) => false);
+
+  /** A Confirmed reservation holding these nights, as Member 5's hold would. */
+  reserve(roomId: string, from: string, to: string, reservationId = 'res-1') {
+    for (const night of nightsIn(from, to)) {
+      this.locks.set(`${roomId}|${night}`, {
+        kind: 'RESERVATION',
+        reservationId,
+      });
+    }
+  }
+
+  /** Nights of this room held by anyone. */
+  lockedNights(roomId: string): string[] {
+    return [...this.locks.keys()]
+      .filter((key) => key.startsWith(`${roomId}|`))
+      .map((key) => key.split('|')[1])
+      .sort();
+  }
+}
+
 export function createHotelFakes() {
   return {
     cities: {
       findCity: jest.fn(async (id: string) => CITIES[id] ?? null),
     },
+    inventory: new FakeReservationInventory(),
   };
 }
 
@@ -66,6 +162,8 @@ export async function createHotelsTestContext(): Promise<HotelsTestContext> {
     .useValue(fakes.audit)
     .overrideProvider(CITY_LOOKUP)
     .useValue(hotelFakes.cities)
+    .overrideProvider(RESERVATION_INVENTORY)
+    .useValue(hotelFakes.inventory)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: false, rawBody: true });

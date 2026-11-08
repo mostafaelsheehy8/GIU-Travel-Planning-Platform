@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -11,6 +13,7 @@ import {
 import {
   ApiCookieAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -25,6 +28,10 @@ import {
 } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
+import {
+  AddAvailabilityDto,
+  UpdateAvailabilityDto,
+} from './dto/availability.dto';
 import {
   CreateHotelDto,
   HotelPolicyDto,
@@ -42,6 +49,7 @@ import {
   UpdateRoomDto,
 } from './dto/room.dto';
 import { HotelsService } from './hotels.service';
+import { RoomInventoryService } from './room-inventory.service';
 import { RoomsService } from './rooms.service';
 
 const NOT_OWN_HOTEL =
@@ -58,6 +66,7 @@ export class HotelsController {
   constructor(
     private readonly hotels: HotelsService,
     private readonly rooms: RoomsService,
+    private readonly inventory: RoomInventoryService,
   ) {}
 
   @Post()
@@ -189,9 +198,10 @@ export class HotelsController {
   @Roles(Role.HOTEL_MODERATOR)
   @ApiCookieAuth()
   @ApiOperation({
-    summary: "Edit a room's beds, occupancy or price (HTL-05)",
+    summary:
+      "Edit a room's beds, occupancy or price, or deactivate it (HTL-05, HTL-06)",
     description:
-      'Fields left out are unchanged; null is rejected. Existing reservations keep the values they were made with.',
+      'Fields left out are unchanged; null is rejected. Existing reservations keep the values they were made with. isActive: false deactivates the room (excluded from search); it is refused with 409 if a Confirmed reservation or an unexpired hold has a night from today on, and then nothing is changed.',
   })
   @ApiParam({ name: 'id', description: 'Hotel id' })
   @ApiParam({ name: 'roomId', description: 'Room id' })
@@ -201,6 +211,8 @@ export class HotelsController {
     401: NOT_LOGGED_IN,
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found, or the room is not in this hotel',
+    409: 'Deactivation refused: the room has a Confirmed reservation or an unexpired hold from today on',
+    501: NOT_INTEGRATED,
   })
   async updateRoom(
     @CurrentUser() user: AuthenticatedUser,
@@ -208,6 +220,99 @@ export class HotelsController {
     @Param('roomId', ParseObjectIdStringPipe) roomId: string,
     @Body() dto: UpdateRoomDto,
   ): Promise<RoomResponseDto> {
-    return toRoomResponse(await this.rooms.update(user, id, roomId, dto));
+    const { isActive, ...fields } = dto;
+    // Deactivate first: if it is refused, the other fields are not saved either.
+    if (isActive === false) {
+      await this.inventory.deactivate(user, id, roomId);
+    }
+    return toRoomResponse(await this.rooms.update(user, id, roomId, fields));
+  }
+
+  @Delete(':id/rooms/:roomId')
+  @HttpCode(204)
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Delete a room that has never been reserved (HTL-06)',
+    description:
+      'Refused with 409 if the room has ever been in a reservation of any status (Pending Payment, Confirmed, Completed, Expired or Cancelled). Deactivate it instead.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'roomId', description: 'Room id' })
+  @ApiNoContentResponse({ description: 'Room deleted' })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the room is not in this hotel',
+    409: 'The room has been reserved before',
+    501: NOT_INTEGRATED,
+  })
+  deleteRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('roomId', ParseObjectIdStringPipe) roomId: string,
+  ): Promise<void> {
+    return this.inventory.remove(user, id, roomId);
+  }
+
+  @Post(':id/rooms/:roomId/availability')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Add a bookable date range to a room (HTL-04)',
+    description:
+      'Nights [startDate, endDate): endDate is the first night NOT included, like a check-out date. The range must not overlap another bookable range of the room; adjacent ranges are fine. It cannot start in the past. A room with no bookable range cannot be booked.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'roomId', description: 'Room id' })
+  @ApiCreatedResponse({ type: RoomResponseDto })
+  @ApiErrors({
+    400: 'Invalid id, a date not in YYYY-MM-DD, a start in the past, or endDate not after startDate',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the room is not in this hotel',
+    409: 'The range overlaps another bookable range, or the room was changed at the same time',
+  })
+  async addAvailability(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('roomId', ParseObjectIdStringPipe) roomId: string,
+    @Body() dto: AddAvailabilityDto,
+  ): Promise<RoomResponseDto> {
+    return toRoomResponse(await this.inventory.addRange(user, id, roomId, dto));
+  }
+
+  @Patch(':id/rooms/:roomId/availability')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Remove bookable dates or block dates for a room (HTL-05, HTL-06)',
+    description:
+      'Nights [startDate, endDate), not starting in the past. action "removeRange": those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block": those nights cannot be booked; refused if a Confirmed reservation, an unexpired hold or another block has any of them.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'roomId', description: 'Room id' })
+  @ApiOkResponse({ type: RoomResponseDto })
+  @ApiErrors({
+    400: 'Invalid id or action, a date not in YYYY-MM-DD, a start in the past, or endDate not after startDate',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the room is not in this hotel',
+    409: 'A reservation, a hold or another block has one of the nights, or the room was changed at the same time',
+    501: NOT_INTEGRATED,
+  })
+  async updateAvailability(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('roomId', ParseObjectIdStringPipe) roomId: string,
+    @Body() dto: UpdateAvailabilityDto,
+  ): Promise<RoomResponseDto> {
+    const range = { startDate: dto.startDate, endDate: dto.endDate };
+    const room =
+      dto.action === 'block'
+        ? await this.inventory.block(user, id, roomId, range)
+        : await this.inventory.removeRange(user, id, roomId, range);
+    return toRoomResponse(room);
   }
 }

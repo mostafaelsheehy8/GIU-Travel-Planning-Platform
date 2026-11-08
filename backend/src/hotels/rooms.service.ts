@@ -61,17 +61,21 @@ export class RoomsService {
     return toPage(rows, total, page);
   }
 
-  /** HTL-05: beds, occupancy and price. New reservations use the new values. */
+  /**
+   * HTL-05: beds, occupancy and price. New reservations use the new values.
+   * Deactivation (isActive) goes through RoomInventoryService instead.
+   */
   async update(
     user: AuthenticatedUser,
     hotelId: string,
     roomId: string,
-    dto: UpdateRoomDto,
+    fields: Pick<UpdateRoomDto, 'beds' | 'maxOccupancy' | 'pricePerNight'>,
   ): Promise<RoomDocument> {
     const room = await this.findOwnedOrThrow(user, hotelId, roomId);
+    if (Object.keys(fields).length === 0) return room;
     const updated = await this.rooms.findOneAndUpdate(
       { _id: room._id, hotelId: room.hotelId },
-      { $set: { ...dto } },
+      { $set: { ...fields } },
       { new: true, runValidators: true },
     );
     if (!updated) throw new NotFoundException('Room not found');

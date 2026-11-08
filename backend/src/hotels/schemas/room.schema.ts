@@ -78,6 +78,14 @@ export class Room {
   @Prop({ type: [DateRangeSchema], default: [] })
   blocks!: DateRange[];
 
+  /**
+   * Goes up by one on every change to `availability` or `blocks`. A change is
+   * saved only if the number is still the one it read, so two changes to the
+   * same room at the same time cannot overwrite each other.
+   */
+  @Prop({ default: 0 })
+  rangesVersion!: number;
+
   createdAt!: Date;
   updatedAt!: Date;
 }

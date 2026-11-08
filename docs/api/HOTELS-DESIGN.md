@@ -61,6 +61,7 @@ Room {                                    // HTL-03..06
   isActive: boolean                       // default true; false = excluded from search (HTL-06)
   availability: [{ _id, startDate, endDate }]   // HTL-04, never overlapping
   blocks:       [{ _id, startDate, endDate }]   // HTL-06
+  rangesVersion: number                   // +1 on every change to availability or blocks
 }
 ```
 
@@ -102,6 +103,20 @@ How each change stays safe:
 | Remove bookable range (HTL-05) | `lockNights(..., MAINTENANCE)` on the nights being removed → a compare-and-set update of `availability` → `unlockNights`. | A held or booked night makes the lock fail, which returns 409. |
 | Deactivate a room (HTL-06) | Save `isActive: false` → `findOverlapping([room], today)` with no end date → if anything is found, set `isActive: true` back and return 409. | Either the hold's after-commit check sees the deactivation, or `findOverlapping` sees the hold. |
 | Delete a room (HTL-06) | Save `isActive: false` → `hasEverBeenReserved` → if true, restore and return 409; otherwise delete the room. | Same reasoning as deactivation. |
+
+Two changes to the same room's ranges at the same moment (for example two overlapping "add range" requests) are kept apart by `rangesVersion`: a change is saved only if the version is still the one it read, otherwise it re-reads the room (up to 3 times) and then returns 409.
+
+The TypeScript shapes are in `backend/src/hotels/hotels.ports.ts`, for Member 5 to implement:
+
+```ts
+type LockOwner =
+  | { kind: 'RESERVATION'; reservationId: string }
+  | { kind: 'BLOCK'; blockId: string }
+  | { kind: 'MAINTENANCE'; opId: string };
+type LockResult =
+  | { ok: true }
+  | { ok: false; conflict: { night; owner: LockOwner; reference?: string | null; status?: BookingStatus } };
+```
 
 None of Member 4's checks run inside an open transaction. Member 5's transactions need a replica set: Atlas has one, and his tests use `MongoMemoryReplSet`. Member 4's tests use a fake `RESERVATION_INVENTORY`.
 
@@ -176,8 +191,12 @@ The photo routes and `GET /hotels/:id/rooms` are not in the specification's tabl
   - Blocking, deactivating or deleting a room returns 409 if it overlaps a Confirmed or unexpired Pending Payment reservation. For deactivation, "overlaps" means any such reservation with nights from today on.
   - Deactivated rooms are excluded from search (Member 5 reads only active rooms).
   - Deletion is allowed only if `hasEverBeenReserved` is false.
-  - Unblocking and reactivating are allowed.
+  - Unblocking and reactivating: not built yet, waiting for Member 1 (section 9). Until then `isActive` only accepts `false`, and `action` only accepts `removeRange` and `block`.
   - A block may cover nights outside the bookable ranges.
+  - Two blocks cannot share a night: the second one's locks fail (409).
+- **HTL-04 and HTL-05 details:**
+  - Ranges in `removeRange` cannot start in the past, the same as new ranges and blocks.
+  - `removeRange` locks only the nights that were bookable. If none of the nights were bookable, nothing changes (200).
 - **HTL-08:** for each room on the page (10 rooms) and each night in `[from, to)`, the status is one of:
   - `Available`
   - `Booked`, with `reference` and `reservationStatus: 'Confirmed'`
@@ -243,6 +262,7 @@ Proposed by Member 4, waiting for Member 1's sign-off:
 - Deactivating a room checks reservations from today with no end date.
 - Separate photo routes; admins create hotels but do not edit them.
 - HTL-08 accepts at most 92 nights per request (section 10).
+- `removeRange` cannot start in the past, the same as new ranges and blocks (section 7).
 
 ## 10. Open items
 

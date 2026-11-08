@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
+import { IsIn, IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
 import { PageQueryDto } from '../../common/pagination';
 import { trim } from '../../common/transforms';
 import { IsOmittable } from '../../common/validation';
@@ -56,6 +56,15 @@ export class UpdateRoomDto {
   @IsInt()
   @Min(1)
   pricePerNight?: number;
+
+  /**
+   * HTL-06: false deactivates the room, which removes it from search. Refused
+   * (409) if a Confirmed reservation or an unexpired hold has a night from
+   * today on. Reactivating is not available yet.
+   */
+  @IsOmittable()
+  @IsIn([false], { message: 'isActive can only be false (deactivate)' })
+  isActive?: false;
 }
 
 export class ListRoomsQueryDto extends PageQueryDto {}
