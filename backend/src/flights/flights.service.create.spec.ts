@@ -17,6 +17,7 @@ import { ProviderType, Role } from '../users/user.enums';
 import { CabinDto, CreateFlightDto } from './dto/flight.dto';
 import { CabinClass, FlightStatus } from './flight.enums';
 import { FlightsModule } from './flights.module';
+import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { AirportView, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
@@ -57,7 +58,11 @@ describe('FlightsService create and cabins (FLT-03, FLT-04, GEN-06)', () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), FlightsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        NotifierTestModule,
+        FlightsModule,
+      ],
     })
       .overrideProvider(REFERENCE_DATA)
       .useValue(referenceData)

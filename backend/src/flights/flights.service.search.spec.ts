@@ -16,6 +16,7 @@ import {
   SortOrder,
 } from './flight.enums';
 import { FlightsModule } from './flights.module';
+import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { AirportView, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
 import { Airline, AirlineDocument } from './schemas/airline.schema';
@@ -56,7 +57,11 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), FlightsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        NotifierTestModule,
+        FlightsModule,
+      ],
     })
       .overrideProvider(REFERENCE_DATA)
       .useValue(referenceData)
@@ -510,6 +515,105 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
         total: 0,
         totalPages: 0,
       });
+    });
+  });
+
+  // Member 7 (Baraa): itineraries search to every airport of a city.
+  describe('ITN-26 support: options.toAirports', () => {
+    /** Dubai has two airports: DXB and DWC. JFK is outside the city. */
+    const DUBAI = ['DXB', 'DWC'];
+    const toAirport = (arrivalAirport: string, extra = {}) =>
+      newFlight({ arrivalAirport, ...extra });
+    const numbers = (page: { data: { flightNumber: string }[] }) =>
+      page.data.map((item) => item.flightNumber);
+
+    it("lists flights to any of the city's airports and ignores dto.to", async () => {
+      const dxb = await toAirport('DXB');
+      const dwc = await toAirport('DWC');
+      await toAirport('JFK');
+
+      // dto.to is not looked up either: JFK2 is not a known airport.
+      const result = await service.searchFlights(dto({ to: 'JFK2' }), 1, {
+        toAirports: DUBAI,
+      });
+
+      expect(ids(result.outbound).sort()).toEqual([dxb.id, dwc.id].sort());
+      expect(result.outbound.total).toBe(2);
+      expect(referenceData.findByIata).toHaveBeenCalledTimes(1);
+      expect(referenceData.findByIata).toHaveBeenCalledWith('CAI');
+    });
+
+    it('sorts and pages across both airports as one list', async () => {
+      // 12 flights, alternating DXB and DWC, priced 1200, 1100, ..., 100.
+      for (let i = 0; i < 12; i++) {
+        await toAirport(DUBAI[i % 2], {
+          flightNumber: `CT${i}`,
+          cabins: [cabinData({ price: (12 - i) * 100 })],
+        });
+      }
+      const search = (page: number) =>
+        service.searchFlights(
+          dto({ sortBy: FlightSortBy.PRICE, order: SortOrder.ASC, page }),
+          1,
+          { toAirports: DUBAI },
+        );
+
+      const [first, second] = [await search(1), await search(2)];
+
+      const expected = Array.from({ length: 12 }, (_, i) => `CT${11 - i}`);
+      expect(numbers(first.outbound)).toEqual(expected.slice(0, 10));
+      expect(numbers(second.outbound)).toEqual(expected.slice(10));
+      expect(first.outbound).toMatchObject({ total: 12, totalPages: 2 });
+      expect(second.outbound).toMatchObject({ page: 2, total: 12 });
+    });
+
+    it('searches the return leg from any of the airports back to dto.from', async () => {
+      const out = await toAirport('DWC');
+      const backFromDxb = await newFlight({
+        departureAirport: 'DXB',
+        arrivalAirport: 'CAI',
+        departureLocalDate: RETURN_DATE,
+      });
+      const backFromDwc = await newFlight({
+        departureAirport: 'DWC',
+        arrivalAirport: 'CAI',
+        departureLocalDate: RETURN_DATE,
+      });
+      await newFlight({
+        departureAirport: 'JFK',
+        arrivalAirport: 'CAI',
+        departureLocalDate: RETURN_DATE,
+      });
+
+      const result = await service.searchFlights(
+        dto({ returnDate: RETURN_DATE }),
+        1,
+        { toAirports: DUBAI },
+      );
+
+      expect(ids(result.outbound)).toEqual([out.id]);
+      expect(ids(result.return!).sort()).toEqual(
+        [backFromDxb.id, backFromDwc.id].sort(),
+      );
+    });
+
+    it('still 400s for an unknown dto.from', async () => {
+      await expect(
+        service.searchFlights(dto({ from: 'XXX' }), 1, { toAirports: DUBAI }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('finds nothing for an empty toAirports', async () => {
+      await toAirport('DXB');
+      const result = await service.searchFlights(dto(), 1, { toAirports: [] });
+      expect(result.outbound).toMatchObject({ data: [], total: 0 });
+    });
+
+    it('without options, searches dto.to only (unchanged)', async () => {
+      const dxb = await toAirport('DXB');
+      await toAirport('DWC');
+      const result = await service.searchFlights(dto(), 1);
+      expect(ids(result.outbound)).toEqual([dxb.id]);
     });
   });
 
