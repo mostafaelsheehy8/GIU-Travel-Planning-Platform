@@ -1,7 +1,8 @@
 import { getConnectionToken } from '@nestjs/mongoose';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { Connection } from 'mongoose';
+import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
@@ -199,6 +200,186 @@ describe('Hotels with Member 5 reservation inventory (e2e)', () => {
         .set('Cookie', moderator)
         .expect(200);
       expect(room.body.data[0].isActive).toBe(true);
+    });
+  });
+
+  // Member 5's routes in HotelsController: the logic is his and tested in
+  // hotel-bookings; these check routing, access and Swagger.
+  describe("Member 5's routes in the hotels controller", () => {
+    const unknownId = new Types.ObjectId().toString();
+    let closedHotelId: string;
+    let otherModerator: string;
+
+    beforeAll(async () => {
+      const hotels = ctx.connection.model<Hotel>(Hotel.name);
+      const closed = await hotels.create({
+        name: 'Closed Inn',
+        address: '2 Corniche',
+        cityId: 'cairo',
+        countryCode: 'EG',
+        starClass: 3,
+        isActive: false,
+      });
+      closedHotelId = closed.id;
+      otherModerator = await loginHotelModerator(
+        ctx,
+        await loginAdmin(ctx),
+        closedHotelId,
+      );
+    });
+
+    describe('GET /hotels/:id (HTL-02)', () => {
+      it('is open to guests', async () => {
+        const res = await ctx.http().get(`/api/hotels/${hotelId}`).expect(200);
+        expect(res.body).toMatchObject({
+          id: hotelId,
+          name: 'Nile View',
+          isActive: true,
+          availableRooms: null,
+        });
+      });
+
+      it('returns a deactivated hotel with isActive false', async () => {
+        const res = await ctx
+          .http()
+          .get(`/api/hotels/${closedHotelId}`)
+          .expect(200);
+        expect(res.body.isActive).toBe(false);
+      });
+
+      it('returns 404 for an unknown hotel and 400 for a malformed id', async () => {
+        await ctx.http().get(`/api/hotels/${unknownId}`).expect(404);
+        await ctx.http().get('/api/hotels/not-an-id').expect(400);
+      });
+    });
+
+    describe('GET /hotels/:id/rooms/available (HTL-15)', () => {
+      it('is open to guests and is not taken by a :roomId route', async () => {
+        const res = await ctx
+          .http()
+          .get(`/api/hotels/${hotelId}/rooms/available`)
+          .query({ checkIn: d('06-01'), checkOut: d('06-03') })
+          .expect(200);
+        expect(res.body.data).toEqual([
+          expect.objectContaining({
+            id: roomId,
+            name: '101',
+            totalStayPrice: 24000,
+          }),
+        ]);
+      });
+
+      it('leaves out a room held for those nights', async () => {
+        const res = await ctx
+          .http()
+          .get(`/api/hotels/${hotelId}/rooms/available`)
+          .query({ checkIn: d('03-10'), checkOut: d('03-12') })
+          .expect(200);
+        expect(res.body.data).toEqual([]);
+      });
+
+      it('returns 404 for an unknown hotel', async () => {
+        await ctx
+          .http()
+          .get(`/api/hotels/${unknownId}/rooms/available`)
+          .query({ checkIn: d('06-01'), checkOut: d('06-03') })
+          .expect(404);
+      });
+    });
+
+    describe('GET /hotels/:id/reservations (HTL-22)', () => {
+      const list = (id: string, cookie?: string) => {
+        const req = ctx.http().get(`/api/hotels/${id}/reservations`);
+        return cookie ? req.set('Cookie', cookie) : req;
+      };
+
+      it("lists the hotel's reservations for its moderator", async () => {
+        const res = await list(hotelId, moderator).expect(200);
+        expect(res.body.data).toEqual([
+          expect.objectContaining({
+            status: 'Pending Payment',
+            reference: null,
+            checkIn: d('03-10'),
+            checkOut: d('03-12'),
+          }),
+        ]);
+      });
+
+      it('refuses a guest (401), an admin and another hotel moderator (403)', async () => {
+        await list(hotelId).expect(401);
+        await list(hotelId, await loginAdmin(ctx)).expect(403);
+        await list(hotelId, otherModerator).expect(403);
+      });
+
+      it('returns 404 for an unknown hotel before checking ownership', async () => {
+        await list(unknownId, moderator).expect(404);
+      });
+    });
+
+    describe('GET /hotels/:id/reviews (HTL-24)', () => {
+      it('is open to guests', async () => {
+        const res = await ctx
+          .http()
+          .get(`/api/hotels/${hotelId}/reviews`)
+          .expect(200);
+        expect(res.body).toMatchObject({ data: [], page: 1, total: 0 });
+      });
+
+      it('returns 404 for an unknown hotel', async () => {
+        await ctx.http().get(`/api/hotels/${unknownId}/reviews`).expect(404);
+      });
+    });
+
+    describe('Swagger', () => {
+      const document = () =>
+        SwaggerModule.createDocument(ctx.app, new DocumentBuilder().build());
+      const responses = (path: string) =>
+        Object.keys(
+          (
+            document().paths[path] as Record<
+              string,
+              { responses: Record<string, unknown> }
+            >
+          ).get.responses,
+        ).sort();
+
+      it('documents each route with its errors', () => {
+        expect(responses('/api/hotels/{id}')).toEqual(['200', '400', '404']);
+        expect(responses('/api/hotels/{id}/rooms/available')).toEqual([
+          '200',
+          '400',
+          '404',
+        ]);
+        expect(responses('/api/hotels/{id}/reservations')).toEqual([
+          '200',
+          '400',
+          '401',
+          '403',
+          '404',
+        ]);
+        expect(responses('/api/hotels/{id}/reviews')).toEqual([
+          '200',
+          '400',
+          '404',
+        ]);
+      });
+
+      it('keeps the policy request body apart from the details policy', () => {
+        const doc = document();
+        const put = (
+          doc.paths['/api/hotels/{id}/policies'] as {
+            put: {
+              requestBody: {
+                content: Record<string, { schema: { $ref: string } }>;
+              };
+            };
+          }
+        ).put;
+        expect(put.requestBody.content['application/json'].schema.$ref).toBe(
+          '#/components/schemas/HotelPolicyInputDto',
+        );
+        expect(doc.components?.schemas).toHaveProperty('HotelPolicyDto');
+      });
     });
   });
 });

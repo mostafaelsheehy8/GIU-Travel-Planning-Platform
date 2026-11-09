@@ -12,7 +12,7 @@ import { ProviderActiveResult } from '../integration/integration.ports';
 import { ProviderType } from '../users/user.enums';
 import {
   CreateHotelDto,
-  HotelPolicyDto,
+  HotelPolicyInputDto,
   UpdateHotelDto,
 } from './dto/hotel.dto';
 import { CITY_LOOKUP, CityLookup, CityRef } from './hotels.ports';
@@ -59,7 +59,7 @@ export class HotelsService {
   async setPolicy(
     user: AuthenticatedUser,
     hotelId: string,
-    dto: HotelPolicyDto,
+    dto: HotelPolicyInputDto,
   ): Promise<HotelPolicy> {
     await this.findOwnedOrThrow(user, hotelId);
 

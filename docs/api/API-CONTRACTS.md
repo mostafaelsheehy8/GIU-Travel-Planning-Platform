@@ -243,7 +243,7 @@ Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full desig
 |---|---|---|---|---|
 | GET | /hotels/search | Member 5 | @Public | HTL-11, HTL-12 |
 | POST | /hotels | Member 4 | @Roles(ADMIN) | HTL-01 |
-| GET | /hotels/:id | Member 5 | @Public | HTL-02 |
+| GET | /hotels/:id | Member 5 | @OptionalAuth | HTL-02 |
 | PATCH | /hotels/:id | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01 |
 | POST, DELETE | /hotels/:id/photos, /hotels/:id/photos/:photoId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01, GEN-08 |
 | PUT | /hotels/:id/policies | Member 4 | HOTEL_MODERATOR, own hotel | HTL-09, HTL-10 |

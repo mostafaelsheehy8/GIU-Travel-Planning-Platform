@@ -148,7 +148,7 @@ Member 5's handlers live in the same controller and call his service (agreed 202
 | Method | Path | Access | Req |
 | --- | --- | --- | --- |
 | GET | /hotels/search | @Public (guests can browse, ACC-10) | HTL-11, HTL-12 |
-| GET | /hotels/:id | @Public | HTL-02 |
+| GET | /hotels/:id | @OptionalAuth: open to guests; hidden reviews are shown to their author and admins (Member 5, 2026-11-09) | HTL-02 |
 | GET | /hotels/:id/rooms/available | @Public | HTL-15 |
 | GET | /hotels/:id/reservations | @Roles(HOTEL_MODERATOR); Member 5's service checks the moderator manages this hotel | HTL-22 |
 | GET | /hotels/:id/reviews | @OptionalAuth (hidden reviews are shown to their author and admins, GEN-10) | HTL-24 |
@@ -165,7 +165,7 @@ The photo routes and `GET /hotels/:id/rooms` are not in the specification's tabl
 
 - `CreateHotelDto`: `name`, `address`, `cityId`, `starClass` (integer 1..5), `description?`, `amenities?` (string[], unique)
 - `UpdateHotelDto`: the same fields, all optional (`IsOmittable`, so `null` cannot erase a required field)
-- `HotelPolicyDto` (PUT, full replace): `checkInTime`, `checkOutTime` (`/^([01]\d|2[0-3]):[0-5]\d$/`), `cancellationTiers[]` of `{ daysBefore: integer >= 0, refundPercent: number 0..100 }`, with no duplicate `daysBefore`
+- `HotelPolicyInputDto` (PUT, full replace): `checkInTime`, `checkOutTime` (`/^([01]\d|2[0-3]):[0-5]\d$/`), `cancellationTiers[]` of `{ daysBefore: integer >= 0, refundPercent: number 0..100 }`, with no duplicate `daysBefore`
 - `CreateRoomDto`: `name`, `type`, `beds` (integer >= 1), `maxOccupancy` (integer >= 1), `pricePerNight` (integer > 0, cents)
 - `UpdateRoomDto`: `beds?`, `maxOccupancy?`, `pricePerNight?`, `isActive?`. Name and type are not editable, because HTL-05 lists only beds, occupancy, price and availability.
 - `AddAvailabilityDto`: `startDate`, `endDate`
@@ -265,6 +265,6 @@ From the team decisions in `API-CONTRACTS.md` section 7:
 
 - Member 6: `findCity`, needed for `POST /hotels` by 15 Nov (Member 1 is asking Ahmed). Until then `POST /hotels` returns 501.
 - Member 6: upload service. Photo routes are not built until it is on `develop`.
-- Member 5: his routes in `HotelsController` as each of his PRs lands: `GET /hotels/:id/reservations` (HTL-22), then reviews (HTL-24), then search, details and available rooms (HTL-11, HTL-12, HTL-02, HTL-15).
+- Member 5: `GET /hotels/search` (HTL-11, HTL-12) in `HotelsController`, declared before every `:id` route, once his next PR lands (it needs Member 6's `findCity`).
 
-Done: `RESERVATION_INVENTORY` uses Member 5's service, and the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`.
+Done: `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
