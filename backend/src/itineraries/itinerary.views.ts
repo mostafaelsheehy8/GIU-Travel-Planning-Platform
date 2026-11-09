@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PublicAuthor } from '../users/public-author';
+import { ActivityView } from './activity.views';
 import { ItineraryVisibility } from './schemas/itinerary.schema';
 
 /** How an author appears to other users (ACC-12, ACC-16). */
@@ -106,6 +107,13 @@ export class ItineraryDayView {
 
   @ApiPropertyOptional()
   notes?: string;
+
+  @ApiProperty({
+    type: [ActivityView],
+    description:
+      'ITN-10: timed activities first, earliest first, then those with no time',
+  })
+  activities!: ActivityView[];
 }
 
 /**

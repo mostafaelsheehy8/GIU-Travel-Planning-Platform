@@ -12,15 +12,18 @@ import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { toPublicAuthor } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
+import { activitiesByDay } from './activity.views';
 import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import { CreateItineraryDto, UpdateItineraryDto } from './dto/itinerary.dto';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
 import { groupByCity, moveItem, numberDays } from './itinerary-days';
+import { fieldError } from './itinerary-errors';
 import {
   ItineraryDetail,
   ItineraryListItem,
   PublicItinerarySummary,
 } from './itinerary.views';
+import { Activity } from './schemas/activity.schema';
 import {
   ClonedFrom,
   Itinerary,
@@ -43,19 +46,6 @@ interface StoredItinerary {
   updatedAt: Date;
 }
 
-/**
- * A 400 in the shared validation shape, for rules checked after the DTO
- * (reference data, positions), so clients show it next to the field.
- */
-function fieldError(field: string, message: string): BadRequestException {
-  return new BadRequestException({
-    statusCode: 400,
-    message: 'Validation failed',
-    error: 'Bad Request',
-    details: [{ field, messages: [message] }],
-  });
-}
-
 /** What hide and unhide report, the same values as ProviderActiveResult. */
 export type HiddenChangeResult = 'changed' | 'unchanged' | 'not_found';
 
@@ -73,6 +63,7 @@ export class ItinerariesService {
   constructor(
     @InjectModel(Itinerary.name)
     private readonly itineraries: Model<Itinerary>,
+    @InjectModel(Activity.name) private readonly activities: Model<Activity>,
     @InjectModel(User.name) private readonly users: Model<User>,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
   ) {}
@@ -222,9 +213,10 @@ export class ItinerariesService {
 
   /**
    * ITN-07: deletes a day after confirmation (checked by ConfirmDeleteDto).
-   * The later days move up one number and one date.
-   * TODO(ITN-10, ITN-14, ITN-16): also delete the day's activities, budget
-   * entries and transport costs once those collections exist (team decision).
+   * The later days move up one number and one date. The day's activities are
+   * deleted with it (team decision).
+   * TODO(ITN-14, ITN-16): also delete the day's budget entries and transport
+   * costs once those collections exist.
    */
   async deleteDay(
     user: AuthenticatedUser,
@@ -235,6 +227,7 @@ export class ItinerariesService {
     this.findDayOrThrow(itinerary, dayId);
     itinerary.days.pull({ _id: dayId });
     await itinerary.save();
+    await this.activities.deleteMany({ itineraryId: id, dayId });
     return this.toDetail(itinerary.toObject());
   }
 
@@ -263,6 +256,37 @@ export class ItinerariesService {
       await itinerary.save();
     }
     return this.toDetail(itinerary.toObject());
+  }
+
+  // ---------------------------------------------------------------------------
+  // For the itinerary's own sub-resources (activities; later budgets and
+  // transport costs), which live in their own collections and services.
+  // ---------------------------------------------------------------------------
+
+  /** 404 if the itinerary is missing, 403 if it is someone else's. */
+  async assertOwned(user: AuthenticatedUser, id: string): Promise<void> {
+    await this.findOwnedOrThrow(user, id);
+  }
+
+  /** As assertOwned, and 404 if the day is not one of this itinerary's days. */
+  async assertOwnedDay(
+    user: AuthenticatedUser,
+    id: string,
+    dayId: string,
+  ): Promise<void> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    this.findDayOrThrow(itinerary, dayId);
+  }
+
+  /**
+   * Marks the itinerary as just updated, so a change to one of its activities
+   * moves it to the top of the owner's list (ITN-03).
+   */
+  async touch(id: string): Promise<void> {
+    await this.itineraries.updateOne(
+      { _id: id },
+      { $set: { updatedAt: new Date() } },
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -304,13 +328,17 @@ export class ItinerariesService {
   /**
    * GEN-10, ITN-01: removes the itinerary. Clones are separate documents, so
    * other users' clones are not affected. Returns false if it did not exist.
-   * Activities, budget entries and transport costs will be removed here too
-   * once those collections exist (ITN-10, ITN-14, ITN-16).
+   * Its activities are deleted with it; the owner's own delete (ITN-01) goes
+   * through here too.
+   * TODO(ITN-14, ITN-16): also delete its budget entries and transport costs
+   * once those collections exist.
    */
   async delete(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) return false;
     const { deletedCount } = await this.itineraries.deleteOne({ _id: id });
-    return deletedCount > 0;
+    if (deletedCount === 0) return false;
+    await this.activities.deleteMany({ itineraryId: id });
+    return true;
   }
 
   /**
@@ -402,10 +430,18 @@ export class ItinerariesService {
 
   /**
    * Day numbers, dates and city groups are computed here, never stored
-   * (ITN-05, ITN-07, ITN-08, ITN-09).
+   * (ITN-05, ITN-07, ITN-08, ITN-09). Each day carries its activities in
+   * schedule order (ITN-03 full details, ITN-10).
    */
   private async toDetail(itinerary: StoredItinerary): Promise<ItineraryDetail> {
-    const days = numberDays(itinerary.startDate, itinerary.days);
+    const numbered = numberDays(itinerary.startDate, itinerary.days);
+    const activities = activitiesByDay(
+      await this.activities.find({ itineraryId: itinerary._id }).lean(),
+    );
+    const days = numbered.map((day) => ({
+      ...day,
+      activities: activities.get(day.id) ?? [],
+    }));
 
     let clonedFrom: ItineraryDetail['clonedFrom'] = null;
     if (itinerary.clonedFrom) {
@@ -429,7 +465,7 @@ export class ItinerariesService {
       isHidden: itinerary.isHidden,
       clonedFrom,
       days,
-      groups: groupByCity(days),
+      groups: groupByCity(numbered),
       createdAt: itinerary.createdAt,
       updatedAt: itinerary.updatedAt,
     };

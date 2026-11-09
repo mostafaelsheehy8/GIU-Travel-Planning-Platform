@@ -16,6 +16,7 @@ import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
 import { ItinerariesModule } from './itineraries.module';
 import { ItinerariesService } from './itineraries.service';
+import { Activity } from './schemas/activity.schema';
 import {
   Itinerary,
   ItineraryVisibility,
@@ -44,6 +45,7 @@ describe('ItinerariesService', () => {
   let service: ItinerariesService;
   let itineraries: Model<Itinerary>;
   let users: Model<User>;
+  let activities: Model<Activity>;
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -57,6 +59,7 @@ describe('ItinerariesService', () => {
     service = moduleRef.get(ItinerariesService);
     itineraries = moduleRef.get(getModelToken(Itinerary.name));
     users = moduleRef.get(getModelToken(User.name));
+    activities = moduleRef.get(getModelToken(Activity.name));
     await itineraries.init();
   }, 120_000);
 
@@ -68,6 +71,7 @@ describe('ItinerariesService', () => {
 
   beforeEach(async () => {
     await itineraries.deleteMany({});
+    await activities.deleteMany({});
     await users.deleteMany({});
   });
 
@@ -285,6 +289,36 @@ describe('ItinerariesService', () => {
       await expect(service.exists(itinerary.id)).resolves.toBe(false);
       await expect(service.delete(itinerary.id)).resolves.toBe(false);
       await expect(service.delete('not-an-id')).resolves.toBe(false);
+    });
+
+    it('deletes its activities with it, and no other itinerary’s (ITN-07 team decision)', async () => {
+      const owner = await createUser();
+      const deleted = await createItinerary(owner._id, {
+        days: [{ cityId: 'cairo' }],
+      } as Partial<Itinerary>);
+      const kept = await createItinerary(owner._id, {
+        days: [{ cityId: 'dubai' }],
+      } as Partial<Itinerary>);
+      const activityOf = (itinerary: typeof deleted) => ({
+        itineraryId: itinerary._id,
+        dayId: itinerary.days[0]._id,
+        name: 'Museum',
+        description: 'Morning visit',
+      });
+      await activities.create([
+        activityOf(deleted),
+        activityOf(deleted),
+        activityOf(kept),
+      ]);
+
+      await service.delete(deleted.id);
+
+      expect(
+        await activities.countDocuments({ itineraryId: deleted._id }),
+      ).toBe(0);
+      expect(await activities.countDocuments({ itineraryId: kept._id })).toBe(
+        1,
+      );
     });
 
     it("leaves other users' clones unaffected", async () => {

@@ -1436,7 +1436,9 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
       expect(Object.keys(put?.responses ?? {})).toEqual(
         expect.arrayContaining(['200', '400', '401', '403', '404']),
       );
-      expect(document.components?.schemas).toHaveProperty('HotelPolicyDto');
+      expect(document.components?.schemas).toHaveProperty(
+        'HotelPolicyInputDto',
+      );
 
       const rooms = document.paths['/api/hotels/{id}/rooms'];
       expect(rooms?.get?.summary).toContain('HTL-03');
@@ -1456,16 +1458,22 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
           document.paths['/api/hotels/{id}/rooms/{roomId}']?.delete
             ?.responses ?? {},
         ),
-      ).toEqual(expect.arrayContaining(['204', '403', '404', '409', '501']));
+      ).toEqual(['204', '400', '401', '403', '404', '409']);
       const availability =
         document.paths['/api/hotels/{id}/rooms/{roomId}/availability'];
       expect(availability?.post?.summary).toContain('HTL-04');
       expect(availability?.patch?.summary).toEqual(
         expect.stringContaining('HTL-06'),
       );
-      expect(Object.keys(availability?.patch?.responses ?? {})).toEqual(
-        expect.arrayContaining(['200', '400', '403', '404', '409', '501']),
-      );
+      // No 501 since Member 5's reservation inventory is integrated.
+      expect(Object.keys(availability?.patch?.responses ?? {}).sort()).toEqual([
+        '200',
+        '400',
+        '401',
+        '403',
+        '404',
+        '409',
+      ]);
       expect(document.components?.schemas).toHaveProperty(
         'UpdateAvailabilityDto',
       );
@@ -1473,9 +1481,13 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
       const status = document.paths['/api/hotels/{id}/availability']?.get;
       expect(status?.summary).toContain('HTL-08');
       expect(status?.description).toContain('92 nights');
-      expect(Object.keys(status?.responses ?? {})).toEqual(
-        expect.arrayContaining(['200', '400', '401', '403', '404', '501']),
-      );
+      expect(Object.keys(status?.responses ?? {}).sort()).toEqual([
+        '200',
+        '400',
+        '401',
+        '403',
+        '404',
+      ]);
       expect(document.components?.schemas).toHaveProperty('RoomStatusPageDto');
     });
   });
