@@ -101,14 +101,24 @@ Environment variables used: `STRIPE_SECRET_KEY` (test mode `sk_test_...`), `STRI
 Payments use Stripe test mode only. The automated tests use a fake Stripe, so they need no keys.
 
 1. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli) and run `stripe login`.
-2. Forward webhooks to the running API:
+2. Forward webhooks to the running API. Recent Stripe CLI versions need the event list, and `--api-key` makes sure the CLI listens on the same Stripe account as your `STRIPE_SECRET_KEY`:
 
    ```bash
-   stripe listen --forward-to localhost:3000/api/payments/webhook
+   stripe listen --api-key <your sk_test_ key> \
+     --events payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,refund.created,refund.updated,refund.failed,charge.refund.updated \
+     --forward-to localhost:3000/api/payments/webhook
    ```
 
-   It prints a `whsec_...` signing secret. Put it in `STRIPE_WEBHOOK_SECRET` in your `.env` and restart the API.
-3. Check that signatures are verified: `stripe trigger payment_intent.succeeded`. The `stripe listen` window should show `200` (the API ignores PaymentIntents it did not create).
+   It prints a `whsec_...` signing secret. Put it in `STRIPE_WEBHOOK_SECRET` in your `.env` and restart the API. The secret changes if you log in to a different Stripe account, so copy it again after `stripe login`.
+3. Check that signatures are verified by creating and paying a test PaymentIntent (`stripe trigger` may fail on newer Stripe API versions):
+
+   ```bash
+   stripe payment_intents create --api-key <your sk_test_ key> --amount 1000 --currency usd \
+     --payment-method pm_card_visa --confirm true \
+     -d "automatic_payment_methods[enabled]=true" -d "automatic_payment_methods[allow_redirects]=never"
+   ```
+
+   The `stripe listen` window should show `[200]` for each event (the API ignores PaymentIntents it did not create). `[400]` means `STRIPE_WEBHOOK_SECRET` does not match the secret `stripe listen` printed.
 4. Full flow, once a booking module is connected: accept the policies, then `POST /api/payments`. The PaymentIntent id is the part of `clientSecret` before `_secret_`. Without a frontend, pay it with a test card:
 
    ```bash

@@ -346,12 +346,22 @@ Payment status: `Pending`, `Succeeded`, `Failed`, `Cancelled`. Refund status: `P
 
 | Inject | Method | Used by |
 |---|---|---|
-| `REFUNDS` | `issueRefund({ bookingType, bookingId, amount, reason })`: Stripe refund; `null` for 0; repeating returns the existing refund. `findForBooking(type, id)` for booking details. | Members 3, 5 (FLT-06, FLT-26, HTL-21) |
+| `REFUNDS` | `issueRefund({ bookingType, bookingId, amount, reason })`: Stripe refund; `null` for 0; repeating returns the existing refund, except that a request Stripe never accepted (`Failed` with no Stripe refund id) is sent again with the same idempotency key. `findForBooking(type, id)` for booking details. | Members 3, 5 (FLT-06, FLT-26, HTL-21) |
 | `NOTIFIER` | `notify(userIds, type, payload)` with `BOOKING_CONFIRMED`, `BOOKING_CANCELLED`, `REFUND_UPDATED` or `FLIGHT_SCHEDULE_CHANGED` | Members 2, 3, 5 (GEN-01) |
 | `UploadsService` | GEN-08, see below | Members 2, 4, 7, 8 |
 | `ProviderStatusService` | `assertBookable(type, id)` (Member 1's service; payments calls it too) | Members 3, 5 |
 
-Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `ReferenceDataService.findByIata(code)`, `listAirports({ q, page })` and `isSupportedCurrency(code)`. Data comes from the official CSVs in `backend/src/reference-data/data` (`npm run seed:reference`).
+Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `ReferenceDataService`. Data comes from the official CSVs in `backend/src/reference-data/data` (`npm run seed:reference`). IDs are written exactly as in the CSVs (`"cairo"`, `"EG"`, `"CAI"`); a missing or non-string ID returns `null` or `[]`.
+
+| Method | Returns | Used by |
+|---|---|---|
+| `findByIata(code)` | `{ iataCode, name, timeZone, city: { id, name }, country: { code, name } }` or `null` | Member 2 (FLT-03) |
+| `listAirports({ q, page })` | A page of airports (section 1 shape), sorted by IATA code; `q` matches code, name or city | Member 2 (FLT-02) |
+| `findCity(cityId)` | `{ cityId, name, countryCode }` or `null` | Members 4, 5, 7 (HTL-01, HTL-11, ITN-01) |
+| `findCountry(code)` | `{ code, name, currency }` or `null` | Members 5, 7 (HTL-11, ITN-05) |
+| `findAirportsByCity(cityId)` | Airports in that city (same shape as `findByIata`), sorted by IATA code | Member 7 (ITN-05) |
+| `listCities()` / `listCountries()` | Every city or country, sorted by name | Member 7 (ITN-21, ITN-26) |
+| `isSupportedCurrency(code)` | Whether the code is in `Countries.csv` | Members 1, 7 (ACC-09, ITN-18) |
 
 Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
 
@@ -391,13 +401,14 @@ async addImages(@Param('id') id: string, @UploadedFiles() files: UploadedImageFi
 
 - Store the returned `{ id, url, contentType, size }` (`SavedImageDto` for Swagger). `url` is relative to the server, e.g. `/uploads/posts/<id>.jpg`.
 - Removing an image (`DELETE .../images/:imageId`): pull it from your document, then call `uploads.remove(url)`. Also remove the files when you delete the post, activity or hotel.
+- Cloning (ITN-21): `uploads.copy(url)` copies one uploaded image to a new file and returns a new `{ id, url, contentType, size }`, so deleting either copy leaves the other. It returns 404 if the source file is gone and 400 for a URL that is not an uploaded image.
 - Airline logo: `uploads.replaceLogo(files, airline.logo?.url, async (logo) => { /* save logo on the airline */ })`. It saves the new file, runs your save, then deletes the old file. If your save fails, the new file is deleted and the old logo stays.
 - A route that also takes text fields uses `@UseInterceptors(ImageUploadInterceptor(kind))` with its own `ApiBody`, reusing `imageFieldSchema(kind)` and `ApiErrors(IMAGE_UPLOAD_ERRORS)`.
 - Rejections all use the section 2 error shape. Nothing is written when any file in the request is rejected.
 
 **Member 6 decisions (2026-11-08)**
 
-Proposed by Member 6 for GEN-08, which does not specify them. Members 2, 4, 7 and 8 to confirm.
+Proposed by Member 6 for GEN-08, which does not specify them. Confirmed by Members 2, 4 and 8 (2026-11-08); Member 7 uses `copy(url)` for cloning and has not raised any objection.
 
 | Decision | Owner | Affected modules |
 |---|---|---|
