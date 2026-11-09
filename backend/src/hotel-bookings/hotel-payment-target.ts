@@ -53,7 +53,7 @@ export class HotelPaymentTarget implements PaymentTarget {
       totalAmount: reservation.totalAmount,
       currency: PLATFORM_CURRENCY,
       holdExpiresAt: reservation.holdExpiresAt,
-      providerId: reservation.hotelId.toString(),
+      providerIds: [reservation.hotelId.toString()],
     };
   }
 
