@@ -1,6 +1,8 @@
 import { Global, Module, NotImplementedException } from '@nestjs/common';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { FlightsModule } from '../flights/flights.module';
+import { HotelsModule } from '../hotels/hotels.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
@@ -18,9 +20,9 @@ import {
   CurrencyCatalog,
   NOTIFICATIONS,
   PROVIDER_DIRECTORY,
-  ProviderDirectory,
 } from './integration.ports';
 import { NOTIFIER, REFUNDS } from './payment.ports';
+import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
 const notIntegrated = (what: string, owner: string) => () => {
@@ -36,11 +38,6 @@ const bookingActivity: BookingActivity = {
 };
 const adminBookings: AdminBookingsSource = {
   list: notIntegrated('Admin booking list', 'Members 3, 5'),
-};
-const providerDirectory: ProviderDirectory = {
-  exists: notIntegrated('Provider lookup', 'Members 2, 4'),
-  isActive: notIntegrated('Provider status', 'Members 2, 4'),
-  setActive: notIntegrated('Provider activation', 'Members 2, 4'),
 };
 
 const providers = [
@@ -59,7 +56,8 @@ const providers = [
   { provide: REFUNDS, useExisting: RefundsService },
   { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
   { provide: ADMIN_BOOKINGS, useValue: adminBookings },
-  { provide: PROVIDER_DIRECTORY, useValue: providerDirectory },
+  // Members 2 and 4: airlines and hotels (ACC-13, ACC-15).
+  { provide: PROVIDER_DIRECTORY, useClass: ProviderDirectoryAdapter },
   ProviderStatusService,
 ];
 
@@ -71,6 +69,8 @@ const providers = [
     AuditLogModule,
     RefundsModule,
     UploadsModule,
+    FlightsModule,
+    HotelsModule,
   ],
   providers,
   // UploadsModule is re-exported so every module can inject UploadsService
