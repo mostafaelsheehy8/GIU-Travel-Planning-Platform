@@ -1,0 +1,715 @@
+import { getConnectionToken } from '@nestjs/mongoose';
+import { SchedulerRegistry } from '@nestjs/schedule';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { Connection, Types } from 'mongoose';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/app.setup';
+import { AuthenticatedUser } from '../src/auth/decorators';
+import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
+import { HotelDetailsService } from '../src/hotel-bookings/hotel-details.service';
+import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
+import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
+import { ProviderType, Role } from '../src/users/user.enums';
+import { Hotel } from '../src/hotels/schemas/hotel.schema';
+import { Room } from '../src/hotels/schemas/room.schema';
+import { UsersService } from '../src/users/users.service';
+import {
+  ADMIN,
+  createFakes,
+  loginAdmin,
+  login,
+  registerUser,
+  TestContext,
+} from './helpers';
+
+/**
+ * HTL-16, HTL-18 over HTTP. Holds use transactions, which need a replica set,
+ * so this suite builds its own app instead of createTestContext (whose
+ * standalone server cannot run transactions). Hotel data and the provider
+ * check are real: Member 4's hotels module and Member 1's provider adapter.
+ */
+describe('Hotel bookings (e2e)', () => {
+  let ctx: TestContext;
+  let replSet: MongoMemoryReplSet;
+
+  let hotelId: string;
+  let roomId: string;
+  let inactiveHotelId: string;
+  let inactiveRoomId: string;
+
+  beforeAll(async () => {
+    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    process.env.MONGODB_URI = replSet.getUri();
+    process.env.SESSION_SECRET = 'test-only-secret';
+
+    const fakes = createFakes();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    const app = moduleRef.createNestApplication({ logger: false });
+    configureApp(app);
+    await app.init();
+
+    const connection = app.get<Connection>(getConnectionToken());
+    await Promise.all(Object.values(connection.models).map((m) => m.init()));
+    await app.get(UsersService).seedAdmin({ name: 'Admin', ...ADMIN });
+
+    // Saved straight into Member 4's collections, as the moderator would.
+    const hotels = connection.model<Hotel>(Hotel.name);
+    const rooms = connection.model<Room>(Room.name);
+    const hotelData = {
+      address: '1 Corniche',
+      cityId: 'cairo',
+      countryCode: 'EG',
+      starClass: 4,
+      policy: { checkInTime: '14:00', checkOutTime: '12:00' },
+    };
+    const roomData = {
+      name: '101',
+      type: 'Double',
+      beds: 2,
+      maxOccupancy: 2,
+      pricePerNight: 12000,
+      availability: [{ startDate: '2026-01-01', endDate: '2099-01-01' }],
+    };
+    const hotel = await hotels.create({ name: 'Nile View', ...hotelData });
+    const closed = await hotels.create({
+      name: 'Closed Inn',
+      isActive: false,
+      ...hotelData,
+    });
+    hotelId = hotel.id;
+    roomId = (await rooms.create({ hotelId: hotel._id, ...roomData })).id;
+    inactiveHotelId = closed.id;
+    inactiveRoomId = (await rooms.create({ hotelId: closed._id, ...roomData }))
+      .id;
+
+    ctx = {
+      app,
+      connection,
+      fakes,
+      http: () => request(app.getHttpServer()),
+      close: async () => {
+        await app.close();
+        await replSet.stop();
+      },
+    };
+  });
+
+  afterAll(async () => {
+    await ctx?.close();
+  });
+
+  /** Next year, so the dates are never in the past when the suite runs. */
+  const year = new Date().getUTCFullYear() + 1;
+  const body = (overrides: Record<string, unknown> = {}) => ({
+    hotelId,
+    checkIn: `${year}-03-10`,
+    checkOut: `${year}-03-12`,
+    rooms: [{ roomId, adults: 2 }],
+    ...overrides,
+  });
+
+  const asUser = async () => login(ctx, (await registerUser(ctx)).email);
+
+  // The backend is evaluated through Swagger UI, so check what it will show.
+  it('documents POST /api/hotel-bookings with every response', () => {
+    const doc = SwaggerModule.createDocument(
+      ctx.app,
+      new DocumentBuilder().build(),
+    );
+    const op = (
+      doc.paths['/api/hotel-bookings'] as Record<
+        string,
+        { responses: Record<string, unknown> }
+      >
+    ).post;
+
+    expect(Object.keys(op.responses).sort()).toEqual(
+      ['201', '400', '401', '403', '404', '409'].sort(),
+    );
+  });
+
+  it.each([
+    ['/api/hotel-bookings', 'get', ['200', '400', '401', '403']],
+    ['/api/hotel-bookings/{id}', 'get', ['200', '400', '401', '403', '404']],
+  ])('documents %s %s with every response', (path, method, statuses) => {
+    const doc = SwaggerModule.createDocument(
+      ctx.app,
+      new DocumentBuilder().build(),
+    );
+    const op = (
+      doc.paths[path] as Record<string, { responses: Record<string, unknown> }>
+    )[method];
+
+    expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+  });
+
+  describe('cancellation (HTL-21)', () => {
+    /** A hold for its own dates, confirmed as if Stripe had succeeded. */
+    const confirmed = async (cookie: string, month: string) => {
+      const res = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(
+          body({
+            checkIn: `${year}-${month}-01`,
+            checkOut: `${year}-${month}-03`,
+          }),
+        )
+        .expect(201);
+      await ctx.app.get(HotelPaymentTarget).confirmPaid(res.body.id, 'pay_e2e');
+      return res.body.id as string;
+    };
+
+    it.each([
+      [
+        '/api/hotel-bookings/{id}/cancellation-quote',
+        'get',
+        ['200', '400', '401', '403', '404', '409'],
+      ],
+      [
+        '/api/hotel-bookings/{id}/cancel',
+        'post',
+        ['200', '400', '401', '403', '404', '409', '501'],
+      ],
+    ])('documents %s %s with every response', (path, method, statuses) => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths[path] as Record<
+          string,
+          { responses: Record<string, unknown> }
+        >
+      )[method];
+
+      expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+    });
+
+    it('shows the refund quote to the owner (no tiers set: 0%)', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '08');
+
+      const res = await ctx
+        .http()
+        .get(`/api/hotel-bookings/${id}/cancellation-quote`)
+        .set('Cookie', cookie)
+        .expect(200);
+
+      expect(res.body).toMatchObject({
+        refundPercent: 0,
+        refundAmount: 0,
+        currency: 'USD',
+      });
+    });
+
+    it('requires { confirm: true } (400)', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '09');
+
+      const res = await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .send({ confirm: false })
+        .expect(400);
+
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'confirm' }),
+      ]);
+    });
+
+    it('refuses a partial cancellation: only the whole reservation (400)', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '12');
+
+      const res = await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .send({ confirm: true, roomIds: [roomId] })
+        .expect(400);
+
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'roomIds' }),
+      ]);
+    });
+
+    it('returns 501 and changes nothing until Member 6 registers REFUNDS', async () => {
+      const cookie = await asUser();
+      const id = await confirmed(cookie, '10');
+
+      await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/cancel`)
+        .set('Cookie', cookie)
+        .send({ confirm: true })
+        .expect(501);
+
+      const details = await ctx
+        .http()
+        .get(`/api/hotel-bookings/${id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(details.body.status).toBe('Confirmed');
+    });
+
+    it("hides another user's reservation (404)", async () => {
+      const id = await confirmed(await asUser(), '11');
+      // Logged in before the request starts: a login inside it closes it.
+      const stranger = await asUser();
+
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${id}/cancellation-quote`)
+        .set('Cookie', stranger)
+        .expect(404);
+    });
+  });
+
+  it('schedules the Completed job in the real app (HTL-23)', () => {
+    const cron = ctx.app
+      .get(SchedulerRegistry)
+      .getCronJob('complete-ended-hotel-stays');
+
+    expect(cron.cronTime.source).toBe('5 0 * * *');
+    expect(cron.cronTime.timeZone).toBe('Africa/Cairo');
+  });
+
+  describe('reviewing my stay (HTL-23)', () => {
+    /** A hold, paid, then marked Completed as the daily job would. */
+    const completedStay = async (cookie: string, month: string) => {
+      const res = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(
+          body({
+            checkIn: `${year}-${month}-15`,
+            checkOut: `${year}-${month}-17`,
+          }),
+        )
+        .expect(201);
+      await ctx.app.get(HotelPaymentTarget).confirmPaid(res.body.id, 'pay_e2e');
+      await ctx.connection
+        .model(HotelReservation.name)
+        .updateOne({ _id: res.body.id }, { status: 'Completed' });
+      return res.body.id as string;
+    };
+
+    it.each([
+      ['post', ['201', '400', '401', '403', '404', '409']],
+      ['patch', ['200', '400', '401', '403', '404', '409']],
+      ['delete', ['204', '400', '401', '403', '404']],
+    ])('documents %s /api/hotel-bookings/{id}/review', (method, statuses) => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths['/api/hotel-bookings/{id}/review'] as Record<
+          string,
+          { responses: Record<string, unknown> }
+        >
+      )[method];
+
+      expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+    });
+
+    it('posts, edits and deletes my review', async () => {
+      const cookie = await asUser();
+      const id = await completedStay(cookie, '01');
+      const url = `/api/hotel-bookings/${id}/review`;
+
+      const posted = await ctx
+        .http()
+        .post(url)
+        .set('Cookie', cookie)
+        .send({ rating: 4, text: 'Lovely' })
+        .expect(201);
+      expect(posted.body).toMatchObject({
+        reservationId: id,
+        rating: 4,
+        text: 'Lovely',
+        hidden: false,
+        author: { name: 'Test User' },
+      });
+
+      const edited = await ctx
+        .http()
+        .patch(url)
+        .set('Cookie', cookie)
+        .send({ rating: 5 })
+        .expect(200);
+      expect(edited.body).toMatchObject({ rating: 5, text: 'Lovely' });
+
+      await ctx.http().delete(url).set('Cookie', cookie).expect(204);
+      await ctx.http().delete(url).set('Cookie', cookie).expect(404);
+    });
+
+    // Each case books its own month: the same room twice would be a 409.
+    it.each([
+      ['a rating of 0', { rating: 0 }, 'rating', '02'],
+      ['a rating of 6', { rating: 6 }, 'rating', '05'],
+      ['a rating of 4.5', { rating: 4.5 }, 'rating', '07'],
+      ['no rating', { text: 'Nice' }, 'rating', '09'],
+      ['1001 characters', { rating: 4, text: 'a'.repeat(1001) }, 'text', '11'],
+    ])('rejects %s with 400', async (_label, review, field, month) => {
+      const cookie = await asUser();
+      const id = await completedStay(cookie, month);
+
+      const res = await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/review`)
+        .set('Cookie', cookie)
+        .send(review)
+        .expect(400);
+
+      expect(res.body.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field })]),
+      );
+    });
+
+    it('accepts exactly 1000 characters', async () => {
+      const cookie = await asUser();
+      const id = await completedStay(cookie, '03');
+
+      await ctx
+        .http()
+        .post(`/api/hotel-bookings/${id}/review`)
+        .set('Cookie', cookie)
+        .send({ rating: 4, text: 'a'.repeat(1000) })
+        .expect(201);
+    });
+
+    it('refuses a stay that is not Completed yet (409)', async () => {
+      const cookie = await asUser();
+      const held = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(body({ checkIn: `${year}-04-20`, checkOut: `${year}-04-22` }))
+        .expect(201);
+
+      await ctx
+        .http()
+        .post(`/api/hotel-bookings/${held.body.id}/review`)
+        .set('Cookie', cookie)
+        .send({ rating: 4 })
+        .expect(409);
+    });
+
+    it('rejects a guest (401) and an admin (403)', async () => {
+      const admin = await loginAdmin(ctx);
+      const url = `/api/hotel-bookings/${new Types.ObjectId().toHexString()}/review`;
+
+      await ctx.http().post(url).send({ rating: 4 }).expect(401);
+      await ctx
+        .http()
+        .post(url)
+        .set('Cookie', admin)
+        .send({ rating: 4 })
+        .expect(403);
+    });
+  });
+
+  describe('details page and free rooms (HTL-02, HTL-15)', () => {
+    // The routes go in Member 4's HotelsController; until then the service is
+    // called inside the real app, on Member 4's real hotel and room.
+    it("shows a real hotel's details and its free room", async () => {
+      const details = await ctx.app.get(HotelDetailsService).details(hotelId, {
+        // No other test books these dates for this room.
+        checkIn: `${year}-08-20`,
+        checkOut: `${year}-08-22`,
+      });
+
+      expect(details).toMatchObject({
+        name: 'Nile View',
+        isActive: true,
+        cityId: 'cairo',
+        policy: { checkInTime: '14:00', checkOutTime: '12:00' },
+        availableRooms: {
+          nights: 2,
+          total: 1,
+          data: [{ id: roomId, totalStayPrice: 24000 }],
+        },
+      });
+    });
+
+    it('shows a deactivated hotel with no free rooms', async () => {
+      const details = await ctx.app
+        .get(HotelDetailsService)
+        .details(inactiveHotelId, {
+          checkIn: `${year}-12-01`,
+          checkOut: `${year}-12-03`,
+        });
+
+      expect(details.isActive).toBe(false);
+      expect(details.availableRooms?.total).toBe(0);
+    });
+  });
+
+  describe("the hotel's reservations for its moderator (HTL-22)", () => {
+    // The route goes in Member 4's HotelsController; until then the service is
+    // called directly, inside the real app with Member 1's User model.
+    it("lists this hotel's reservations with the guest's name and email", async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .send(body({ checkIn: `${year}-06-10`, checkOut: `${year}-06-12` }))
+        .expect(201);
+      const moderator = {
+        id: new Types.ObjectId().toHexString(),
+        role: Role.HOTEL_MODERATOR,
+        assignedProvider: { type: ProviderType.HOTEL, id: hotelId },
+      } as AuthenticatedUser;
+
+      const page = await ctx.app
+        .get(HotelModeratorViewService)
+        .listForHotel(moderator, hotelId, {
+          page: 1,
+          status: 'Pending Payment',
+        });
+
+      expect(page.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            checkIn: `${year}-06-10`,
+            guest: expect.objectContaining({ name: 'Test User', email }),
+          }),
+        ]),
+      );
+    });
+  });
+
+  describe('my reservations (HTL-20)', () => {
+    it('rejects a guest with 401', async () => {
+      await ctx.http().get('/api/hotel-bookings').expect(401);
+    });
+
+    it('rejects an admin with 403: only registered users have reservations', async () => {
+      const cookie = await loginAdmin(ctx);
+
+      await ctx
+        .http()
+        .get('/api/hotel-bookings')
+        .set('Cookie', cookie)
+        .expect(403);
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${new Types.ObjectId().toHexString()}`)
+        .set('Cookie', cookie)
+        .expect(403);
+    });
+
+    it('rejects an unknown group with 400', async () => {
+      const cookie = await asUser();
+
+      const res = await ctx
+        .http()
+        .get('/api/hotel-bookings?group=Soon')
+        .set('Cookie', cookie)
+        .expect(400);
+
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'group' }),
+      ]);
+    });
+
+    it('shows a new hold in Upcoming, and its details to its owner only', async () => {
+      const owner = await asUser();
+      const stranger = await asUser();
+      const held = await ctx
+        .http()
+        .post('/api/hotel-bookings')
+        .set('Cookie', owner)
+        .send(body({ checkIn: `${year}-07-01`, checkOut: `${year}-07-04` }))
+        .expect(201);
+
+      const list = await ctx
+        .http()
+        .get('/api/hotel-bookings')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(list.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 1,
+        data: [
+          { id: held.body.id, status: 'Pending Payment', reference: null },
+        ],
+      });
+
+      const past = await ctx
+        .http()
+        .get('/api/hotel-bookings?group=Past')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(past.body.total).toBe(0);
+
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${held.body.id}`)
+        .set('Cookie', owner)
+        .expect(200);
+      await ctx
+        .http()
+        .get(`/api/hotel-bookings/${held.body.id}`)
+        .set('Cookie', stranger)
+        .expect(404);
+    });
+
+    it('rejects an invalid id with 400', async () => {
+      const cookie = await asUser();
+
+      await ctx
+        .http()
+        .get('/api/hotel-bookings/not-an-id')
+        .set('Cookie', cookie)
+        .expect(400);
+    });
+  });
+
+  it('rejects a guest with 401', async () => {
+    await ctx.http().post('/api/hotel-bookings').send(body()).expect(401);
+  });
+
+  it('rejects an admin with 403: only registered users book', async () => {
+    const cookie = await loginAdmin(ctx);
+
+    await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body())
+      .expect(403);
+  });
+
+  it('holds the room for a registered user (201)', async () => {
+    const cookie = await asUser();
+
+    const res = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body({ checkIn: `${year}-04-01`, checkOut: `${year}-04-03` }))
+      .expect(201);
+
+    expect(res.body).toMatchObject({
+      status: 'Pending Payment',
+      reference: null,
+      nights: 2,
+      totalAmount: 24000,
+      currency: 'USD',
+      rooms: [{ roomId, name: '101', adults: 2, childAges: [] }],
+      policy: { checkInTime: '14:00', checkOutTime: '12:00' },
+    });
+  });
+
+  it('rejects a second hold on the same nights with 409', async () => {
+    const dates = { checkIn: `${year}-05-01`, checkOut: `${year}-05-03` };
+    const first = await asUser();
+    const second = await asUser();
+    await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', first)
+      .send(body(dates))
+      .expect(201);
+
+    const res = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', second)
+      .send(body(dates))
+      .expect(409);
+
+    expect(res.body).toMatchObject({ statusCode: 409, error: 'Conflict' });
+  });
+
+  // Functions, because roomId is only known once beforeAll has run.
+  it.each([
+    ['an invalid hotel id', () => ({ hotelId: 'nope' }), 'hotelId'],
+    ['no rooms', () => ({ rooms: [] }), 'rooms'],
+    [
+      'a child aged 18',
+      () => ({ rooms: [{ roomId, adults: 1, childAges: [18] }] }),
+      'rooms.0.childAges',
+    ],
+    ['an unknown field', () => ({ promoCode: 'X' }), 'promoCode'],
+    [
+      "another hotel's room",
+      () => ({ rooms: [{ roomId: inactiveRoomId, adults: 1 }] }),
+      'rooms.0.roomId',
+    ],
+  ])('rejects %s with the shared 400 shape', async (_label, change, field) => {
+    const cookie = await asUser();
+    const res = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body(change()))
+      .expect(400);
+
+    expect(res.body).toMatchObject({
+      statusCode: 400,
+      message: 'Validation failed',
+      error: 'Bad Request',
+    });
+    expect(res.body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field })]),
+    );
+  });
+
+  it('rejects a deactivated hotel with 409 (ACC-15, real provider check)', async () => {
+    const cookie = await asUser();
+
+    const res = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(
+        body({
+          hotelId: inactiveHotelId,
+          rooms: [{ roomId: inactiveRoomId, adults: 1 }],
+        }),
+      )
+      .expect(409);
+
+    expect(res.body.message).toMatch(/deactivated/);
+  });
+
+  it('rejects an unknown hotel with 404', async () => {
+    const cookie = await asUser();
+
+    await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body({ hotelId: new Types.ObjectId().toHexString() }))
+      .expect(404);
+  });
+
+  it('rejects a check-in in the past with a field error', async () => {
+    const cookie = await asUser();
+    const res = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body({ checkIn: '2020-01-01', checkOut: '2020-01-03' }))
+      .expect(400);
+
+    expect(res.body.details).toEqual([
+      { field: 'checkIn', messages: ['checkIn cannot be in the past'] },
+    ]);
+  });
+});

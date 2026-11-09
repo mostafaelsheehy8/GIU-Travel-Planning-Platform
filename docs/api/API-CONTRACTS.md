@@ -1,0 +1,322 @@
+# Shared API and Integration Contracts
+
+**Status: decided for Milestone 1 on 2026-11-07; see section 7.** These are integration decisions, not additional course requirements. The official project specification and requirements workbook remain authoritative.
+
+## 1. API conventions
+
+- Base path: `/api`
+- Resource names: plural nouns; use consistent kebab-case paths.
+- JSON request and response bodies unless an endpoint explicitly handles file upload.
+- Document every endpoint in Swagger/OpenAPI.
+- Use DTOs and server-side validation; reject unknown fields.
+- Pagination (GEN-05): the `page` query parameter starts at 1, the page size is 10, and responses are `{ data, page, pageSize, total, totalPages }`. Filtering and sorting parameters are still to be agreed for each list.
+
+## 2. Error responses
+
+Agreed by Members 1 and 6 on 2026-11-07. Every error from an `HttpException` uses this shape:
+
+```json
+{
+  "statusCode": 401,
+  "message": "Authentication required",
+  "error": "Unauthorized"
+}
+```
+
+Validation failures use the same shape and add `details`, with one entry per failing field:
+
+```json
+{
+  "statusCode": 400,
+  "message": "Validation failed",
+  "error": "Bad Request",
+  "details": [
+    { "field": "email", "messages": ["email must be an email"] }
+  ]
+}
+```
+
+- `details` appears only on validation failures. The global `ValidationPipe` in `backend/src/app.setup.ts` produces it, so modules need no extra code.
+- **401** means not logged in or the session expired. **403** means logged in but not allowed.
+- Document errors in Swagger with `ApiErrors` from `backend/src/common/api-errors.ts`.
+- Do not return stack traces or secrets to clients.
+
+## 3. Authentication and authorization
+
+The Authentication/Administration owner should publish the agreed session/cookie behavior, role names, account status rules, and authorization guard/decorator interfaces before dependent modules integrate. The project specification's security requirements take precedence.
+
+## 4. Cross-module contracts to agree
+
+| Producer | Consumer(s) | Contract to publish |
+|---|---|---|
+| Authentication | All protected modules | Current-user shape, session validation, roles, account status, ownership helper |
+| Flights | Flight bookings, itineraries | Flight identifier, availability representation, price/currency, schedule/time-zone representation |
+| Hotels | Hotel reservations, itineraries | Hotel/room identifiers, inventory representation, price/currency, policy data |
+| Payments | Flight and hotel booking flows | Payment-intent lifecycle, verified payment result, refund interface, idempotency behavior |
+| Notifications | All feature modules | Notification creation interface and event payload |
+| Shared infrastructure | All modules | Error format, pagination DTO, logging/audit interface, upload validation |
+| FX rates | Itineraries/budgets | Rate lookup interface, base/quote currency, timestamp and failure behavior |
+
+## 5. Booking and payment integration
+
+- Booking modules must not mark a booking as paid based only on a client claim.
+- Payment verification must be performed by the backend.
+- Never store raw card details.
+- Inventory holds, expiry, release, and concurrent booking behavior must be agreed across flight/hotel and payment owners.
+- Hotel multi-room selection should be treated as one operation where required by the official criteria.
+- Record required policy acceptance before payment where specified.
+- Define idempotency and duplicate-request behavior for payment and booking operations.
+
+## 6. Time and currency
+
+- Store and exchange timestamps consistently; preserve airport/hotel local-time context where required.
+- Agree on the representation of time zones and currency amounts.
+- FX provider credentials must remain server-side.
+
+## 7. Decisions log
+
+Record each agreed decision here with date, decision, owner, and affected modules. Do not let individual modules make incompatible assumptions.
+
+### Agreed by Members 1 and 6 (2026-11-07)
+
+Mostafa Elsheehy proposed these, and Mostafa reports that Member 6 (Ahmed) confirmed them on 2026-11-07.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Error, 401 and validation shapes as in section 2 (GPS-12). | Members 1, 6 | All |
+| Pagination shape as in section 1. | Member 6 | All list endpoints |
+| Member 6 seeds the attractions dataset with the GEN-12 reference data (specification section 5.1). | Member 6 | Member 7 |
+| Member 6 implements `CurrencyCatalog`, `Notifications` and `AuditLog` from `integration.ports.ts`. | Member 6 | Member 1 |
+| Member 6 adds a separate `NotificationsService.notify()` for Members 2, 3 and 5, and runs `Notifications` on the same service, so a user has one list and one unread count. | Member 6 | Members 2, 3, 5 |
+| Provider events notify the provider's moderators (`UsersService.findModeratorIdsForProvider`) and users with upcoming Confirmed bookings, supplied by Members 3 and 5. | Members 1, 6 | Members 3, 5 |
+| `AuditEntry.targetType` also covers post, comment, review and itinerary. Hiding content is audited as well as deleting it. | Members 1, 6 | Member 8 |
+| After the auth merge, Member 6 changes the app setup: `rawBody: true`, static serving for uploads, `stripe`, `@nestjs/schedule`, and one `ScheduleModule.forRoot()` in `AppModule`. | Member 6 | Member 2 |
+
+
+### Team decisions (2026-11-07)
+
+Mostafa Elsheehy reports that the team asked him to decide these for them and to send them the result. Member 2 also reviewed the first group himself. These are team decisions, not workbook rules.
+
+**Authentication**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Add `POST /api/auth/refresh`. ACC-19 requires a refresh token, but the specification's endpoint table has no route that uses it. | Member 1 | All clients |
+| ACC-10: the backend returns 401; the redirect back to the action belongs to the Milestone 2 frontend. | Member 1 | Frontend |
+| ACC-04: login returns the `role`; the frontend chooses the role's home page. | Member 1 | Frontend |
+| ACC-07a: the admin supplies the temporary password, as in ACC-13, and it must follow the password rules. | Member 1 | Admin |
+| Admins cannot be suspended or reset through admin endpoints. Self-deactivated accounts cannot be reactivated by an admin. | Member 1 | Admin |
+
+**Bookings and payments**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| The platform currency (PAY-04) is USD. Member 6 reports that the supported currencies in `Countries.csv` are EGP, AED, GBP, USD, EUR, JPY and SAR. | Member 6 | Members 2, 3, 4, 5 |
+| Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
+| If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
+| A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
+
+**Flights and reference data**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Member 6 owns the Airport, City, Country, Currency and Attraction schemas and the idempotent reference seed (`npm run seed:reference`, added after the auth merge). Member 1 runs it once on the shared Atlas database. Member 2 owns `GET /api/airports` (FLT-02) and reads through Member 6's module, with no second Airport schema. | Members 2, 6 | Member 7 |
+| References use the official dataset IDs, not Mongo `_id`: `iata_code` for airports, `city_id` for cities (a string such as `cairo`), `code` for countries and `attraction_id` for attractions. | Members 2, 6 | Members 3, 7 |
+| Airline code is unique. Search and airline names have no extra limits such as a maximum of 9 passengers or a 100-character name. | Member 2 | Member 3 |
+| A cabin can be added after a flight has bookings: only on Scheduled flights, each category at most once per flight, with no effect on existing bookings. | Member 2 | Member 3 |
+| Member 2 owns the single `GET /api/flights/search` handler and a shared `SearchFlightsDto`. Member 3 adds the round-trip and passenger fields (FLT-12). | Members 2, 3 | Member 7 |
+| When a flight is cancelled, Member 3's `cancelAllForFlight` cancels bookings, releases holds and notifies passengers. Member 2 notifies passengers of schedule changes. | Members 2, 3 | Member 6 |
+
+**Airlines, hotels and booking lists**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Airline code format is `/^[A-Z0-9]{2,3}$/`. The duplicate flight check uses the local departure date. | Member 2 | Member 3 |
+| HTL-12: a minimum price above the maximum returns 400, the same as FLT-15. | Member 5 | Member 7 |
+| Date-only rules, such as hotel check-in, cancellation and Completed, use `YYYY-MM-DD` and today's date in Africa/Cairo: `PLATFORM_TIME_ZONE` and `todayInPlatformZone()` in `backend/src/common/time.ts`. | Member 5 | Member 7 |
+| A deactivated provider's details (`GET /api/hotels/:id`, `GET /api/flights/:id`) return 200 with `isActive: false` and no available rooms, not 404. New bookings are still refused. | Members 2, 5 | Members 3, 7 |
+| Booking history (FLT-25, HTL-20): Pending Payment shows in Upcoming while the hold is active, with no reference yet. Expired is hidden from all three groups and stays in the database. | Members 3, 5 | |
+| ACC-17 shows every booking, including Pending Payment and Expired with `reference: null`. | Member 1 | Members 3, 5 |
+| Members 3 and 5 each write their own `BookingActivity` and `AdminBookingsSource`, and Member 1's adapter combines them. Each `list(query)` sorts by `dates.start` descending, then `id`, and returns its full total. For page N, the adapter requests page 1 with page size N x 10 from each source, merges, sorts and cuts out page N. | Members 1, 3, 5 | |
+| Show content authors with `toPublicAuthor(user)` from `backend/src/users/public-author.ts`, using populate with `name status`. Never return an author's email. | Members 5, 7, 8 | |
+
+### Team decisions (2026-11-08)
+
+Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. These are team decisions, not workbook rules.
+
+**Flights and flight bookings**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A deactivated airline's moderator can also create flights and cabins. They stay hidden from search and can't be booked until the airline is reactivated. | Member 2 | Member 3 |
+| A round trip is stored as two flight-booking documents linked by `roundTripGroupId`, but users and admins see one booking: one reference, one payment, one history entry (FLT-25), one e-ticket and one ACC-17 row. | Member 3 | Members 1, 6 |
+| A user cancels a round trip as a whole, using the outbound segment's tier (FLT-12). Cancelling only the return is not allowed. | Member 3 | |
+| If the airline cancels either flight of a round trip, the whole booking is cancelled with a 100% refund (FLT-06). | Members 2, 3 | Member 6 |
+| E-ticket (FLT-23): `GET /api/flight-bookings/:id/e-ticket`, owned by Member 3. The PDF is generated on each request and not stored. Only the owner can download it (404 otherwise), only for Confirmed and Completed bookings (409 otherwise), as `application/pdf` with `Content-Disposition: attachment; filename="e-ticket-<reference>.pdf"`. | Member 3 | |
+
+**Itineraries (Member 7)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Activities have no attraction link (ITN-10). | Member 7 | |
+| Budget and activity amounts are integer minor units: JPY has 0 decimals, the other supported currencies 2. An activity cost is `{ amount, currency }`, with a supported currency. | Member 7 | |
+| Transport mode is one of: flight, train, bus, car, ferry, other. From-city and to-city must differ. | Member 7 | |
+| Day cities don't need to be in the itinerary's countries. Past start dates are allowed. | Member 7 | |
+| Deleting a day also deletes its activities, budgets and transport costs (ITN-07). | Member 7 | |
+| Display currency (ITN-18) is the user's `preferredCurrency`, overridable with `?currency=` (a supported currency, otherwise 400). Guests, and users with neither set, get USD. Rates are fetched once per Cairo day; if the API fails, the last cached rates are used, and with no cached rates the response is 503. | Member 7 | Member 6 |
+| Only `USER` accounts create and clone itineraries (`@Roles(Role.USER)`), because the workbook says "Registered User". | Member 7 | |
+| ITN-25 picks a city group by its number in the itinerary detail. ITN-26 defaults adults to 1, as in `SearchFlightsDto`. | Member 7 | Members 2, 5 |
+| A clone credits its author through `toPublicAuthor`, so a deactivated author shows as "Deleted user". Cloning copies the image files, so the clone is independent (ITN-21). | Member 7 | Member 6 |
+| No text limits beyond the itinerary title's 100 characters. | Member 7 | |
+| `{ "confirm": true }` is sent as the DELETE body, the same as `DELETE /api/users/me`. | Member 7 | |
+
+**Blog (Member 8)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| BLG-12: the author page of a `DEACTIVATED` user returns 404, because their posts are hidden and they show as "Deleted user". | Member 8 | Member 7 |
+
+**Hotel reservations (Member 5)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| HTL-22: the moderator's reservation list shows each guest's name and email, so the moderator can contact them. A deactivated guest keeps their real name and email there, because a reservation is a booking record, not public content (so `toPublicAuthor` is not used). The workbook says only "(guest, dates, status)". | Member 5 | Member 4 |
+
+### Authentication contract for other modules (Member 1)
+
+**Every route requires login by default.** Do not add your own authentication.
+
+```ts
+import { OptionalAuth, Public, Roles, CurrentUser, AuthenticatedUser } from '../auth/decorators';
+import { assertOwnerOrThrow, assertProviderModeratorOrThrow } from '../auth/ownership';
+import { AccountStatus, ProviderType, Role } from '../users/user.enums';
+
+@Public()                       // open to guests; no user is attached
+@OptionalAuth()                 // open to guests; the user is attached if logged in
+@Roles(Role.AIRLINE_MODERATOR)  // limit a route to roles
+myRoute(@CurrentUser() user: AuthenticatedUser) {
+  assertOwnerOrThrow(user, booking.userId, { allowAdmin: true }); // 403 unless owner or admin
+  assertProviderModeratorOrThrow(user, ProviderType.HOTEL, hotelId); // 403 unless assigned
+}
+```
+
+- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
+- **Roles:** `USER`, `ADMIN`, `HOTEL_MODERATOR`, `AIRLINE_MODERATOR`.
+- **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
+- **Status codes:** 401 not logged in or session expired; 403 wrong role, not the owner, or a password change is required; 423 account locked.
+- **Guest access (ACC-10):** book, review and post routes stay login-only, so guests get 401. Use `@OptionalAuth()` for pages that differ by viewer.
+- **Reference other users** with `MongooseSchema.Types.ObjectId` in `@Prop`. Using `Types.ObjectId` there stores plain strings.
+
+**Content visibility (ACC-12, ACC-16).** Use `toPublicAuthor(user)`. For `DEACTIVATED` authors:
+
+| Owner | Must do |
+|---|---|
+| Member 5 (Mohamed Nazmy) | Show their reviews as "Deleted user" |
+| Member 7 (Baraa Tantawy) | Hide their public itineraries |
+| Member 8 (Ali Sherif) | Hide their posts; show their comments as "Deleted user" |
+
+`SUSPENDED` authors' content stays visible unless hidden through GEN-10.
+
+**Provider-active contract (ACC-13, ACC-15).**
+
+- Members 2 (Kareem Elayouty) and 4 (Mostafa Ayman) keep an `isActive` field on airlines and hotels, and each expose two service methods:
+  - `findById(id)`: returns the record including `isActive`, or `null` if it does not exist.
+  - `setActive(id, isActive)`: updates the flag and returns `ProviderActiveResult` (`'changed'`, `'unchanged'` or `'not_found'`), which the adapter passes through.
+- Member 1 writes the `ProviderDirectory` adapter over those methods, so Members 2 and 4 do not implement that interface.
+- Members 3 (Ali Issa) and 5 (Mohamed Nazmy) call `ProviderStatusService.assertBookable(type, id)` before a new booking. It returns 404 for an unknown provider and 409 for a deactivated one, and the service is available everywhere through the global `IntegrationModule`. It checks the provider only, so Member 3 also calls `FlightsService.findBookable(flightId, cabinId)`, which checks that the flight is Scheduled, has not departed, and has that cabin.
+- Members 2 and 5 exclude inactive providers in their own search queries.
+- Existing Confirmed bookings stay valid, so a deactivated provider's moderator can still edit and cancel its flights. This is a team decision, not a workbook rule. A suspended moderator still cannot log in.
+
+**What Member 1 needs from others** is defined in `backend/src/integration/integration.ports.ts`.
+
+| Owner | Interface | Used by |
+|---|---|---|
+| Members 2, 4 | `findById`, `setActive` on their services; Member 1 writes the `ProviderDirectory` adapter | ACC-13, ACC-15 |
+| Members 3, 5 | `BookingActivity`: `hasUpcomingConfirmedBookings` | ACC-12 |
+| Members 3, 5 | `AdminBookingsSource`: `list` | ACC-17 |
+| Member 6 | `CurrencyCatalog`: `isSupported` | ACC-09 |
+| Member 6 | `Notifications`: `publish`; `AuditLog`: `record` | ACC-15, ACC-16, GEN-01, GEN-07 |
+
+**Admin routes owned elsewhere (Jira GPS-11):** Member 8 owns `/api/admin/reports` and `/api/admin/content`; Member 6 owns `/api/admin/audit-logs`.
+
+### Hotels contract (Member 4)
+
+Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full design is in `docs/api/HOTELS-DESIGN.md`; the code is in `backend/src/hotels/`.
+
+**One controller for `/api/hotels`.** `HotelsController` belongs to Member 4. Member 5's handlers live in it and call his service, with his exported DTOs. Static routes come first: `search` before `:id`, and `:id/rooms/available` before `:id/rooms/:roomId`.
+
+| Method | Path | Owner | Access | Req |
+|---|---|---|---|---|
+| GET | /hotels/search | Member 5 | @Public | HTL-11, HTL-12 |
+| POST | /hotels | Member 4 | @Roles(ADMIN) | HTL-01 |
+| GET | /hotels/:id | Member 5 | @Public | HTL-02 |
+| PATCH | /hotels/:id | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01 |
+| POST, DELETE | /hotels/:id/photos, /hotels/:id/photos/:photoId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01, GEN-08 |
+| PUT | /hotels/:id/policies | Member 4 | HOTEL_MODERATOR, own hotel | HTL-09, HTL-10 |
+| GET | /hotels/:id/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-08 |
+| GET | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
+| POST | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
+| GET | /hotels/:id/rooms/available | Member 5 | @Public | HTL-15 |
+| PATCH | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
+| DELETE | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-06 |
+| POST | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-04 |
+| PATCH | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
+| GET | /hotels/:id/reservations | Member 5 | @Roles(HOTEL_MODERATOR); his service checks the hotel | HTL-22 |
+| GET | /hotels/:id/reviews | Member 5 | @OptionalAuth | HTL-24 |
+
+The photo routes are added once Member 6's upload service is on `develop`.
+
+**Data and formats.**
+
+- Money is integer USD cents (`pricePerNight`). Cities and countries use the official `cityId` and `countryCode`; a hotel's country is taken from its city.
+- Hotel dates are `YYYY-MM-DD`, and "today" is `todayInPlatformZone()` (Africa/Cairo).
+- **Every hotel range is half-open over nights: `[startDate, endDate)`**, the same as a stay `[checkIn, checkOut)`. Adjacent bookable ranges together cover a stay.
+- A room with no bookable range is not bookable. Inactive rooms and inactive hotels are left out of search.
+- Hotel policy: `{ checkInTime, checkOutTime, cancellationTiers }`. Times are `"HH:mm"` (24-hour, hotel local time) or `null` until set. Tiers are `{ daysBefore, refundPercent }`: `daysBefore` is an integer ≥ 0 and unique, and `refundPercent` is 0 to 100 and may have decimals. No tiers means a 0% refund. Member 5 picks the tier with Member 2's `refundPercent()` (FLT-09 rule) and rounds the amount down to whole cents.
+
+**What Member 4 provides.**
+
+| To | Method | Notes |
+|---|---|---|
+| Member 1 | `HotelsService.findById(id)` | The hotel including `isActive`, or `null` (also for a malformed id) |
+| Member 1 | `HotelsService.setActive(id, isActive)` | `'changed'`, `'unchanged'` or `'not_found'` |
+| Member 5 | `HotelsService.findById(id)` | Profile, photos, amenities and policy for HTL-02 |
+| Member 5 | `findSearchableHotels`, `findRooms`, `findRoomsForHotels`, `getPolicy` | Active hotels and rooms only, with `availability[]` and `blocks[]` |
+
+**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; each returns 501 until the owner's code is on `develop`).
+
+| From | Token | Methods |
+|---|---|---|
+| Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` |
+| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` |
+
+**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
+
+**Team decisions for hotels** (not workbook rules):
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Removing bookable nights is refused over a Confirmed reservation or an unexpired hold. HTL-05 only names Confirmed; this matches HTL-06. | Members 4, 5 | |
+| Unblocking dates and reactivating rooms are allowed. | Member 4 | |
+| Deactivating a room checks reservations from today on, with no end date. | Member 4 | Member 5 |
+| New bookable ranges, blocks and removals cannot start before today. | Member 4 | |
+| HTL-08 shows at most 92 nights per request (400 above that). Besides Available, Booked and Blocked, it shows `Not bookable`, and `Booked` with `reservationStatus: 'Pending Payment'` and `reference: null` for an unexpired hold. | Members 4, 5 | |
+| Room names are unique per hotel, ignoring case. Room type and amenities are free text. Beds and occupancy are integers ≥ 1. Star class is an integer from 1 to 5. Hotel names need not be unique. | Member 4 | |
+| Admins create hotels; only the hotel's moderator edits it. A deactivated hotel's moderator can still edit it. | Members 1, 4 | |
+| Lowering a room's occupancy is allowed; existing reservations keep their own copy of the room. | Members 4, 5 | |
+
+
+## 8. Updated project-description clarifications (2026-11-04)
+
+The updated highlighted project description is stored at `docs/Official_Project_Specification.pdf`. Apply these clarifications during implementation and integration:
+
+- **Airport time zones:** airport reference data includes an IANA time-zone identifier in `Airports.csv`. Preserve/use that identifier for flight schedule display and time calculations; do not infer time zones from airport names or hard-code offsets.
+- **Supported currencies:** use the currency codes listed in `Countries.csv` as the supported-currency reference set. Keep currency codes explicit in amounts and FX-rate contracts.
+- **Provider deactivation:** add administrator operations `PATCH /api/admin/providers/:type/:id/deactivate` and `PATCH /api/admin/providers/:type/:id/reactivate`, where `:type` is `hotel` or `airline`. Provider deactivation is distinct from suspending its moderator account. A deactivated provider is hidden from search and cannot receive new bookings; existing Confirmed bookings remain valid; affected parties receive an in-app notification.
+- **Authentication endpoint mapping:** `POST /api/auth/register` maps to `ACC-01`; `GET /api/auth/me` maps to `ACC-04, ACC-19`. Admin-assisted password reset is `POST /api/admin/users/:id/reset-password` (`ACC-07a`). Email verification and email-based password recovery remain optional as marked in the specification/workbook.
+- **Airport endpoint mapping:** `GET /api/airports` maps to `FLT-02` (not FLT-03).
+- **Hotel policy endpoint mapping:** `PUT /api/hotels/:id/policies` maps to `HTL-09, HTL-10`.
+- **Itinerary hotel endpoint mapping:** `GET /api/itineraries/:id/hotels` maps to `ITN-25`.
+- **Blog endpoint mapping:** `GET /api/posts` maps to `BLG-02, BLG-09`; `GET /api/tags/:tag/posts` maps to `BLG-08`. Do not treat removed optional mappings as mandatory requirements.
+
+These endpoint-to-requirement mappings are taken from the updated project description. The workbook remains authoritative for each requirement's full behavior and acceptance criteria.

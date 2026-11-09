@@ -1,0 +1,72 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { HotelsModule } from '../hotels/hotels.module';
+import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
+import { HotelBookingsController } from './hotel-bookings.controller';
+import { HotelCancellationsService } from './hotel-cancellations.service';
+import { HotelCompletionJob } from './hotel-completion.job';
+import { HotelDetailsService } from './hotel-details.service';
+import { HotelReviewsService } from './hotel-reviews.service';
+import { HotelModeratorViewService } from './hotel-moderator-view.service';
+import { HotelCatalogAdapter } from './hotel-catalog.adapter';
+import { HOTEL_CATALOG } from './hotel-catalog.port';
+import { HotelPaymentTarget } from './hotel-payment-target';
+import { HotelReservationsService } from './hotel-reservations.service';
+import { ReservationInventoryService } from './reservation-inventory.service';
+import { RoomLocksService } from './room-locks.service';
+import {
+  HotelReservation,
+  HotelReservationSchema,
+} from './schemas/hotel-reservation.schema';
+import { HotelReview, HotelReviewSchema } from './schemas/hotel-review.schema';
+import {
+  RoomNightLock,
+  RoomNightLockSchema,
+} from './schemas/room-night-lock.schema';
+
+/**
+ * Member 5: hotel search, reservations and reviews (HTL-02, HTL-11, HTL-12,
+ * HTL-15 to HTL-18, HTL-20 to HTL-24). ProviderStatusService and NOTIFIER come
+ * from the global IntegrationModule.
+ */
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: HotelReservation.name, schema: HotelReservationSchema },
+      { name: RoomNightLock.name, schema: RoomNightLockSchema },
+      { name: HotelReview.name, schema: HotelReviewSchema },
+    ]),
+    // Member 4's module reads ours too (RESERVATION_INVENTORY), hence forwardRef.
+    forwardRef(() => HotelsModule),
+  ],
+  controllers: [HotelBookingsController],
+  providers: [
+    HotelReservationsService,
+    HotelCancellationsService,
+    HotelModeratorViewService,
+    HotelCompletionJob,
+    HotelReviewsService,
+    HotelDetailsService,
+    RoomLocksService,
+    HotelPaymentTarget,
+    ReservationInventoryService,
+    HotelCatalogAdapter,
+    { provide: HOTEL_CATALOG, useExisting: HotelCatalogAdapter },
+    // Member 6's payments module calls this; Member 1 connects it at
+    // integration (payment.ports.ts).
+    { provide: HOTEL_PAYMENT_TARGET, useExisting: HotelPaymentTarget },
+  ],
+  exports: [
+    HOTEL_PAYMENT_TARGET,
+    // Member 4 binds RESERVATION_INVENTORY to this (hotels/hotels.ports.ts).
+    ReservationInventoryService,
+    // Member 4's GET /api/hotels/:id/reservations calls this (HTL-22).
+    HotelModeratorViewService,
+    // Member 8's moderation (exists/hide/unhide/delete) and Member 4's
+    // GET /api/hotels/:id/reviews (HTL-24) call this.
+    HotelReviewsService,
+    // Member 4's GET /api/hotels/:id and :id/rooms/available (HTL-02, HTL-15).
+    HotelDetailsService,
+  ],
+})
+export class HotelBookingsModule {}

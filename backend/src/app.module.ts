@@ -1,11 +1,42 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ScheduleModule } from '@nestjs/schedule';
+import { AdminModule } from './admin/admin.module';
+import { AuthModule } from './auth/auth.module';
+import { FlightsModule } from './flights/flights.module';
+import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
+import { HotelsModule } from './hotels/hotels.module';
+import { IntegrationModule } from './integration/integration.module';
+import { ItinerariesModule } from './itineraries/itineraries.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    MongooseModule.forRoot(process.env.MONGODB_URI ?? ''),
+    // Registered once for the whole app; modules only add @Cron/@Interval jobs.
+    ScheduleModule.forRoot(),
+    MongooseModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const uri = config.get<string>('MONGODB_URI');
+        if (!uri) {
+          throw new Error(
+            'MONGODB_URI is required. Copy .env.example to .env and configure MongoDB Atlas.',
+          );
+        }
+        return { uri };
+      },
+    }),
+    IntegrationModule,
+    UsersModule,
+    AuthModule,
+    AdminModule,
+    FlightsModule,
+    HotelBookingsModule,
+    HotelsModule,
+    ItinerariesModule,
   ],
 })
 export class AppModule {}

@@ -5,7 +5,7 @@ Current scope: Milestone 1 — Backend & API only.
 
 SOURCE CONTROL
 1. Use the official project specification PDF and Official_Requirements.xlsx in /docs as the source of truth.
-2. Use 8_Member_Handbook.docx for the team's requirement allocation and member-specific guidance.
+2. Requirement allocation is tracked in the team's Jira project (GPS); each requirement ID has one primary owner.
 3. Do not browse the web or invent requirements unless the team explicitly asks for external research.
 4. Do not silently alter requirement wording or acceptance criteria.
 
@@ -35,3 +35,111 @@ QUALITY
 
 
 Updated specification received 2026-11-04: all members must use docs/Official_Project_Specification.pdf as the current project-description version and review docs/SPECIFICATION_CHANGELOG.md.
+
+
+PROMPT LOG
+
+================================================
+Date: 2026-11-06
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-06, ACC-07a, ACC-08, ACC-09, ACC-10, ACC-11, ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17, ACC-18, ACC-19, GEN-13
+
+Prompt:
+Chronological summary of a multi-turn conversation:
+1. Start the Member 1 authentication work; plan first and code only after approval.
+2. Approve the plan and four decisions (refresh endpoint, ACC-10 handling, ACC-04 role response, ACC-07a temporary password).
+3. Review the work against the official project description and requirements workbook, without relying on the member handbook.
+4. Fix the review findings and align the repository with Jira project GPS.
+
+How the output was used:
+Generated the auth, users and admin modules, integration interfaces, admin seed script, and unit and e2e tests, listed in docs/MEMBER_1_TRACEABILITY.md. The first version took its requirement allocation from the handbook; Jira GPS-4 later confirmed the same IDs.
+The code was written before team sign-off (Jira GPS-51). It stays on a feature branch, unmerged, until the team approves it. The decisions are recorded as proposals in docs/api/API-CONTRACTS.md.
+================================================
+
+================================================
+Date: 2026-11-07
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-13, ACC-15, GEN-01, GEN-07, GPS-51 team contract
+
+Prompt:
+Chronological summary of a multi-turn conversation:
+1. Answer Member 6's questions, and add a moderator lookup and audit target types.
+2. Review Member 2's design against the workbook and the contract, then draft the reply.
+3. Test the backend on MongoDB Atlas and diagnose a DNS connection error.
+4. Explain the authentication code, and write a shared AI instructions file.
+5. Recommend answers to the open team decisions, which I reviewed and accepted.
+
+How the output was used:
+Updated docs/api/API-CONTRACTS.md, the README and the moderator and audit code. The team decisions are mine, on the team's behalf, after reviewing the recommendations.
+================================================
+
+Date: 2026-11-07
+Student: Ahmed Ouf (Member 6)
+Tool: Claude (Anthropic)
+Related Requirement: GEN-01, GEN-05, GEN-07, GEN-08, GEN-11, GEN-12, PAY-01, PAY-03 (shared setup and ports)
+Prompt:
+Implement Member 6 shared infrastructure on feature/PAY-01-stripe-payments following
+AGENTS.md and docs/api/API-CONTRACTS.md: rawBody and static /uploads setup, ScheduleModule,
+reference-data seed from the official CSVs, pagination helper, payment/refund/notifier
+ports agreed with Members 3 and 5, booking lifecycle, and real CurrencyCatalog,
+Notifications and AuditLog adapters with GET /api/notifications and GET /api/admin/audit-logs.
+Work in small steps and run the tests after each.
+How the output was used:
+Reviewed each step's diff and test results before committing (4 commits, PR #6).
+Contracts were agreed with Members 1, 2, 3 and 5 before implementation. Unit 54/54 and
+e2e 130/130 tests passed. Open team decisions (platform currency, retry for a deactivated
+provider) were sent to Member 1.
+================================================
+
+================================================
+Date: 2026-11-08
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10
+
+Prompt:
+Gave Claude Code my Jira task (feature/HTL-03-room-management) with the
+official requirements, project specification and the team contract, and
+asked it to audit each assigned ID, propose schemas, endpoints and DTOs,
+list what I need from and owe to other members, and flag anything unclear,
+without writing code until the team signed off. In follow-up turns I
+shared replies from Members 1, 5 and 6 and asked it to draft my answers,
+update the design document, and then implement the module step by step,
+running the tests after each step. I made every commit myself.
+
+How the output was used:
+- Wrote docs/api/HOTELS-DESIGN.md with Claude. Member 5 (Mohamed) signed
+  it off and Member 1 (Mostafa E.) approved it after several rounds,
+  including the room-night lock contract and the [startDate, endDate)
+  date rule.
+- Used the generated code for backend/src/hotels (schemas, services,
+  controller, DTOs, Swagger docs) and the unit and e2e tests, built in
+  six steps. I ran and checked the tests after each step and committed
+  each step myself.
+- Used Claude's drafts for my messages to Members 1, 5 and 6, edited
+  where needed.
+- Added the Hotels section to docs/api/API-CONTRACTS.md and wrote the
+  pull request description with Claude.
+- Placeholders that return 501 stand in for Member 5's reservation
+  checks and Member 6's city lookup until their code is on develop.
+================================================
+
+================================================
+Date: 2026-11-08
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-12, ACC-13, ACC-15, ACC-16, ACC-17, team contract
+
+Prompt:
+Chronological summary of a multi-turn conversation:
+1. Add shared date and author helpers, and remove the unused tsconfig baseUrl.
+2. Review and test members' pull requests (Members 2, 3, 4, 5 and 6) merged with develop before each merge.
+3. Write the ProviderDirectory adapter over Members 2 and 4's services.
+4. Answer members' questions and record the team decisions I accepted.
+5. Explain the whole project for the evaluation.
+
+How the output was used:
+Merged after review: shared helpers, the baseUrl fix and the provider adapter. Review findings were sent to the members, who fixed their own code. The team decisions are mine, on the team's behalf, after reviewing the recommendations.
+================================================
