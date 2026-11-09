@@ -5,6 +5,7 @@ import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { AirlinesController } from './airlines.controller';
 import { AirlinesService } from './airlines.service';
 import { AirportsController } from './airports.controller';
+import { FlightStatusJob } from './flight-status.job';
 import { FlightsController } from './flights.controller';
 import { BOOKINGS, REFERENCE_DATA, UPLOADS } from './flights.ports';
 import { FlightsService } from './flights.service';
@@ -25,6 +26,8 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
   providers: [
     AirlinesService,
     FlightsService,
+    // FLT-30, on Member 6's ScheduleModule.forRoot() in app.module.ts.
+    FlightStatusJob,
     { provide: REFERENCE_DATA, useExisting: ReferenceDataService },
     // Each owner replaces one line with { provide: TOKEN, useExisting: TheirService }.
     // NOTIFIER is not bound here: it comes from Member 6's global IntegrationModule.

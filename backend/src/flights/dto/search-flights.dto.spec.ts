@@ -62,7 +62,9 @@ describe('SearchFlightsDto (FLT-11, FLT-12, FLT-15)', () => {
   });
 
   it('trims and uppercases airport codes', async () => {
-    const { instance, fields } = await check(query({ from: ' cai ', to: 'dxb' }));
+    const { instance, fields } = await check(
+      query({ from: ' cai ', to: 'dxb' }),
+    );
 
     expect(fields).toEqual([]);
     expect(instance).toMatchObject({ from: 'CAI', to: 'DXB' });

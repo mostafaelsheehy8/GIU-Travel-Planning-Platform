@@ -34,9 +34,23 @@ export interface CatalogPolicy {
   cancellationTiers: { daysBefore: number; refundPercent: number }[];
 }
 
+/** HTL-02: the hotel profile shown on its details page (Member 4's HTL-01). */
+export interface CatalogHotelProfile extends CatalogHotel {
+  address: string;
+  cityId: string;
+  countryCode: string;
+  description: string | null;
+  starClass: number;
+  amenities: string[];
+  photos: { id: string; url: string }[];
+  policy: CatalogPolicy;
+}
+
 export interface HotelCatalog {
   /** The hotel, including deactivated ones, or null. */
   findById(hotelId: string): Promise<CatalogHotel | null>;
+  /** The full profile, including a deactivated hotel's, or null. */
+  getProfile(hotelId: string): Promise<CatalogHotelProfile | null>;
   /** The hotel's active rooms. */
   findRooms(hotelId: string): Promise<CatalogRoom[]>;
   getPolicy(hotelId: string): Promise<CatalogPolicy>;
