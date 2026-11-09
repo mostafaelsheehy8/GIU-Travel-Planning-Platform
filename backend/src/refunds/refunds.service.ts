@@ -20,7 +20,7 @@ import {
 import { Payment } from '../payments/schemas/payment.schema';
 import { STRIPE_GATEWAY, StripeGateway } from '../payments/stripe.gateway';
 import { Role } from '../users/user.enums';
-import { RefundDto, toRefundDto, toRefundView } from './dto/refund.dto';
+import { RefundResponseDto, toRefundDto, toRefundView } from './dto/refund.dto';
 import { Refund, RefundDocument } from './schemas/refund.schema';
 
 /** Stripe refund statuses, as the three PAY-03 shows. */
@@ -146,7 +146,7 @@ export class RefundsService implements Refunds {
   async findOne(
     actor: { id: string; role: Role },
     id: string,
-  ): Promise<RefundDto> {
+  ): Promise<RefundResponseDto> {
     const refund = await this.refunds.findById(id);
     if (!refund) throw new NotFoundException('Refund not found');
     assertOwnerOrThrow(actor, refund.userId);

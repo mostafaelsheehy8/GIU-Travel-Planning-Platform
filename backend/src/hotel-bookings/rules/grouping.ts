@@ -1,7 +1,8 @@
 import { BookingStatus } from '../../integration/integration.ports';
 import { stayHasEnded } from './dates';
 
-export const HISTORY_GROUPS = ['upcoming', 'past', 'cancelled'] as const;
+/** The same group names and values as Member 3's flight bookings (FLT-25). */
+export const HISTORY_GROUPS = ['Upcoming', 'Past', 'Cancelled'] as const;
 export type HistoryGroup = (typeof HISTORY_GROUPS)[number];
 
 export interface GroupableReservation {
@@ -25,16 +26,46 @@ export function historyGroup(
 ): HistoryGroup | null {
   switch (reservation.status) {
     case 'Cancelled':
-      return 'cancelled';
+      return 'Cancelled';
     case 'Completed':
-      return 'past';
+      return 'Past';
     case 'Confirmed':
-      return stayHasEnded(reservation.checkOut, today) ? 'past' : 'upcoming';
+      return stayHasEnded(reservation.checkOut, today) ? 'Past' : 'Upcoming';
     case 'Pending Payment':
       return reservation.holdExpiresAt && reservation.holdExpiresAt > now
-        ? 'upcoming'
+        ? 'Upcoming'
         : null;
     case 'Expired':
       return null;
+  }
+}
+
+/**
+ * The database filter for one group: exactly the reservations historyGroup
+ * puts in it (the tests check the two agree). A stay has ended once today is
+ * after its check-out date, so it is still Upcoming on the check-out day.
+ */
+export function historyGroupFilter(
+  group: HistoryGroup,
+  today: string,
+  now: Date,
+): Record<string, unknown> {
+  switch (group) {
+    case 'Upcoming':
+      return {
+        $or: [
+          { status: 'Confirmed', checkOut: { $gte: today } },
+          { status: 'Pending Payment', holdExpiresAt: { $gt: now } },
+        ],
+      };
+    case 'Past':
+      return {
+        $or: [
+          { status: 'Completed' },
+          { status: 'Confirmed', checkOut: { $lt: today } },
+        ],
+      };
+    case 'Cancelled':
+      return { status: 'Cancelled' };
   }
 }

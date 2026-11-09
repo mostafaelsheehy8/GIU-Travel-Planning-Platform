@@ -10,7 +10,7 @@ import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
-import { RefundDto } from './dto/refund.dto';
+import { RefundResponseDto } from './dto/refund.dto';
 import { RefundsService } from './refunds.service';
 
 /** PAY-03 route, as listed in specification section 8.7. */
@@ -24,7 +24,7 @@ export class RefundsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get my refund and its status (PAY-03)' })
   @ApiParam({ name: 'id', description: 'Refund id' })
-  @ApiOkResponse({ type: RefundDto })
+  @ApiOkResponse({ type: RefundResponseDto })
   @ApiErrors({
     400: 'Invalid id',
     401: NOT_LOGGED_IN,
@@ -34,7 +34,7 @@ export class RefundsController {
   findOne(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseObjectIdStringPipe) id: string,
-  ): Promise<RefundDto> {
+  ): Promise<RefundResponseDto> {
     return this.refunds.findOne(user, id);
   }
 }

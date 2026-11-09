@@ -157,7 +157,11 @@ describe('UploadsService (GEN-08)', () => {
 
     it('rejects 2 logos in one request', async () => {
       await expect(
-        service.replaceLogo([file(JPG), file(JPG)], null, async () => undefined),
+        service.replaceLogo(
+          [file(JPG), file(JPG)],
+          null,
+          async () => undefined,
+        ),
       ).rejects.toThrow('Only 1 logo is allowed per airline');
     });
   });
@@ -196,7 +200,10 @@ describe('UploadsService (GEN-08)', () => {
       const copy = await service.copy(original.url);
 
       expect(copy.id).not.toBe(original.id);
-      expect(copy).toMatchObject({ contentType: 'image/png', size: PNG.length });
+      expect(copy).toMatchObject({
+        contentType: 'image/png',
+        size: PNG.length,
+      });
       expect(copy.url).toMatch(/^\/uploads\/activities\/[0-9a-f-]{36}\.png$/);
       expect(readFileSync(onDisk(copy.url))).toEqual(PNG);
 

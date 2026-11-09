@@ -8,6 +8,7 @@ import { FlightsModule } from './flights/flights.module';
 import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
 import { HotelsModule } from './hotels/hotels.module';
 import { IntegrationModule } from './integration/integration.module';
+import { ItinerariesModule } from './itineraries/itineraries.module';
 import { PaymentsModule } from './payments/payments.module';
 import { UsersModule } from './users/users.module';
 
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module';
     FlightsModule,
     HotelsModule,
     HotelBookingsModule,
+    ItinerariesModule,
     PaymentsModule,
   ],
 })

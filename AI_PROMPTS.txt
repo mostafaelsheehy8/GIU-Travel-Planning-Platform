@@ -166,3 +166,32 @@ Reviewed each change and the test results before committing (PR #20). Full run a
 develop: unit 762/762, e2e 466/466, build clean. Requests from other members were agreed with them
 before implementation; the round-trip refund rule follows FLT-12 and was sent to Member 3.
 ================================================
+
+================================================
+Date: 2026-11-09
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-05, HTL-06, HTL-08; routes for Member 5's HTL-02, HTL-15, HTL-22, HTL-24
+
+Prompt:
+Shared Member 5's message that RESERVATION_INVENTORY was on develop and
+asked Claude Code to check his service against my ports, plan the
+change, and then replace my 501 placeholder with his service, with a
+startup test of the whole app as Member 1 had asked. Later shared
+Member 5's services for his four GET routes and asked Claude to add
+them to my HotelsController with tests, and shared Member 6's upload
+and findCity contract for review.
+
+How the output was used:
+- Bound RESERVATION_INVENTORY to Member 5's ReservationInventoryService
+  with forwardRef; added test/hotels-integration.e2e-spec.ts, which
+  boots the whole AppModule on a replica set with nothing replaced.
+- Claude found that this broke one of Member 5's unit tests; he fixed
+  his own test in his PR, and I merged develop before pushing.
+- Added Member 5's four GET routes to my controller and removed 501
+  from routes no longer using a placeholder.
+- Claude found a Swagger name clash between my policy/photo DTOs and
+  Member 5's; I renamed mine.
+- Used Claude's drafts for my replies to Members 1, 5 and 6.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================

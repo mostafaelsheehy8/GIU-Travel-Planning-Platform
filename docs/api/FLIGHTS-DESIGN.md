@@ -182,6 +182,8 @@ Member 2 needs:
     - `notify()` and `uploads.replaceLogo(files, oldUrl, saveFn)`: saves the new file, runs our DB update, then deletes the old file; if our save fails the new file is deleted and the old logo stays. 413 over 5 MB, 415 not JPG/PNG, 400 for zero or several files.
     - `ScheduleModule.forRoot()`
 
+- **Member 7 (Baraa), ITN-26:** `searchFlights(dto, seatsNeeded, options?: { toAirports?: string[] })`. When `toAirports` is given, the outbound leg searches `dto.from` to **any** of those airports, and the return leg any of them back to `dto.from`, in one query, so sorting and pagination stay correct. `dto.to` is ignored then (Baraa sets it to the first airport for DTO validation). Baraa gets a city's airports from Member 6's `ReferenceDataService`. Service-level only; the HTTP endpoint doesn't change. Agreed with Baraa on 8 Nov.
+
 Search: `GET /api/flights/search` has one handler. It searches the outbound leg, and searches the return leg too when `returnDate` is set. The response is `{ outbound, return? }`, confirmed by Ali.
 
 ## 8. Team decisions that are not workbook rules
@@ -194,6 +196,8 @@ Search: `GET /api/flights/search` has one handler. It searches the outbound leg,
 - Search does not check `returnDate >= date`; that rule belongs to Ali (FLT-12a).
 - One `page` value applies to both legs of a round trip; each leg has its own `total` and `totalPages`.
 - Flight details for a deactivated airline show the real cabin data plus `airline.isActive: false`; booking is refused by `assertBookable`.
+- Flight edit (FLT-05): resending the stored airport is not an airport change, so it isn't blocked by bookings.
+- Flight edit (FLT-05): the schedule-change notification is skipped when no passenger has a Confirmed booking; a failure in the passenger lookup is logged like a notify failure, and the edit still returns 200.
 - Airline code format `/^[A-Z0-9]{2,3}$/` and a unique airline code (approved by Member 1).
 - `daysRemaining` uses `floor` (whole days); Kareem's choice, because the workbook does not say how to count days.
 - The duplicate flight-number check uses the local departure date (approved by Member 1: FLT-03 says "same departure date", and FLT-11 also searches by the local date).

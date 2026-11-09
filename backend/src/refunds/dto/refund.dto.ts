@@ -12,7 +12,7 @@ import {
   RefundDocument,
 } from '../schemas/refund.schema';
 
-export class RefundDto {
+export class RefundResponseDto {
   id!: string;
 
   @ApiProperty({ enum: BOOKING_TYPES })
@@ -35,7 +35,7 @@ export class RefundDto {
   updatedAt!: Date;
 }
 
-export function toRefundDto(refund: RefundDocument): RefundDto {
+export function toRefundDto(refund: RefundDocument): RefundResponseDto {
   return {
     id: refund.id,
     bookingType: refund.bookingType,
