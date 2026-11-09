@@ -176,6 +176,12 @@ Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. 
 |---|---|---|
 | BLG-12: the author page of a `DEACTIVATED` user returns 404, because their posts are hidden and they show as "Deleted user". | Member 8 | Member 7 |
 
+**Hotel reservations (Member 5)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| HTL-22: the moderator's reservation list shows each guest's name and email, so the moderator can contact them. A deactivated guest keeps their real name and email there, because a reservation is a booking record, not public content (so `toPublicAuthor` is not used). The workbook says only "(guest, dates, status)". | Member 5 | Member 4 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
