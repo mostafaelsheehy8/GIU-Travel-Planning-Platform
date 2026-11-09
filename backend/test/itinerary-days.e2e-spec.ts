@@ -336,6 +336,8 @@ describe('Itineraries: days (ITN-05, ITN-07, ITN-08, ITN-09)', () => {
         date: '2026-12-30',
         cityId: 'cairo',
         activities: [],
+        budgetEntries: [],
+        transportCosts: [],
       });
     });
 

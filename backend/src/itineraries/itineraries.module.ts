@@ -3,6 +3,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from '../users/users.module';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './activities.service';
+import { BudgetsController } from './budgets.controller';
+import { BudgetsService } from './budgets.service';
 import { ItinerariesController } from './itineraries.controller';
 import {
   REFERENCE_LOOKUP,
@@ -10,7 +12,13 @@ import {
 } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
+import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
+import {
+  TransportCost,
+  TransportCostSchema,
+} from './schemas/transport-cost.schema';
+import { TransportCostsController } from './transport-costs.controller';
 
 /**
  * ITN (Member 7). UsersModule provides the User model, read only for the
@@ -21,13 +29,21 @@ import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
       { name: Activity.name, schema: ActivitySchema },
+      { name: BudgetEntry.name, schema: BudgetEntrySchema },
+      { name: TransportCost.name, schema: TransportCostSchema },
     ]),
     UsersModule,
   ],
-  controllers: [ItinerariesController, ActivitiesController],
+  controllers: [
+    ItinerariesController,
+    ActivitiesController,
+    BudgetsController,
+    TransportCostsController,
+  ],
   providers: [
     ItinerariesService,
     ActivitiesService,
+    BudgetsService,
     // Replaced by an adapter over ReferenceDataService (Member 6) once
     // findCountry and findCity are on develop. Until then: 501.
     { provide: REFERENCE_LOOKUP, useValue: referenceLookupNotIntegrated },
