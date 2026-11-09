@@ -137,10 +137,7 @@ describe('FlightBookingsService cancellation', () => {
 
     const cancelled = await instance.cancelAllForFlight(flightId.toString());
 
-    expect(cancelled).toEqual([
-      confirmed._id.toString(),
-      pending._id.toString(),
-    ]);
+    expect(cancelled).toEqual({ cancelledCount: 2 });
     expect(model.updateOne).toHaveBeenCalledTimes(2);
     expect(inventory.releaseBooked).toHaveBeenCalledTimes(1);
     expect(inventory.releaseHold).toHaveBeenCalledTimes(1);

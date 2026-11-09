@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { FlightsModule } from '../flights/flights.module';
 import { FLIGHT_PAYMENT_TARGET } from '../integration/payment.ports';
@@ -16,7 +16,7 @@ import { ReferenceDataModule } from '../reference-data/reference-data.module';
 
 @Module({
   imports: [
-    FlightsModule,
+    forwardRef(() => FlightsModule),
     ReferenceDataModule,
     MongooseModule.forFeature([
       { name: FlightBooking.name, schema: FlightBookingSchema },

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
@@ -16,6 +17,7 @@ import {
   AdminBookingRow,
   AdminBookingsQuery,
 } from '../integration/integration.ports';
+import { BookingsPort, PassengerCounts } from '../flights/flights.ports';
 import { ProviderPolicy } from '../integration/payment.ports';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { ProviderStatusService } from '../integration/provider-status.service';
@@ -54,10 +56,11 @@ export interface CreateFlightBookingInput {
 export type BookingGroup = 'Upcoming' | 'Past' | 'Cancelled';
 
 @Injectable()
-export class FlightBookingsService implements PaymentTarget {
+export class FlightBookingsService implements PaymentTarget, BookingsPort {
   constructor(
     @InjectModel(FlightBooking.name)
     private readonly bookings: Model<FlightBooking>,
+    @Inject(forwardRef(() => FlightsService))
     private readonly flights: FlightsService,
     private readonly airlines: AirlinesService,
     private readonly providerStatus: ProviderStatusService,
@@ -66,6 +69,28 @@ export class FlightBookingsService implements PaymentTarget {
     @Inject(REFUNDS) private readonly refunds: Refunds,
     @Inject(NOTIFIER) private readonly notifier: NotifierPort,
   ) {}
+
+  async hasAnyBooking(flightId: string): Promise<boolean> {
+    return Boolean(
+      await this.bookings.exists({
+        'segments.flightId': new Types.ObjectId(flightId),
+      }),
+    );
+  }
+
+  async getConfirmedPassengerUserIds(flightId: string): Promise<string[]> {
+    const userIds = await this.bookings
+      .find({
+        'segments.flightId': new Types.ObjectId(flightId),
+        status: 'Confirmed',
+      })
+      .distinct('userId');
+    return userIds.map((userId) => userId.toString());
+  }
+
+  seatsNeeded(passengers: PassengerCounts): number {
+    return passengers.adults + (passengers.children ?? 0);
+  }
 
   async createPendingForUser(
     userId: string,
@@ -668,7 +693,9 @@ export class FlightBookingsService implements PaymentTarget {
     }
   }
 
-  async cancelAllForFlight(flightId: string): Promise<string[]> {
+  async cancelAllForFlight(
+    flightId: string,
+  ): Promise<{ cancelledCount: number }> {
     const matches = await this.bookings.find({
       'segments.flightId': new Types.ObjectId(flightId),
       status: { $in: ['Confirmed', 'Pending Payment'] },
@@ -734,6 +761,6 @@ export class FlightBookingsService implements PaymentTarget {
       );
       cancelled.push(booking._id.toString());
     }
-    return cancelled;
+    return { cancelledCount: cancelled.length };
   }
 }
