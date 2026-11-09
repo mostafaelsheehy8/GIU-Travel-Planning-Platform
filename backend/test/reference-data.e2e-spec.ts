@@ -92,6 +92,32 @@ describe('Reference data (e2e)', () => {
     });
   });
 
+  describe('findCity', () => {
+    it('returns the city with its country code', async () => {
+      expect(await service.findCity('cairo')).toEqual({
+        cityId: 'cairo',
+        name: 'Cairo',
+        countryCode: 'EG',
+      });
+      expect(await service.findCity('new_york')).toEqual({
+        cityId: 'new_york',
+        name: 'New York',
+        countryCode: 'US',
+      });
+    });
+
+    it('returns null for a city that is not in the list', async () => {
+      expect(await service.findCity('alexandria')).toBeNull();
+      expect(await service.findCity('Cairo')).toBeNull();
+      expect(await service.findCity('')).toBeNull();
+    });
+
+    it('ignores a non-string id instead of querying with it', async () => {
+      const injected = { $ne: null } as unknown as string;
+      expect(await service.findCity(injected)).toBeNull();
+    });
+  });
+
   describe('listAirports', () => {
     it('returns the shared page shape, sorted by IATA code', async () => {
       const page = await service.listAirports({ page: 1 });

@@ -20,6 +20,13 @@ export interface AirportView {
   country: { code: string; name: string };
 }
 
+/** A city from Cities.csv, by its official city_id. */
+export interface CityView {
+  cityId: string;
+  name: string;
+  countryCode: string;
+}
+
 export interface SeedSummary {
   collection: string;
   total: number;
@@ -29,7 +36,8 @@ export interface SeedSummary {
 
 /**
  * Read access to the GEN-12 reference data for other modules, and the seed.
- * Member 2 uses findByIata and listAirports (agreed 2026-11-07).
+ * Member 2 uses findByIata and listAirports (agreed 2026-11-07); Member 4
+ * uses findCity for hotel cities (HTL-01).
  */
 @Injectable()
 export class ReferenceDataService {
@@ -69,6 +77,21 @@ export class ReferenceDataService {
       this.airports.countDocuments(filter),
     ]);
     return toPage(await this.toViews(rows), total, query.page);
+  }
+
+  /**
+   * The city with this official city_id, written exactly as in Cities.csv
+   * (e.g. "cairo"), or null if it is not in the list.
+   */
+  async findCity(cityId: string): Promise<CityView | null> {
+    if (typeof cityId !== 'string') return null;
+    const city = await this.cities.findOne({ cityId }).lean();
+    if (!city) return null;
+    return {
+      cityId: city.cityId,
+      name: city.name,
+      countryCode: city.countryCode,
+    };
   }
 
   /** ACC-09, ITN-18: whether a currency code is in the supported list. */
