@@ -118,6 +118,24 @@ describe('Reference data (e2e)', () => {
     });
   });
 
+  describe('findCountry', () => {
+    it('returns the country with its name and currency', async () => {
+      expect(await service.findCountry('EG')).toEqual({
+        code: 'EG',
+        name: 'Egypt',
+        currency: 'EGP',
+      });
+    });
+
+    it('returns null for a code that is not in the list', async () => {
+      expect(await service.findCountry('IT')).toBeNull();
+      expect(await service.findCountry('eg')).toBeNull();
+      expect(
+        await service.findCountry({ $ne: null } as unknown as string),
+      ).toBeNull();
+    });
+  });
+
   describe('listAirports', () => {
     it('returns the shared page shape, sorted by IATA code', async () => {
       const page = await service.listAirports({ page: 1 });

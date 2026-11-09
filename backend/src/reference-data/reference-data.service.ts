@@ -27,6 +27,13 @@ export interface CityView {
   countryCode: string;
 }
 
+/** A country from Countries.csv, by its official code. */
+export interface CountryView {
+  code: string;
+  name: string;
+  currency: string;
+}
+
 export interface SeedSummary {
   collection: string;
   total: number;
@@ -37,7 +44,8 @@ export interface SeedSummary {
 /**
  * Read access to the GEN-12 reference data for other modules, and the seed.
  * Member 2 uses findByIata and listAirports (agreed 2026-11-07); Member 4
- * uses findCity for hotel cities (HTL-01).
+ * uses findCity for hotel cities (HTL-01); Member 5 uses findCity and
+ * findCountry for hotel search (HTL-11).
  */
 @Injectable()
 export class ReferenceDataService {
@@ -91,6 +99,21 @@ export class ReferenceDataService {
       cityId: city.cityId,
       name: city.name,
       countryCode: city.countryCode,
+    };
+  }
+
+  /**
+   * The country with this official code, as in Countries.csv (e.g. "EG"),
+   * or null if it is not in the list.
+   */
+  async findCountry(code: string): Promise<CountryView | null> {
+    if (typeof code !== 'string') return null;
+    const country = await this.countries.findOne({ code }).lean();
+    if (!country) return null;
+    return {
+      code: country.code,
+      name: country.name,
+      currency: country.currency,
     };
   }
 

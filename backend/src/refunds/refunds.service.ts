@@ -54,7 +54,15 @@ export class RefundsService implements Refunds {
     if (amount === 0) return null;
 
     const existing = await this.refunds.findOne({ bookingType, bookingId });
-    if (existing) return toRefundView(existing);
+    if (existing) {
+      // Retry only a request Stripe never accepted (no Stripe refund id);
+      // anything else is returned as it is, so a repeat never refunds twice.
+      if (existing.status === 'Failed' && !existing.stripeRefundId) {
+        const paid = await this.payments.findById(existing.paymentId);
+        if (paid) return this.submit(existing, paid.stripePaymentIntentId);
+      }
+      return toRefundView(existing);
+    }
 
     const payment = await this.payments.findOne({
       bookingType,
@@ -88,19 +96,36 @@ export class RefundsService implements Refunds {
       throw error;
     }
 
+    return this.submit(refund, payment.stripePaymentIntentId);
+  }
+
+  /**
+   * Sends the refund to Stripe and records the result. The idempotency key is
+   * the same for every attempt on a booking, so if Stripe did receive an
+   * earlier attempt, a retry returns that refund instead of a second one.
+   */
+  private async submit(
+    refund: RefundDocument,
+    paymentIntentId: string,
+  ): Promise<RefundView> {
+    const bookingId = refund.bookingId.toString();
     try {
       const stripeRefund = await this.stripe.createRefund({
-        paymentIntentId: payment.stripePaymentIntentId,
-        amount,
-        metadata: { bookingType, bookingId, refundId: refund.id },
-        idempotencyKey: `refund-${bookingType}-${bookingId}`,
+        paymentIntentId,
+        amount: refund.amount,
+        metadata: {
+          bookingType: refund.bookingType,
+          bookingId,
+          refundId: refund.id,
+        },
+        idempotencyKey: `refund-${refund.bookingType}-${bookingId}`,
       });
       refund.stripeRefundId = stripeRefund.id;
       refund.status = toRefundStatus(stripeRefund.status);
     } catch (error) {
       // The booking is already cancelled; record the failure so it shows.
       this.logger.error(
-        `Stripe refund failed for ${bookingType} ${bookingId}: ${(error as Error).message}`,
+        `Stripe refund failed for ${refund.bookingType} ${bookingId}: ${(error as Error).message}`,
       );
       refund.status = 'Failed';
     }

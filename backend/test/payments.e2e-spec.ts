@@ -824,16 +824,30 @@ describe('Payments and policies (e2e)', () => {
       expect(sent.map((n) => n.data.status)).toEqual(['Pending', 'Refunded']);
     });
 
-    it('records Failed when Stripe refuses the refund', async () => {
+    it('records Failed when Stripe refuses the refund, and retries on the next call', async () => {
       const { bookingId } = await paidBooking();
-      stripe.createRefund.mockRejectedValueOnce(new Error('card closed'));
-      const refund = await refunds().issueRefund({
-        bookingType: 'flight',
+      const input = {
+        bookingType: 'flight' as const,
         bookingId,
         amount: 100,
-        reason: 'USER_CANCELLATION',
-      });
-      expect(refund!.status).toBe('Failed');
+        reason: 'USER_CANCELLATION' as const,
+      };
+      stripe.createRefund.mockRejectedValueOnce(new Error('network down'));
+      const failed = await refunds().issueRefund(input);
+      expect(failed!.status).toBe('Failed');
+
+      const retried = await refunds().issueRefund(input);
+      expect(retried).toMatchObject({ id: failed!.id, status: 'Pending' });
+      expect(stripe.createRefund).toHaveBeenCalledTimes(2);
+      const keys = stripe.createRefund.mock.calls.map(
+        (call) =>
+          (call as unknown as [{ idempotencyKey: string }])[0].idempotencyKey,
+      );
+      expect(new Set(keys)).toEqual(new Set([`refund-flight-${bookingId}`]));
+
+      // Accepted by Stripe now, so a third call changes nothing.
+      await refunds().issueRefund(input);
+      expect(stripe.createRefund).toHaveBeenCalledTimes(2);
     });
 
     it('refuses a booking that was never paid, or more than was paid', async () => {
