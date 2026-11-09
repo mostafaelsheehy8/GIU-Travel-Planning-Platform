@@ -29,8 +29,11 @@ export interface Payable {
   totalAmount: number;
   currency: string;
   holdExpiresAt: Date;
-  /** The airline or hotel id, for the provider-active check (ACC-15). */
-  providerId: string;
+  /**
+   * Every airline or hotel in the booking, for the provider-active check
+   * (ACC-15). One for a hotel; two for a round trip on different airlines.
+   */
+  providerIds: string[];
 }
 
 /**
@@ -100,7 +103,12 @@ export interface PaymentTarget {
 export const REFUNDS = Symbol('REFUNDS');
 
 export type RefundStatus = 'Pending' | 'Refunded' | 'Failed';
-export type RefundReason = 'USER_CANCELLATION' | 'PROVIDER_CANCELLATION';
+/**
+ * HOLD_EXPIRED is used by payments only: a payment that Stripe confirms after
+ * the hold ended is refunded in full instead of confirming the booking.
+ */
+export type RefundReason =
+  'USER_CANCELLATION' | 'PROVIDER_CANCELLATION' | 'HOLD_EXPIRED';
 
 export interface RefundView {
   id: string;
