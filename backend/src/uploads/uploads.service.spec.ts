@@ -186,4 +186,43 @@ describe('UploadsService (GEN-08)', () => {
       );
     });
   });
+
+  describe('copy (ITN-21 clones)', () => {
+    it('copies an image to a new, independent file', async () => {
+      const [original] = await service.saveImages([file(PNG, 'a.png')], {
+        kind: 'activity',
+        existingCount: 0,
+      });
+      const copy = await service.copy(original.url);
+
+      expect(copy.id).not.toBe(original.id);
+      expect(copy).toMatchObject({ contentType: 'image/png', size: PNG.length });
+      expect(copy.url).toMatch(/^\/uploads\/activities\/[0-9a-f-]{36}\.png$/);
+      expect(readFileSync(onDisk(copy.url))).toEqual(PNG);
+
+      await service.remove(original.url);
+      expect(existsSync(onDisk(original.url))).toBe(false);
+      expect(existsSync(onDisk(copy.url))).toBe(true);
+    });
+
+    it('returns 404 when the source file is gone', async () => {
+      const [original] = await service.saveImages([file(JPG)], {
+        kind: 'activity',
+        existingCount: 0,
+      });
+      await service.remove(original.url);
+      await expect(service.copy(original.url)).rejects.toThrow(
+        'The image to copy does not exist',
+      );
+    });
+
+    it('refuses a URL it did not create', async () => {
+      await expect(service.copy('/uploads/../.env')).rejects.toThrow(
+        'Not an uploaded image URL',
+      );
+      await expect(service.copy('https://example.com/a.png')).rejects.toThrow(
+        'Not an uploaded image URL',
+      );
+    });
+  });
 });

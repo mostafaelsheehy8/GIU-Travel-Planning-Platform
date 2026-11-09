@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   Injectable,
+  NotFoundException,
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { mkdir, unlink, writeFile } from 'fs/promises';
+import { constants } from 'fs';
+import { copyFile, mkdir, stat, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { uploadsDir } from '../app.setup';
 import {
@@ -140,6 +142,41 @@ export class UploadsService {
         }
       }
     }
+  }
+
+  /**
+   * Copies an uploaded image to a new file in the same folder, for an owner
+   * that must not share files with the original, such as a cloned itinerary
+   * (ITN-21). The copy has its own id and URL, so deleting either one leaves
+   * the other. A URL this service did not create throws; 404 if the source
+   * file is gone.
+   */
+  async copy(url: string): Promise<SavedImage> {
+    const match = UPLOADED_URL.exec(url);
+    if (!match) {
+      throw new Error(`Not an uploaded image URL: ${url}`);
+    }
+    const [, folder, sourceId, ext] = match;
+    const id = randomUUID();
+    const target = join(uploadsDir(), folder, `${id}.${ext}`);
+    try {
+      await copyFile(
+        join(uploadsDir(), folder, `${sourceId}.${ext}`),
+        target,
+        constants.COPYFILE_EXCL,
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new NotFoundException('The image to copy does not exist');
+      }
+      throw error;
+    }
+    return {
+      id,
+      url: `/uploads/${folder}/${id}.${ext}`,
+      contentType: ext === 'png' ? 'image/png' : 'image/jpeg',
+      size: (await stat(target)).size,
+    };
   }
 
   /** True for a URL this service could have created. */

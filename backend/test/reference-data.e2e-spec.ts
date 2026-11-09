@@ -136,6 +136,53 @@ describe('Reference data (e2e)', () => {
     });
   });
 
+  describe('findAirportsByCity', () => {
+    it("returns the city's airports with their details", async () => {
+      expect(await service.findAirportsByCity('london')).toEqual([
+        {
+          iataCode: 'LHR',
+          name: 'Heathrow Airport',
+          timeZone: 'Europe/London',
+          city: { id: 'london', name: 'London' },
+          country: { code: 'GB', name: 'United Kingdom' },
+        },
+      ]);
+    });
+
+    it('returns an empty list for an unknown or invalid city', async () => {
+      expect(await service.findAirportsByCity('alexandria')).toEqual([]);
+      expect(
+        await service.findAirportsByCity({ $ne: null } as unknown as string),
+      ).toEqual([]);
+    });
+  });
+
+  describe('listCities and listCountries', () => {
+    it('return every row, sorted by name', async () => {
+      const cities = await service.listCities();
+      expect(cities).toHaveLength(8);
+      expect(cities[0]).toEqual({
+        cityId: 'cairo',
+        name: 'Cairo',
+        countryCode: 'EG',
+      });
+      expect(cities.map((c) => c.name)).toEqual(
+        [...cities.map((c) => c.name)].sort(),
+      );
+
+      const countries = await service.listCountries();
+      expect(countries).toHaveLength(8);
+      expect(countries[0]).toEqual({
+        code: 'EG',
+        name: 'Egypt',
+        currency: 'EGP',
+      });
+      expect(countries.map((c) => c.name)).toEqual(
+        [...countries.map((c) => c.name)].sort(),
+      );
+    });
+  });
+
   describe('listAirports', () => {
     it('returns the shared page shape, sorted by IATA code', async () => {
       const page = await service.listAirports({ page: 1 });
