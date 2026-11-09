@@ -140,6 +140,42 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | Members 3 and 5 each write their own `BookingActivity` and `AdminBookingsSource`, and Member 1's adapter combines them. Each `list(query)` sorts by `dates.start` descending, then `id`, and returns its full total. For page N, the adapter requests page 1 with page size N x 10 from each source, merges, sorts and cuts out page N. | Members 1, 3, 5 | |
 | Show content authors with `toPublicAuthor(user)` from `backend/src/users/public-author.ts`, using populate with `name status`. Never return an author's email. | Members 5, 7, 8 | |
 
+### Team decisions (2026-11-08)
+
+Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. These are team decisions, not workbook rules.
+
+**Flights and flight bookings**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A deactivated airline's moderator can also create flights and cabins. They stay hidden from search and can't be booked until the airline is reactivated. | Member 2 | Member 3 |
+| A round trip is stored as two flight-booking documents linked by `roundTripGroupId`, but users and admins see one booking: one reference, one payment, one history entry (FLT-25), one e-ticket and one ACC-17 row. | Member 3 | Members 1, 6 |
+| A user cancels a round trip as a whole, using the outbound segment's tier (FLT-12). Cancelling only the return is not allowed. | Member 3 | |
+| If the airline cancels either flight of a round trip, the whole booking is cancelled with a 100% refund (FLT-06). | Members 2, 3 | Member 6 |
+| E-ticket (FLT-23): `GET /api/flight-bookings/:id/e-ticket`, owned by Member 3. The PDF is generated on each request and not stored. Only the owner can download it (404 otherwise), only for Confirmed and Completed bookings (409 otherwise), as `application/pdf` with `Content-Disposition: attachment; filename="e-ticket-<reference>.pdf"`. | Member 3 | |
+
+**Itineraries (Member 7)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Activities have no attraction link (ITN-10). | Member 7 | |
+| Budget and activity amounts are integer minor units: JPY has 0 decimals, the other supported currencies 2. An activity cost is `{ amount, currency }`, with a supported currency. | Member 7 | |
+| Transport mode is one of: flight, train, bus, car, ferry, other. From-city and to-city must differ. | Member 7 | |
+| Day cities don't need to be in the itinerary's countries. Past start dates are allowed. | Member 7 | |
+| Deleting a day also deletes its activities, budgets and transport costs (ITN-07). | Member 7 | |
+| Display currency (ITN-18) is the user's `preferredCurrency`, overridable with `?currency=` (a supported currency, otherwise 400). Guests, and users with neither set, get USD. Rates are fetched once per Cairo day; if the API fails, the last cached rates are used, and with no cached rates the response is 503. | Member 7 | Member 6 |
+| Only `USER` accounts create and clone itineraries (`@Roles(Role.USER)`), because the workbook says "Registered User". | Member 7 | |
+| ITN-25 picks a city group by its number in the itinerary detail. ITN-26 defaults adults to 1, as in `SearchFlightsDto`. | Member 7 | Members 2, 5 |
+| A clone credits its author through `toPublicAuthor`, so a deactivated author shows as "Deleted user". Cloning copies the image files, so the clone is independent (ITN-21). | Member 7 | Member 6 |
+| No text limits beyond the itinerary title's 100 characters. | Member 7 | |
+| `{ "confirm": true }` is sent as the DELETE body, the same as `DELETE /api/users/me`. | Member 7 | |
+
+**Blog (Member 8)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| BLG-12: the author page of a `DEACTIVATED` user returns 404, because their posts are hidden and they show as "Deleted user". | Member 8 | Member 7 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -196,6 +232,72 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 | Member 6 | `Notifications`: `publish`; `AuditLog`: `record` | ACC-15, ACC-16, GEN-01, GEN-07 |
 
 **Admin routes owned elsewhere (Jira GPS-11):** Member 8 owns `/api/admin/reports` and `/api/admin/content`; Member 6 owns `/api/admin/audit-logs`.
+
+### Hotels contract (Member 4)
+
+Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full design is in `docs/api/HOTELS-DESIGN.md`; the code is in `backend/src/hotels/`.
+
+**One controller for `/api/hotels`.** `HotelsController` belongs to Member 4. Member 5's handlers live in it and call his service, with his exported DTOs. Static routes come first: `search` before `:id`, and `:id/rooms/available` before `:id/rooms/:roomId`.
+
+| Method | Path | Owner | Access | Req |
+|---|---|---|---|---|
+| GET | /hotels/search | Member 5 | @Public | HTL-11, HTL-12 |
+| POST | /hotels | Member 4 | @Roles(ADMIN) | HTL-01 |
+| GET | /hotels/:id | Member 5 | @Public | HTL-02 |
+| PATCH | /hotels/:id | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01 |
+| POST, DELETE | /hotels/:id/photos, /hotels/:id/photos/:photoId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-01, GEN-08 |
+| PUT | /hotels/:id/policies | Member 4 | HOTEL_MODERATOR, own hotel | HTL-09, HTL-10 |
+| GET | /hotels/:id/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-08 |
+| GET | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
+| POST | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
+| GET | /hotels/:id/rooms/available | Member 5 | @Public | HTL-15 |
+| PATCH | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
+| DELETE | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-06 |
+| POST | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-04 |
+| PATCH | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
+| GET | /hotels/:id/reservations | Member 5 | @Roles(HOTEL_MODERATOR); his service checks the hotel | HTL-22 |
+| GET | /hotels/:id/reviews | Member 5 | @OptionalAuth | HTL-24 |
+
+The photo routes are added once Member 6's upload service is on `develop`.
+
+**Data and formats.**
+
+- Money is integer USD cents (`pricePerNight`). Cities and countries use the official `cityId` and `countryCode`; a hotel's country is taken from its city.
+- Hotel dates are `YYYY-MM-DD`, and "today" is `todayInPlatformZone()` (Africa/Cairo).
+- **Every hotel range is half-open over nights: `[startDate, endDate)`**, the same as a stay `[checkIn, checkOut)`. Adjacent bookable ranges together cover a stay.
+- A room with no bookable range is not bookable. Inactive rooms and inactive hotels are left out of search.
+- Hotel policy: `{ checkInTime, checkOutTime, cancellationTiers }`. Times are `"HH:mm"` (24-hour, hotel local time) or `null` until set. Tiers are `{ daysBefore, refundPercent }`: `daysBefore` is an integer ≥ 0 and unique, and `refundPercent` is 0 to 100 and may have decimals. No tiers means a 0% refund. Member 5 picks the tier with Member 2's `refundPercent()` (FLT-09 rule) and rounds the amount down to whole cents.
+
+**What Member 4 provides.**
+
+| To | Method | Notes |
+|---|---|---|
+| Member 1 | `HotelsService.findById(id)` | The hotel including `isActive`, or `null` (also for a malformed id) |
+| Member 1 | `HotelsService.setActive(id, isActive)` | `'changed'`, `'unchanged'` or `'not_found'` |
+| Member 5 | `HotelsService.findById(id)` | Profile, photos, amenities and policy for HTL-02 |
+| Member 5 | `findSearchableHotels`, `findRooms`, `findRoomsForHotels`, `getPolicy` | Active hotels and rooms only, with `availability[]` and `blocks[]` |
+
+**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; each returns 501 until the owner's code is on `develop`).
+
+| From | Token | Methods |
+|---|---|---|
+| Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` |
+| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` |
+
+**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
+
+**Team decisions for hotels** (not workbook rules):
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Removing bookable nights is refused over a Confirmed reservation or an unexpired hold. HTL-05 only names Confirmed; this matches HTL-06. | Members 4, 5 | |
+| Unblocking dates and reactivating rooms are allowed. | Member 4 | |
+| Deactivating a room checks reservations from today on, with no end date. | Member 4 | Member 5 |
+| New bookable ranges, blocks and removals cannot start before today. | Member 4 | |
+| HTL-08 shows at most 92 nights per request (400 above that). Besides Available, Booked and Blocked, it shows `Not bookable`, and `Booked` with `reservationStatus: 'Pending Payment'` and `reference: null` for an unexpired hold. | Members 4, 5 | |
+| Room names are unique per hotel, ignoring case. Room type and amenities are free text. Beds and occupancy are integers ≥ 1. Star class is an integer from 1 to 5. Hotel names need not be unique. | Member 4 | |
+| Admins create hotels; only the hotel's moderator edits it. A deactivated hotel's moderator can still edit it. | Members 1, 4 | |
+| Lowering a room's occupancy is allowed; existing reservations keep their own copy of the room. | Members 4, 5 | |
 
 
 ## 8. Updated project-description clarifications (2026-11-04)

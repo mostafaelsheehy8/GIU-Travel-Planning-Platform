@@ -1,23 +1,25 @@
-import {
-  Global,
-  Logger,
-  Module,
-  NotImplementedException,
-} from '@nestjs/common';
+import { Global, Module, NotImplementedException } from '@nestjs/common';
+import { AuditLogModule } from '../audit-log/audit-log.module';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { FlightsModule } from '../flights/flights.module';
+import { HotelsModule } from '../hotels/hotels.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
+import { ReferenceDataService } from '../reference-data/reference-data.service';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
   AdminBookingsSource,
-  AuditLog,
   BOOKING_ACTIVITY,
   BookingActivity,
   CURRENCY_CATALOG,
   CurrencyCatalog,
   NOTIFICATIONS,
-  Notifications,
   PROVIDER_DIRECTORY,
-  ProviderDirectory,
 } from './integration.ports';
+import { NOTIFIER } from './payment.ports';
+import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
 const notIntegrated = (what: string, owner: string) => () => {
@@ -26,43 +28,44 @@ const notIntegrated = (what: string, owner: string) => () => {
 
 /*
  * Temporary defaults until the owning modules exist. Anything an access or
- * business decision depends on fails with 501 rather than guessing an answer;
- * write-only events are logged so that they stay visible.
+ * business decision depends on fails with 501 rather than guessing an answer.
  */
-const currencyCatalog: CurrencyCatalog = {
-  isSupported: notIntegrated('Supported currency list', 'Member 6'),
-};
 const bookingActivity: BookingActivity = {
   hasUpcomingConfirmedBookings: notIntegrated('Booking check', 'Members 3, 5'),
 };
 const adminBookings: AdminBookingsSource = {
   list: notIntegrated('Admin booking list', 'Members 3, 5'),
 };
-const providerDirectory: ProviderDirectory = {
-  exists: notIntegrated('Provider lookup', 'Members 2, 4'),
-  isActive: notIntegrated('Provider status', 'Members 2, 4'),
-  setActive: notIntegrated('Provider activation', 'Members 2, 4'),
-};
-
-const logger = new Logger('Integration');
-const notifications: Notifications = {
-  publish: async (event) =>
-    logger.warn(`Notification: ${JSON.stringify(event)}`),
-};
-const auditLog: AuditLog = {
-  record: async (entry) => logger.warn(`Audit: ${JSON.stringify(entry)}`),
-};
 
 const providers = [
-  { provide: CURRENCY_CATALOG, useValue: currencyCatalog },
+  // Member 6: GEN-12 currencies, GEN-01 notifications, GEN-07 audit log.
+  {
+    provide: CURRENCY_CATALOG,
+    inject: [ReferenceDataService],
+    useFactory: (reference: ReferenceDataService): CurrencyCatalog => ({
+      isSupported: (code) => reference.isSupportedCurrency(code),
+    }),
+  },
+  { provide: NOTIFICATIONS, useExisting: NotificationsService },
+  { provide: NOTIFIER, useExisting: NotificationsService },
+  { provide: AUDIT_LOG, useExisting: AuditLogService },
   { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
   { provide: ADMIN_BOOKINGS, useValue: adminBookings },
-  { provide: PROVIDER_DIRECTORY, useValue: providerDirectory },
-  { provide: NOTIFICATIONS, useValue: notifications },
-  { provide: AUDIT_LOG, useValue: auditLog },
+  // Members 2 and 4: airlines and hotels (ACC-13, ACC-15).
+  { provide: PROVIDER_DIRECTORY, useClass: ProviderDirectoryAdapter },
   ProviderStatusService,
 ];
 
 @Global()
-@Module({ providers, exports: providers })
+@Module({
+  imports: [
+    ReferenceDataModule,
+    NotificationsModule,
+    AuditLogModule,
+    FlightsModule,
+    HotelsModule,
+  ],
+  providers,
+  exports: providers,
+})
 export class IntegrationModule {}

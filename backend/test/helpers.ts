@@ -70,7 +70,10 @@ export async function createTestContext(
   }
   const moduleRef = await builder.compile();
 
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication({
+    logger: false,
+    rawBody: true,
+  });
   configureApp(app);
   await app.init();
 

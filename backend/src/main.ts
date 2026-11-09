@@ -5,7 +5,8 @@ import { configureApp } from './app.setup';
 import { ACCESS_COOKIE } from './auth/cookies';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: Stripe webhook signatures are checked against the exact bytes sent (PAY-01).
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   configureApp(app);
 
