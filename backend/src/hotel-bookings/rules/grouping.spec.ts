@@ -9,31 +9,31 @@ describe('historyGroup (HTL-20)', () => {
   it('puts a future Confirmed stay in Upcoming', () => {
     expect(
       historyGroup({ status: 'Confirmed', checkOut: '2026-12-20' }, today, now),
-    ).toBe('upcoming');
+    ).toBe('Upcoming');
   });
 
   it('keeps a stay in progress in Upcoming, including on the check-out day', () => {
     expect(
       historyGroup({ status: 'Confirmed', checkOut: '2026-12-12' }, today, now),
-    ).toBe('upcoming');
+    ).toBe('Upcoming');
     expect(
       historyGroup({ status: 'Confirmed', checkOut: today }, today, now),
-    ).toBe('upcoming');
+    ).toBe('Upcoming');
   });
 
   it('moves a Confirmed stay to Past the day after check-out', () => {
     expect(
       historyGroup({ status: 'Confirmed', checkOut: '2026-12-09' }, today, now),
-    ).toBe('past');
+    ).toBe('Past');
   });
 
   it('puts Completed in Past and Cancelled in Cancelled', () => {
     expect(
       historyGroup({ status: 'Completed', checkOut: '2026-12-01' }, today, now),
-    ).toBe('past');
+    ).toBe('Past');
     expect(
       historyGroup({ status: 'Cancelled', checkOut: '2026-12-20' }, today, now),
-    ).toBe('cancelled');
+    ).toBe('Cancelled');
   });
 
   it('shows Pending Payment in Upcoming only while the hold is active', () => {
@@ -42,7 +42,7 @@ describe('historyGroup (HTL-20)', () => {
       checkOut: '2026-12-20',
     };
     expect(historyGroup({ ...pending, holdExpiresAt: later }, today, now)).toBe(
-      'upcoming',
+      'Upcoming',
     );
     expect(
       historyGroup({ ...pending, holdExpiresAt: earlier }, today, now),

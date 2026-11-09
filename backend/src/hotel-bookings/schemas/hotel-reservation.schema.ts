@@ -177,6 +177,16 @@ export class HotelReservation {
   @Prop()
   cancelledAt?: Date;
 
+  /**
+   * HTL-21: the refund worked out when the user cancelled (USD cents and the
+   * tier's percentage), kept so a retried refund uses the same amount.
+   */
+  @Prop({ min: 0, validate: wholeNumber })
+  refundAmount?: number;
+
+  @Prop({ min: 0, max: 100 })
+  refundPercent?: number;
+
   createdAt!: Date;
   updatedAt!: Date;
 }
