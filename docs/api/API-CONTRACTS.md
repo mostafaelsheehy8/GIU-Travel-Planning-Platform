@@ -182,6 +182,35 @@ Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. 
 |---|---|---|
 | HTL-22: the moderator's reservation list shows each guest's name and email, so the moderator can contact them. A deactivated guest keeps their real name and email there, because a reservation is a booking record, not public content (so `toPublicAuthor` is not used). The workbook says only "(guest, dates, status)". | Member 5 | Member 4 |
 
+### Team decisions (2026-11-10)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. These are team decisions, not workbook rules.
+
+**Itinerary activities (ITN-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Name and description are required; only time and cost are optional. | Member 7 | |
+| Deleting an activity needs no `{ "confirm": true }`. ITN-10 does not ask for confirmation, and it is not in the confirm list above. The GEN-03 dialog is frontend work. | Member 7 | |
+| A day's activities are ordered by time, earliest first; activities with no time come last. | Member 7 | |
+| An activity can't be moved to another day. The owner deletes it and adds it to the other day. | Member 7 | |
+| When editing, `time: null` or `cost: null` removes that optional value. Responses return `time: null` and `cost: null` instead of leaving the fields out. | Member 7 | |
+| Deleting a day or an itinerary also deletes its activities (ITN-07), including Member 8's moderation delete. | Member 7 | Member 8 |
+
+**Itinerary budgets and transport costs (ITN-14, ITN-16, ITN-09)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A budget entry has only category, amount (non-negative) and currency, with no note. A day can have any number of entries in the same category. | Member 7 | |
+| Deleting a budget entry or a transport cost needs no `{ "confirm": true }`, the same as activities. | Member 7 | |
+| A budget entry can't be moved to another day. A transport cost's day can be changed when editing, because ITN-16 lists "day" as one of its fields. | Member 7 | |
+| Transport cities are any two different reference cities. They don't have to be cities of the itinerary's days. | Member 7 | |
+| `GET /api/itineraries/:id/budget-summary` returns totals per currency. The ITN-18 PR adds totals converted to the display currency, with the rate date. | Member 7 | Member 6 |
+| The breakdown by category has five lines: food, accommodation, in-city transport, activities (budget entries plus activity costs) and intercity transport. | Member 7 | |
+| Budget entries are listed under each day in both the budget summary and the itinerary detail. The ITN-09 group subtotal is in the budget summary only. | Member 7 | |
+| Values are lowercase: `food`, `accommodation`, `in_city_transport`, `activities`, and the transport modes `flight`, `train`, `bus`, `car`, `ferry`, `other`. | Member 7 | |
+| Deleting a day or an itinerary also deletes its budget entries and transport costs. | Member 7 | Member 8 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
