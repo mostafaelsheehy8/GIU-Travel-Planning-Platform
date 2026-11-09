@@ -19,14 +19,35 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  OptionalAuth,
+  Public,
+  Roles,
+} from '../auth/decorators';
 import {
   ApiErrors,
   NOT_ADMIN,
   NOT_INTEGRATED,
   NOT_LOGGED_IN,
 } from '../common/api-errors';
+import { PageQueryDto } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
+import {
+  FreeRoomsPageDto,
+  FreeRoomsQueryDto,
+  HotelDetailsDto,
+  HotelDetailsQueryDto,
+} from '../hotel-bookings/dto/hotel-details.dto';
+import {
+  ModeratorReservationsPageDto,
+  ModeratorReservationsQueryDto,
+} from '../hotel-bookings/dto/hotel-reservations-for-moderator.dto';
+import { HotelReviewsPageDto } from '../hotel-bookings/dto/hotel-review.dto';
+import { HotelDetailsService } from '../hotel-bookings/hotel-details.service';
+import { HotelModeratorViewService } from '../hotel-bookings/hotel-moderator-view.service';
+import { HotelReviewsService } from '../hotel-bookings/hotel-reviews.service';
 import { Role } from '../users/user.enums';
 import {
   AddAvailabilityDto,
@@ -36,7 +57,7 @@ import {
 } from './dto/availability.dto';
 import {
   CreateHotelDto,
-  HotelPolicyDto,
+  HotelPolicyInputDto,
   HotelPolicyResponseDto,
   HotelResponseDto,
   toHotelResponse,
@@ -59,8 +80,8 @@ const NOT_OWN_HOTEL =
 
 /**
  * The single controller for /api/hotels. Member 5's GET routes (search, :id,
- * rooms/available, reservations, reviews) are added here too, calling his
- * service; static routes go before :id. See docs/api/HOTELS-DESIGN.md section 5.
+ * rooms/available, reservations, reviews) are here too, calling his services;
+ * static routes go before :id. See docs/api/HOTELS-DESIGN.md section 5.
  */
 @ApiTags('Hotels')
 @Controller('hotels')
@@ -69,6 +90,10 @@ export class HotelsController {
     private readonly hotels: HotelsService,
     private readonly rooms: RoomsService,
     private readonly inventory: RoomInventoryService,
+    // Member 5's services, from HotelBookingsModule (imported with forwardRef).
+    private readonly details: HotelDetailsService,
+    private readonly moderatorView: HotelModeratorViewService,
+    private readonly reviewsService: HotelReviewsService,
   ) {}
 
   @Post()
@@ -111,6 +136,76 @@ export class HotelsController {
     return toHotelResponse(await this.hotels.update(user, id, dto));
   }
 
+  // Member 5's GET routes (HTL-02, HTL-22, HTL-24). His services check access
+  // and that the hotel exists (404 before 403). GET /hotels/search goes above
+  // every :id route when it is added.
+
+  @Get(':id')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'Hotel details (HTL-02)',
+    description:
+      'Open to guests. Profile, photos, policy and reviews. With both checkIn and checkOut, also the rooms free for that stay. Hidden reviews are shown only to their author and admins. A deactivated hotel is returned with isActive false and no available rooms.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiOkResponse({ type: HotelDetailsDto })
+  @ApiErrors({
+    400: 'Invalid id, a date not in YYYY-MM-DD, only one of checkIn and checkOut, or checkOut not after checkIn',
+    404: 'Hotel not found',
+  })
+  hotelDetails(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: HotelDetailsQueryDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ): Promise<HotelDetailsDto> {
+    return this.details.details(id, query, user);
+  }
+
+  @Get(':id/reservations')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: "View this hotel's reservations (HTL-22)",
+    description:
+      'Only the moderator assigned to this hotel. Optional status filter; every status without it. Newest stay first, 10 per page. reference is null until the reservation is Confirmed.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiOkResponse({ type: ModeratorReservationsPageDto })
+  @ApiErrors({
+    400: 'Invalid id, status or page',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found',
+  })
+  reservations(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ModeratorReservationsQueryDto,
+  ): Promise<ModeratorReservationsPageDto> {
+    return this.moderatorView.listForHotel(user, id, query);
+  }
+
+  @Get(':id/reviews')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: "A hotel's reviews (HTL-24)",
+    description:
+      'Open to guests. Newest first, 10 per page. Hidden reviews are shown only to their author and admins.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiOkResponse({ type: HotelReviewsPageDto })
+  @ApiErrors({
+    400: 'Invalid id or page',
+    404: 'Hotel not found',
+  })
+  reviews(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: PageQueryDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ): Promise<HotelReviewsPageDto> {
+    return this.reviewsService.listForHotel(id, query.page, user);
+  }
+
   @Put(':id/policies')
   @Roles(Role.HOTEL_MODERATOR)
   @ApiCookieAuth()
@@ -130,7 +225,7 @@ export class HotelsController {
   async setPolicy(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseObjectIdStringPipe) id: string,
-    @Body() dto: HotelPolicyDto,
+    @Body() dto: HotelPolicyInputDto,
   ): Promise<HotelPolicyResponseDto> {
     const policy = await this.hotels.setPolicy(user, id, dto);
     return {
@@ -158,7 +253,6 @@ export class HotelsController {
     401: NOT_LOGGED_IN,
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found',
-    501: NOT_INTEGRATED,
   })
   roomStatus(
     @CurrentUser() user: AuthenticatedUser,
@@ -174,8 +268,27 @@ export class HotelsController {
     );
   }
 
-  // Member 5's GET :id/rooms/available must be declared before any
-  // GET :id/rooms/:roomId route, if one is added later.
+  // Member 5 (HTL-15). Declared before every :id/rooms/:roomId route, so
+  // "available" is never read as a room id.
+  @Get(':id/rooms/available')
+  @Public()
+  @ApiOperation({
+    summary: 'Rooms free for a stay (HTL-15)',
+    description:
+      'Open to guests. Rooms free for every night of [checkIn, checkOut), with the price for the whole stay. A deactivated hotel has none. 10 per page.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiOkResponse({ type: FreeRoomsPageDto })
+  @ApiErrors({
+    400: 'Invalid id or page, a date not in YYYY-MM-DD, or checkOut not after checkIn',
+    404: 'Hotel not found',
+  })
+  freeRooms(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: FreeRoomsQueryDto,
+  ): Promise<FreeRoomsPageDto> {
+    return this.details.listFreeRooms(id, query);
+  }
 
   @Get(':id/rooms')
   @Roles(Role.HOTEL_MODERATOR)
@@ -245,7 +358,6 @@ export class HotelsController {
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found, or the room is not in this hotel',
     409: 'Deactivation refused: the room has a Confirmed reservation or an unexpired hold from today on',
-    501: NOT_INTEGRATED,
   })
   async updateRoom(
     @CurrentUser() user: AuthenticatedUser,
@@ -281,7 +393,6 @@ export class HotelsController {
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found, or the room is not in this hotel',
     409: 'The room has been reserved before',
-    501: NOT_INTEGRATED,
   })
   deleteRoom(
     @CurrentUser() user: AuthenticatedUser,
@@ -336,7 +447,6 @@ export class HotelsController {
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found, the room is not in this hotel, or the block is not in this room',
     409: 'A reservation, a hold or another block has one of the nights, or the room was changed at the same time',
-    501: NOT_INTEGRATED,
   })
   async updateAvailability(
     @CurrentUser() user: AuthenticatedUser,

@@ -6,11 +6,11 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
-import { HotelsModule } from './hotels.module';
+import { CITY_LOOKUP, cityLookupNotIntegrated } from './hotels.ports';
 import { HotelsService } from './hotels.service';
 import { RoomsService } from './rooms.service';
-import { Hotel } from './schemas/hotel.schema';
-import { Room } from './schemas/room.schema';
+import { Hotel, HotelSchema } from './schemas/hotel.schema';
+import { Room, RoomSchema } from './schemas/room.schema';
 
 // The read methods Member 5 uses for search and booking (HOTELS-DESIGN.md section 8).
 describe('Hotel read methods for Member 5', () => {
@@ -23,8 +23,20 @@ describe('Hotel read methods for Member 5', () => {
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
+    // Only these services, not HotelsModule, which also loads Member 5's module.
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), HotelsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        MongooseModule.forFeature([
+          { name: Hotel.name, schema: HotelSchema },
+          { name: Room.name, schema: RoomSchema },
+        ]),
+      ],
+      providers: [
+        HotelsService,
+        RoomsService,
+        { provide: CITY_LOOKUP, useValue: cityLookupNotIntegrated },
+      ],
     }).compile();
     hotelsService = moduleRef.get(HotelsService);
     roomsService = moduleRef.get(RoomsService);
