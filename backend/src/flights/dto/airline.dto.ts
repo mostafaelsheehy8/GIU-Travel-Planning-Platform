@@ -92,7 +92,7 @@ export class UpdateAirlineFormDto {
 }
 
 /** FLT-09. */
-export class CancellationTierDto {
+export class AirlineCancellationTierDto {
   /** Whole days before departure; 0 or more. */
   @IsInt()
   @Min(0)
@@ -109,10 +109,11 @@ export class CancellationTierDto {
 export class CancellationPolicyDto {
   @IsArray()
   @ArrayUnique(
-    (tier: CancellationTierDto | null | undefined) => tier?.daysBeforeDeparture,
+    (tier: AirlineCancellationTierDto | null | undefined) =>
+      tier?.daysBeforeDeparture,
     { message: 'Each daysBeforeDeparture threshold can be used only once' },
   )
   @ValidateNested({ each: true })
-  @Type(() => CancellationTierDto)
-  tiers!: CancellationTierDto[];
+  @Type(() => AirlineCancellationTierDto)
+  tiers!: AirlineCancellationTierDto[];
 }
