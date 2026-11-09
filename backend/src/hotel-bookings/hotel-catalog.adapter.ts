@@ -3,6 +3,7 @@ import { HotelsService } from '../hotels/hotels.service';
 import { RoomsService } from '../hotels/rooms.service';
 import {
   CatalogHotel,
+  CatalogHotelProfile,
   CatalogPolicy,
   CatalogRoom,
   HotelCatalog,
@@ -25,6 +26,39 @@ export class HotelCatalogAdapter implements HotelCatalog {
     const hotel = await this.hotels.findById(hotelId);
     if (!hotel) return null;
     return { id: hotel.id, name: hotel.name, isActive: hotel.isActive };
+  }
+
+  /** HTL-02: the profile, photos, amenities and policy, or null. */
+  async getProfile(hotelId: string): Promise<CatalogHotelProfile | null> {
+    const hotel = await this.hotels.findById(hotelId);
+    if (!hotel) return null;
+    return {
+      id: hotel.id,
+      name: hotel.name,
+      isActive: hotel.isActive,
+      address: hotel.address,
+      cityId: hotel.cityId,
+      countryCode: hotel.countryCode,
+      description: hotel.description ?? null,
+      starClass: hotel.starClass,
+      amenities: [...hotel.amenities],
+      // Each photo is a subdocument with its own _id (Member 4's photo routes
+      // use it), which HotelPhoto does not declare.
+      photos: hotel.photos.map((photo) => ({
+        id: String((photo as typeof photo & { _id: unknown })._id),
+        url: photo.url,
+      })),
+      policy: {
+        checkInTime: hotel.policy?.checkInTime ?? null,
+        checkOutTime: hotel.policy?.checkOutTime ?? null,
+        cancellationTiers: (hotel.policy?.cancellationTiers ?? []).map(
+          (tier) => ({
+            daysBefore: tier.daysBefore,
+            refundPercent: tier.refundPercent,
+          }),
+        ),
+      },
+    };
   }
 
   /** The hotel's active rooms (Member 4 leaves inactive rooms out). */

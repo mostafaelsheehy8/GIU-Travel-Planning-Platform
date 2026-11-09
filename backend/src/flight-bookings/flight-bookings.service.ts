@@ -4,6 +4,8 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  NotImplementedException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -66,8 +68,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     private readonly providerStatus: ProviderStatusService,
     private readonly inventory: SeatInventoryService,
     private readonly passengerValidation: PassengerValidationService,
-    @Inject(REFUNDS) private readonly refunds: Refunds,
     @Inject(NOTIFIER) private readonly notifier: NotifierPort,
+    @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
   ) {}
 
   async hasAnyBooking(flightId: string): Promise<boolean> {
@@ -677,6 +679,9 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         ),
       );
       if (candidate.status === 'Confirmed') {
+        if (!this.refunds) {
+          throw new NotImplementedException('Refunds are not integrated yet');
+        }
         await this.refunds.issueRefund({
           bookingType: 'flight',
           bookingId: candidate._id.toString(),
@@ -747,6 +752,9 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         ),
       );
       if (booking.status === 'Confirmed') {
+        if (!this.refunds) {
+          throw new NotImplementedException('Refunds are not integrated yet');
+        }
         await this.refunds.issueRefund({
           bookingType: 'flight',
           bookingId: booking._id.toString(),

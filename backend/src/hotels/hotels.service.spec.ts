@@ -8,9 +8,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { CITY_LOOKUP, cityLookupNotIntegrated } from './hotels.ports';
-import { HotelsModule } from './hotels.module';
 import { HotelsService } from './hotels.service';
-import { Hotel } from './schemas/hotel.schema';
+import { Hotel, HotelSchema } from './schemas/hotel.schema';
 
 const CAIRO = { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' };
 
@@ -25,12 +24,14 @@ describe('HotelsService', () => {
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
+    // Only this service, not HotelsModule, which also loads Member 5's module.
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), HotelsModule],
-    })
-      .overrideProvider(CITY_LOOKUP)
-      .useValue(cities)
-      .compile();
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        MongooseModule.forFeature([{ name: Hotel.name, schema: HotelSchema }]),
+      ],
+      providers: [HotelsService, { provide: CITY_LOOKUP, useValue: cities }],
+    }).compile();
     service = moduleRef.get(HotelsService);
     hotels = moduleRef.get(getModelToken(Hotel.name));
     await hotels.init();

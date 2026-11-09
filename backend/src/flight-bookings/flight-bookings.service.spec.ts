@@ -58,8 +58,8 @@ describe('FlightBookingsService cancellation', () => {
       {} as never,
       inventory as never,
       {} as never,
-      refunds as never,
       notifier as never,
+      refunds as never,
     );
     return { instance, model, inventory, refunds, notifier };
   }

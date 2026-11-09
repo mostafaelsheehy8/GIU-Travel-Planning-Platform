@@ -21,6 +21,7 @@ import {
   HOTEL_CATALOG,
 } from './hotel-catalog.port';
 import { HotelReservationsService } from './hotel-reservations.service';
+import { HISTORY_GROUPS, historyGroup } from './rules/grouping';
 import { HotelReservation } from './schemas/hotel-reservation.schema';
 import { RoomNightLock } from './schemas/room-night-lock.schema';
 import { fakeIntegrationModule } from '../../test/hotel-bookings/fake-integration.module';
@@ -497,6 +498,233 @@ describe('HotelReservationsService.hold (HTL-16, HTL-18)', () => {
 
       expect(catalog.findRooms).not.toHaveBeenCalled();
       expect(await reservations.countDocuments()).toBe(0);
+    });
+  });
+
+  describe('history (HTL-20)', () => {
+    const otherUser = new Types.ObjectId();
+
+    /** A reservation saved directly, for states a hold cannot produce. */
+    const saved = (overrides: Record<string, unknown> = {}) =>
+      reservations.create({
+        userId: new Types.ObjectId(user.id),
+        hotelId: new Types.ObjectId(hotelId),
+        hotelName: 'Nile View',
+        checkIn: '2026-12-01',
+        checkOut: '2026-12-04',
+        status: 'Confirmed',
+        reference: null,
+        holdExpiresAt: NOW,
+        rooms: [
+          {
+            roomId: new Types.ObjectId(),
+            name: '101',
+            type: 'Double',
+            beds: 2,
+            pricePerNight: 10000,
+            adults: 2,
+            childAges: [5],
+          },
+        ],
+        totalAmount: 30000,
+        policy: {
+          checkInTime: '14:00',
+          checkOutTime: '12:00',
+          cancellationTiers: [{ daysBefore: 7, refundPercent: 50 }],
+        },
+        ...overrides,
+      });
+
+    /** Today in Cairo is 2026-11-08 at NOW. */
+    const cases = {
+      future: { checkIn: '2026-12-01', checkOut: '2026-12-04' },
+      inProgress: { checkIn: '2026-11-06', checkOut: '2026-11-10' },
+      checkOutToday: { checkIn: '2026-11-05', checkOut: '2026-11-08' },
+      endedYesterday: { checkIn: '2026-11-01', checkOut: '2026-11-07' },
+      completed: {
+        status: 'Completed',
+        checkIn: '2026-10-01',
+        checkOut: '2026-10-03',
+      },
+      cancelled: { status: 'Cancelled', cancelledAt: NOW },
+      activeHold: {
+        status: 'Pending Payment',
+        holdExpiresAt: new Date(NOW.getTime() + 5 * MINUTE),
+      },
+      endedHold: {
+        status: 'Pending Payment',
+        holdExpiresAt: new Date(NOW.getTime() - MINUTE),
+      },
+      expired: { status: 'Expired' },
+      otherUsers: { userId: otherUser },
+    };
+
+    const saveAll = async () => {
+      const ids: Record<string, string> = {};
+      for (const [name, overrides] of Object.entries(cases)) {
+        ids[name] = (await saved(overrides)).id;
+      }
+      return ids;
+    };
+
+    const idsIn = async (group: 'Upcoming' | 'Past' | 'Cancelled') =>
+      (await service.listForUser(user.id, group, 1, NOW)).data
+        .map((row) => row.id)
+        .sort();
+
+    it('puts each reservation in the right group', async () => {
+      const ids = await saveAll();
+
+      expect(await idsIn('Upcoming')).toEqual(
+        [ids.future, ids.inProgress, ids.checkOutToday, ids.activeHold].sort(),
+      );
+      expect(await idsIn('Past')).toEqual(
+        [ids.endedYesterday, ids.completed].sort(),
+      );
+      expect(await idsIn('Cancelled')).toEqual([ids.cancelled]);
+    });
+
+    it('lists exactly what historyGroup says, for every case', async () => {
+      await saveAll();
+      const today = '2026-11-08';
+      const mine = await reservations.find({
+        userId: new Types.ObjectId(user.id),
+      });
+
+      for (const group of HISTORY_GROUPS) {
+        const expected = mine
+          .filter((r) => historyGroup(r, today, NOW) === group)
+          .map((r) => r.id)
+          .sort();
+        expect(await idsIn(group)).toEqual(expected);
+      }
+    });
+
+    it('never lists Expired, ended holds or other users', async () => {
+      const ids = await saveAll();
+      const all = [
+        ...(await idsIn('Upcoming')),
+        ...(await idsIn('Past')),
+        ...(await idsIn('Cancelled')),
+      ];
+
+      expect(all).not.toContain(ids.expired);
+      expect(all).not.toContain(ids.endedHold);
+      expect(all).not.toContain(ids.otherUsers);
+    });
+
+    it('shows reference, hotel, rooms, dates, guests, total and status', async () => {
+      await saved({ reference: 'HTL-AB12CD', confirmedAt: NOW });
+
+      const [row] = (await service.listForUser(user.id, 'Upcoming', 1, NOW))
+        .data;
+
+      expect(row).toMatchObject({
+        reference: 'HTL-AB12CD',
+        status: 'Confirmed',
+        hotelId,
+        hotelName: 'Nile View',
+        checkIn: '2026-12-01',
+        checkOut: '2026-12-04',
+        nights: 3,
+        rooms: [{ name: '101', adults: 2, childAges: [5] }],
+        totalAmount: 30000,
+        currency: 'USD',
+        holdExpiresAt: null,
+      });
+    });
+
+    it('shows the hold end time only for Pending Payment', async () => {
+      const holdEnd = new Date(NOW.getTime() + 5 * MINUTE);
+      await saved({ status: 'Pending Payment', holdExpiresAt: holdEnd });
+
+      const [row] = (await service.listForUser(user.id, 'Upcoming', 1, NOW))
+        .data;
+
+      expect(row).toMatchObject({ reference: null, holdExpiresAt: holdEnd });
+    });
+
+    it('pages 10 at a time, newest stay first', async () => {
+      for (let day = 1; day <= 25; day += 1) {
+        const date = `2027-01-${String(day).padStart(2, '0')}`;
+        await saved({
+          checkIn: date,
+          checkOut: `2027-02-${String(day).padStart(2, '0')}`,
+        });
+      }
+
+      const first = await service.listForUser(user.id, 'Upcoming', 1, NOW);
+      const last = await service.listForUser(user.id, 'Upcoming', 3, NOW);
+
+      expect(first).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 25,
+        totalPages: 3,
+      });
+      expect(first.data.map((r) => r.checkIn).slice(0, 2)).toEqual([
+        '2027-01-25',
+        '2027-01-24',
+      ]);
+      expect(last.data.map((r) => r.checkIn)).toEqual([
+        '2027-01-05',
+        '2027-01-04',
+        '2027-01-03',
+        '2027-01-02',
+        '2027-01-01',
+      ]);
+    });
+
+    it('returns an empty page when there is nothing', async () => {
+      expect(await service.listForUser(user.id, 'Past', 1, NOW)).toEqual({
+        data: [],
+        page: 1,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+      });
+    });
+
+    describe('details', () => {
+      it('returns the full reservation with its policy and dates', async () => {
+        const reservation = await saved({
+          reference: 'HTL-AB12CD',
+          confirmedAt: NOW,
+          paymentId: 'pay_1',
+        });
+
+        expect(
+          await service.getOwned(user.id, reservation.id, NOW),
+        ).toMatchObject({
+          id: reservation.id,
+          reference: 'HTL-AB12CD',
+          status: 'Confirmed',
+          policy: {
+            checkInTime: '14:00',
+            checkOutTime: '12:00',
+            cancellationTiers: [{ daysBefore: 7, refundPercent: 50 }],
+          },
+          confirmedAt: NOW,
+          cancelledAt: null,
+        });
+      });
+
+      it.each(['otherUsers', 'expired', 'endedHold'] as const)(
+        'returns 404 for the %s case',
+        async (name) => {
+          const reservation = await saved(cases[name]);
+
+          await expect(
+            service.getOwned(user.id, reservation.id, NOW),
+          ).rejects.toBeInstanceOf(NotFoundException);
+        },
+      );
+
+      it('returns 404 for an unknown id', async () => {
+        await expect(
+          service.getOwned(user.id, new Types.ObjectId().toHexString(), NOW),
+        ).rejects.toBeInstanceOf(NotFoundException);
+      });
     });
   });
 

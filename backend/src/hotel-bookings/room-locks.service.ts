@@ -54,6 +54,25 @@ export class RoomLocksService {
     await this.locks.insertMany(docs, { session, ordered: true });
   }
 
+  /**
+   * HTL-11, HTL-15: the rooms that have at least one of these nights taken by
+   * a lock that still counts (a Confirmed reservation, an unexpired hold, a
+   * block or a maintenance lock). An expired hold's lock does not count.
+   */
+  async findTakenRoomIds(
+    roomIds: Types.ObjectId[],
+    nights: string[],
+    now: Date,
+  ): Promise<Set<string>> {
+    if (roomIds.length === 0 || nights.length === 0) return new Set();
+    const taken = await this.locks.distinct('roomId', {
+      roomId: { $in: roomIds },
+      night: { $in: nights },
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+    });
+    return new Set(taken.map((id) => id.toString()));
+  }
+
   /** The earliest lock on these rooms and nights, to report who holds it. */
   findFirst(
     roomIds: Types.ObjectId[],

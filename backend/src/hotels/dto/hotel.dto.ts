@@ -121,7 +121,7 @@ export class HotelCancellationTierInputDto {
 }
 
 /** HTL-09, HTL-10. PUT replaces the whole policy. */
-export class HotelPolicyDto {
+export class HotelPolicyInputDto {
   /** "HH:mm", 24-hour, hotel local time, for example "14:00". */
   @Matches(TIME_OF_DAY_PATTERN, {
     message: 'checkInTime must be a time in HH:mm format',
@@ -148,7 +148,7 @@ export class HotelPolicyDto {
   cancellationTiers!: HotelCancellationTierInputDto[];
 }
 
-export class HotelPhotoDto {
+export class HotelPhotoResponseDto {
   id!: string;
   url!: string;
 }
@@ -176,7 +176,7 @@ export class HotelResponseDto {
   description?: string;
   starClass!: number;
   amenities!: string[];
-  photos!: HotelPhotoDto[];
+  photos!: HotelPhotoResponseDto[];
   /** False when an admin has deactivated the hotel (ACC-15). */
   isActive!: boolean;
   policy!: HotelPolicyResponseDto;

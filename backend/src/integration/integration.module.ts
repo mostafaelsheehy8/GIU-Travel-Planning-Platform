@@ -18,17 +18,12 @@ import {
   NOTIFICATIONS,
   PROVIDER_DIRECTORY,
 } from './integration.ports';
-import { NOTIFIER, REFUNDS, Refunds } from './payment.ports';
+import { NOTIFIER } from './payment.ports';
 import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
 const notIntegrated = (what: string, owner: string) => () => {
   throw new NotImplementedException(`${what} is not integrated yet (${owner})`);
-};
-
-const refunds: Refunds = {
-  issueRefund: notIntegrated('Refunds', 'Member 6'),
-  findForBooking: notIntegrated('Refund lookup', 'Member 6'),
 };
 
 /*
@@ -53,7 +48,6 @@ const providers = [
   },
   { provide: NOTIFICATIONS, useExisting: NotificationsService },
   { provide: NOTIFIER, useExisting: NotificationsService },
-  { provide: REFUNDS, useValue: refunds },
   { provide: AUDIT_LOG, useExisting: AuditLogService },
   { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
   { provide: ADMIN_BOOKINGS, useValue: adminBookings },
