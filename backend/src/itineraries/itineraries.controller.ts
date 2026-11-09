@@ -23,6 +23,9 @@ import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
 import { Page } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
+import { ActivitiesService } from './activities.service';
+import { ActivityView } from './activity.views';
+import { CreateActivityDto } from './dto/activity.dto';
 import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import {
   ConfirmDeleteDto,
@@ -52,7 +55,10 @@ const INVALID_ID = 'Invalid itinerary id';
 @ApiCookieAuth()
 @Controller('itineraries')
 export class ItinerariesController {
-  constructor(private readonly itineraries: ItinerariesService) {}
+  constructor(
+    private readonly itineraries: ItinerariesService,
+    private readonly activities: ActivitiesService,
+  ) {}
 
   @Post()
   @Roles(Role.USER)
@@ -249,5 +255,34 @@ export class ItinerariesController {
     @Body() _confirmation: ConfirmDeleteDto,
   ): Promise<ItineraryDetail> {
     return this.itineraries.deleteDay(user, id, dayId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Activities (ITN-10). Editing and deleting are in ActivitiesController,
+  // under /api/activities/:id, as the specification lays the routes out.
+  // ---------------------------------------------------------------------------
+
+  @Post(':id/days/:dayId/activities')
+  @ApiOperation({
+    summary: 'Add an activity to a day (ITN-10)',
+    description:
+      'Name and description, with an optional time (HH:mm) and an optional cost in a supported currency. It then appears under its day in the itinerary detail.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiParam({ name: 'dayId', description: 'Day id' })
+  @ApiCreatedResponse({ type: ActivityView })
+  @ApiErrors({
+    400: 'Invalid id, a field failed validation, or the currency is not supported',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary or day not found',
+  })
+  addActivity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('dayId', ParseObjectIdStringPipe) dayId: string,
+    @Body() dto: CreateActivityDto,
+  ): Promise<ActivityView> {
+    return this.activities.create(user, id, dayId, dto);
   }
 }
