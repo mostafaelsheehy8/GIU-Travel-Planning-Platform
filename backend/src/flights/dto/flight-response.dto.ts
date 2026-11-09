@@ -69,6 +69,15 @@ export class FlightResponseDto {
   cabins!: CabinResponseDto[];
 }
 
+/** FLT-06: the cancelled flight and how many bookings this call cancelled. */
+export class CancelFlightResponseDto extends FlightResponseDto {
+  /** When the flight was first cancelled; a retry keeps the original time. */
+  cancelledAt!: ZonedTimeDto;
+
+  /** Bookings cancelled by this call (a retry counts only the remaining ones). */
+  cancelledCount!: number;
+}
+
 export function toCabinResponse(cabin: Cabin): CabinResponseDto {
   return {
     id: cabin._id.toString(),
@@ -95,5 +104,17 @@ export function toFlightResponse(flight: FlightDocument): FlightResponseDto {
     durationMinutes: flight.durationMinutes,
     status: flight.status,
     cabins: flight.cabins.map(toCabinResponse),
+  };
+}
+
+export function toCancelFlightResponse(
+  flight: FlightDocument,
+  cancelledCount: number,
+): CancelFlightResponseDto {
+  return {
+    ...toFlightResponse(flight),
+    // Shown at the departure airport, like the other flight times (GEN-06).
+    cancelledAt: toZonedTime(flight.cancelledAt!, flight.departureTimeZone),
+    cancelledCount,
   };
 }

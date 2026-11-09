@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, TransformFnParams, Type } from 'class-transformer';
 import {
+  Equals,
   IsArray,
   IsEnum,
   IsInt,
@@ -106,6 +107,68 @@ export class CreateFlightDto {
   @ValidateNested({ each: true })
   @Type(() => CabinDto)
   cabins?: CabinDto[];
+}
+
+/**
+ * FLT-05. Send at least one field. A time that is not sent keeps its stored
+ * wall-clock time at its (possibly new) airport, so changing only an airport
+ * keeps the local time and recomputes UTC.
+ */
+export class UpdateFlightDto {
+  /** New local time at the departure airport, to the minute, with no offset. */
+  @ApiProperty({
+    example: '2026-12-01T11:00',
+    pattern: LOCAL_DATE_TIME_PATTERN.source,
+    required: false,
+  })
+  @IsOmittable()
+  @IsString()
+  @Matches(LOCAL_DATE_TIME_PATTERN, {
+    message: LOCAL_MESSAGE('departureLocal'),
+  })
+  departureLocal?: string;
+
+  /** New local time at the arrival airport, to the minute, with no offset. */
+  @ApiProperty({
+    example: '2026-12-01T16:30',
+    pattern: LOCAL_DATE_TIME_PATTERN.source,
+    required: false,
+  })
+  @IsOmittable()
+  @IsString()
+  @Matches(LOCAL_DATE_TIME_PATTERN, { message: LOCAL_MESSAGE('arrivalLocal') })
+  arrivalLocal?: string;
+
+  /** New departure airport. Locked once the flight has any booking. */
+  @ApiProperty({
+    example: 'CAI',
+    pattern: IATA_CODE_PATTERN.source,
+    required: false,
+  })
+  @IsOmittable()
+  @Transform(trimUpper)
+  @IsString()
+  @Matches(IATA_CODE_PATTERN, { message: IATA_MESSAGE('departureAirport') })
+  departureAirport?: string;
+
+  /** New arrival airport. Locked once the flight has any booking. */
+  @ApiProperty({
+    example: 'LHR',
+    pattern: IATA_CODE_PATTERN.source,
+    required: false,
+  })
+  @IsOmittable()
+  @Transform(trimUpper)
+  @IsString()
+  @Matches(IATA_CODE_PATTERN, { message: IATA_MESSAGE('arrivalAirport') })
+  arrivalAirport?: string;
+}
+
+/** FLT-06. The explicit confirmation, same pattern as DELETE /api/users/me. */
+export class CancelFlightDto {
+  /** Must be true. */
+  @Equals(true, { message: 'confirm must be true to cancel the flight' })
+  confirm!: boolean;
 }
 
 /** FLT-04, FLT-05. Send at least one field. */
