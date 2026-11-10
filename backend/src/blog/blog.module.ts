@@ -42,6 +42,6 @@ import { TagsController } from './tags.controller';
     // { provide: PUBLIC_ITINERARIES, useExisting: ItinerariesService }.
     { provide: PUBLIC_ITINERARIES, useValue: itinerariesNotConnected },
   ],
-  exports: [PostsService],
+  exports: [PostsService, CommentsService],
 })
 export class BlogModule {}

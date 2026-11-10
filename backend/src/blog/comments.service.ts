@@ -9,6 +9,7 @@ import {
   pageOffset,
   toPage,
 } from '../common/pagination';
+import { ChangeResult } from '../moderation/moderation.ports';
 import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Role } from '../users/user.enums';
@@ -119,15 +120,58 @@ export class CommentsService {
   /** BLG-07: delete your own comment. */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     const comment = await this.findOwnedOrThrow(user, id);
-    const removed = await this.comments.findOneAndDelete({ _id: comment._id });
-    if (!removed) throw new NotFoundException(COMMENT_NOT_FOUND);
-    // The post comment count only includes comments that are not hidden.
+    if (!(await this.deleteAndRecount(comment._id))) {
+      throw new NotFoundException(COMMENT_NOT_FOUND);
+    }
+  }
+
+  /** GEN-09: true when anybody can read the comment, so it may be reported. */
+  async isReportable(id: string): Promise<boolean> {
+    const comment = await this.comments.findById(id);
+    if (!comment || comment.hiddenAt) return false;
+    try {
+      await this.access.findPubliclyVisible(comment.postId.toString());
+      return true;
+    } catch (error) {
+      if (error instanceof NotFoundException) return false;
+      throw error;
+    }
+  }
+
+  /** GEN-10: an admin hides a comment; its author and admins can still see it. */
+  async hideAsAdmin(id: string, adminId: string): Promise<ChangeResult> {
+    const _id = new Types.ObjectId(id);
+    const hidden = await this.comments.findOneAndUpdate(
+      { _id, hiddenAt: null },
+      { $set: { hiddenAt: new Date(), hiddenBy: new Types.ObjectId(adminId) } },
+    );
+    if (hidden) {
+      // Hidden comments are not counted on the post.
+      await this.posts.updateOne(
+        { _id: hidden.postId },
+        { $inc: { commentCount: -1 } },
+      );
+      return 'changed';
+    }
+    return (await this.comments.exists({ _id })) ? 'unchanged' : 'not_found';
+  }
+
+  /** GEN-10: an admin deletes a comment. */
+  async removeAsAdmin(id: string): Promise<boolean> {
+    return this.deleteAndRecount(new Types.ObjectId(id));
+  }
+
+  /** Deletes a comment and lowers the post count, unless it was hidden (and so not counted). */
+  private async deleteAndRecount(id: Types.ObjectId): Promise<boolean> {
+    const removed = await this.comments.findOneAndDelete({ _id: id });
+    if (!removed) return false;
     if (!removed.hiddenAt) {
       await this.posts.updateOne(
         { _id: removed.postId },
         { $inc: { commentCount: -1 } },
       );
     }
+    return true;
   }
 
   /** BLG-04: deleting a post deletes its comments. */

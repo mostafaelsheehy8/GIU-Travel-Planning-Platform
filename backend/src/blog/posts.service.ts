@@ -9,6 +9,7 @@ import {
   pageOffset,
   toPage,
 } from '../common/pagination';
+import { ChangeResult } from '../moderation/moderation.ports';
 import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
@@ -21,6 +22,7 @@ import { PostDto, PostSummariesPageDto } from './dto/post-response.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { LikesService } from './likes.service';
 import { PostAccessService } from './post-access.service';
+import { isPubliclyVisible } from './post-visibility';
 import { PostCardRow, toPostCardDto } from './post-card.mapper';
 import { toPostDto, toPostSummaryDto } from './post.mapper';
 import { escapeRegex } from './regex.util';
@@ -200,6 +202,37 @@ export class PostsService {
   /** BLG-04: delete the author's own post together with its comments and likes. */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     const post = await this.findOwnedOrThrow(user, id);
+    await this.deleteWithChildren(post);
+  }
+
+  /** GEN-09: true when anybody can open the post, so it may be reported. */
+  async isReportable(id: string): Promise<boolean> {
+    const post = await this.posts.findById(id);
+    if (!post) return false;
+    const author = await this.users.findById(post.authorId).select('status');
+    return author != null && isPubliclyVisible(post, author.status);
+  }
+
+  /** GEN-10: an admin hides a post; its author and admins can still see it. */
+  async hideAsAdmin(id: string, adminId: string): Promise<ChangeResult> {
+    const _id = new Types.ObjectId(id);
+    const hidden = await this.posts.findOneAndUpdate(
+      { _id, hiddenAt: null },
+      { $set: { hiddenAt: new Date(), hiddenBy: new Types.ObjectId(adminId) } },
+    );
+    if (hidden) return 'changed';
+    return (await this.posts.exists({ _id })) ? 'unchanged' : 'not_found';
+  }
+
+  /** GEN-10: an admin deletes a post together with its comments and likes. */
+  async removeAsAdmin(id: string): Promise<boolean> {
+    const post = await this.posts.findById(id);
+    if (!post) return false;
+    await this.deleteWithChildren(post);
+    return true;
+  }
+
+  private async deleteWithChildren(post: BlogPostDocument): Promise<void> {
     await post.deleteOne();
     await Promise.all([
       this.comments.removeAllForPost(post._id),
