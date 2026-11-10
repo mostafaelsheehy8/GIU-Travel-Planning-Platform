@@ -29,7 +29,6 @@ import {
 import {
   ApiErrors,
   NOT_ADMIN,
-  NOT_INTEGRATED,
   NOT_LOGGED_IN,
 } from '../common/api-errors';
 import { PageQueryDto } from '../common/pagination';
@@ -105,7 +104,6 @@ export class HotelsController {
     400: 'A field failed validation, or cityId is not in the reference data',
     401: NOT_LOGGED_IN,
     403: NOT_ADMIN,
-    501: NOT_INTEGRATED,
   })
   async create(@Body() dto: CreateHotelDto): Promise<HotelResponseDto> {
     return toHotelResponse(await this.hotels.create(dto));
@@ -126,7 +124,6 @@ export class HotelsController {
     401: NOT_LOGGED_IN,
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found',
-    501: NOT_INTEGRATED,
   })
   async update(
     @CurrentUser() user: AuthenticatedUser,

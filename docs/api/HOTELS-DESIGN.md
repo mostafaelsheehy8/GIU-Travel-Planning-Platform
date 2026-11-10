@@ -158,7 +158,7 @@ Route order: `/hotels/search` is declared before `/hotels/:id`, and `/hotels/:id
 The photo routes and `GET /hotels/:id/rooms` are not in the specification's table. They are added as the specification allows (section 8).
 
 - Errors use `{ statusCode, message, error, details? }`. Lists use `{ data, page, pageSize: 10, total, totalPages }`.
-- Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG; 501 from `POST /hotels` and `PATCH /hotels/:id` with a `cityId` while Member 6's city lookup is still a stub.
+- Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG. No hotel route returns 501: both ports are bound to the owners' services.
 - Swagger: every endpoint, DTO, response and important error, using `ApiErrors`. Photo upload uses `@ApiConsumes('multipart/form-data')`.
 
 ## 6. DTOs (class-validator, unknown fields rejected)
@@ -228,8 +228,8 @@ Member 4 needs:
 - **Member 1:** the decorators, `assertProviderModeratorOrThrow`, and the `ProviderDirectory` adapter wired in `integration.module.ts`.
 - **Member 5:** `RESERVATION_INVENTORY` (section 4), the five handlers in section 5, and `forwardRef` imports between `HotelsModule` and his module.
 - **Member 6:**
-  - an upload service for GEN-08. Ahmed reports it is ready on his branch (not pushed yet). Proposed errors: 413 for a file over 5 MB, 415 for anything that isn't JPG/PNG, 400 when the count is over the limit; Member 4 passes `existingCount`. Member 4 asked for: files kept in memory until the save call, a delete method, several files per call, and a JPG/PNG check based on the file's bytes. Member 4 also re-checks the 5-photo limit with one conditional update and deletes the saved files if it fails.
-  - a city lookup in `ReferenceDataService`, such as `findCity(cityId)` returning `{ cityId, name, countryCode }` (only airport lookups exist today)
+  - an upload service for GEN-08, on `develop` since PR #20. Agreed errors: 413 for a file over 5 MB, 415 for anything that isn't JPG/PNG, 400 when the count is over the limit; Member 4 passes `existingCount`. Member 4 asked for: files kept in memory until the save call, a delete method, several files per call, and a JPG/PNG check based on the file's bytes. Member 4 also re-checks the 5-photo limit with one conditional update and deletes the saved files if it fails.
+  - `ReferenceDataService.findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null`. `CITY_LOOKUP` is bound to it with `useExisting`, since the shape matches `CityRef`.
 
 ## 9. Team decisions that are not workbook rules
 
@@ -263,8 +263,7 @@ From the team decisions in `API-CONTRACTS.md` section 7:
 
 ## 10. Open items
 
-- Member 6: `findCity`, needed for `POST /hotels` by 15 Nov (Member 1 is asking Ahmed). Until then `POST /hotels` returns 501.
-- Member 6: upload service. Photo routes are not built until it is on `develop`.
-- Member 5: `GET /hotels/search` (HTL-11, HTL-12) in `HotelsController`, declared before every `:id` route, once his next PR lands (it needs Member 6's `findCity`).
+- Member 4: photo routes (`POST /hotels/:id/photos`, `DELETE /hotels/:id/photos/:photoId`) over Member 6's upload service, in a separate PR.
+- Member 5: `GET /hotels/search` (HTL-11, HTL-12) in `HotelsController`, declared before every `:id` route, once his next PR lands.
 
-Done: `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
+Done: `CITY_LOOKUP` uses Member 6's `ReferenceDataService` (cities seeded on Atlas by Member 6); `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
