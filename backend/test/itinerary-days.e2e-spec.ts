@@ -1,6 +1,5 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { referenceLookupNotIntegrated } from '../src/itineraries/itineraries.ports';
 import {
   Itinerary,
   MAX_ITINERARY_DAYS,
@@ -204,14 +203,6 @@ describe('Itineraries: days (ITN-05, ITN-07, ITN-08, ITN-09)', () => {
       expect(list.body.data[0].id).toBe(id);
     });
 
-    it('returns 501 while the city lookup is not integrated (Member 6)', async () => {
-      const { cookie, id } = await newItinerary();
-      ctx.itineraryFakes.reference.findCity.mockImplementationOnce(
-        referenceLookupNotIntegrated.findCity,
-      );
-      await addDay(cookie, id, { cityId: 'cairo' }, 501);
-    });
-
     it("is 403 for another user's itinerary and 404 for an unknown one", async () => {
       const { id } = await newItinerary();
       const other = await newUser();
@@ -336,6 +327,8 @@ describe('Itineraries: days (ITN-05, ITN-07, ITN-08, ITN-09)', () => {
         date: '2026-12-30',
         cityId: 'cairo',
         activities: [],
+        budgetEntries: [],
+        transportCosts: [],
       });
     });
 
