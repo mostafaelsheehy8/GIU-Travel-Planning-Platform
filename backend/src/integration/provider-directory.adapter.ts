@@ -2,16 +2,22 @@ import { Injectable } from '@nestjs/common';
 import { AirlinesService } from '../flights/airlines.service';
 import { HotelsService } from '../hotels/hotels.service';
 import { ProviderType } from '../users/user.enums';
-import { ProviderActiveResult, ProviderDirectory } from './integration.ports';
+import {
+  ProviderActiveResult,
+  ProviderDirectory,
+  ProviderNames,
+} from './integration.ports';
 
 /**
- * ACC-13, ACC-15: one view of airlines (Member 2) and hotels (Member 4) for the
+ * ACC-13, ACC-15, ACC-17: one view of airlines (Member 2) and hotels (Member 4) for the
  * admin module and ProviderStatusService. Both services return null for an
  * unknown or malformed id, and 'changed' | 'unchanged' | 'not_found' from
  * setActive, as agreed in docs/api/API-CONTRACTS.md section 7.
  */
 @Injectable()
-export class ProviderDirectoryAdapter implements ProviderDirectory {
+export class ProviderDirectoryAdapter
+  implements ProviderDirectory, ProviderNames
+{
   constructor(
     private readonly airlines: AirlinesService,
     private readonly hotels: HotelsService,
@@ -23,6 +29,10 @@ export class ProviderDirectoryAdapter implements ProviderDirectory {
 
   async isActive(type: ProviderType, id: string): Promise<boolean> {
     return (await this.find(type, id))?.isActive ?? false;
+  }
+
+  async findName(type: ProviderType, id: string): Promise<string | null> {
+    return (await this.find(type, id))?.name ?? null;
   }
 
   setActive(
@@ -38,7 +48,7 @@ export class ProviderDirectoryAdapter implements ProviderDirectory {
   private find(
     type: ProviderType,
     id: string,
-  ): Promise<{ isActive: boolean } | null> {
+  ): Promise<{ isActive: boolean; name: string } | null> {
     return type === ProviderType.AIRLINE
       ? this.airlines.findById(id)
       : this.hotels.findById(id);

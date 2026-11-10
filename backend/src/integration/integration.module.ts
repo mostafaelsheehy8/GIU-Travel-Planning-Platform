@@ -1,6 +1,11 @@
 import { Global, Module, NotImplementedException } from '@nestjs/common';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import {
+  FlightAdminBookingsSource,
+  FlightBookingActivitySource,
+} from '../flight-bookings/booking-sources';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import { FlightsModule } from '../flights/flights.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -20,7 +25,12 @@ import {
   CurrencyCatalog,
   NOTIFICATIONS,
   PROVIDER_DIRECTORY,
+  PROVIDER_NAMES,
 } from './integration.ports';
+import {
+  CombinedAdminBookings,
+  CombinedBookingActivity,
+} from './booking-sources.adapter';
 import { NOTIFIER, REFUNDS } from './payment.ports';
 import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
@@ -30,14 +40,17 @@ const notIntegrated = (what: string, owner: string) => () => {
 };
 
 /*
- * Temporary defaults until the owning modules exist. Anything an access or
+ * Temporary hotel defaults until Member 5's sources land. Anything an access or
  * business decision depends on fails with 501 rather than guessing an answer.
  */
-const bookingActivity: BookingActivity = {
-  hasUpcomingConfirmedBookings: notIntegrated('Booking check', 'Members 3, 5'),
+const hotelBookingActivity: BookingActivity = {
+  hasUpcomingConfirmedBookings: notIntegrated(
+    'Hotel booking check',
+    'Member 5',
+  ),
 };
-const adminBookings: AdminBookingsSource = {
-  list: notIntegrated('Admin booking list', 'Members 3, 5'),
+const hotelAdminBookings: AdminBookingsSource = {
+  list: notIntegrated('Hotel booking list', 'Member 5'),
 };
 
 const providers = [
@@ -54,10 +67,24 @@ const providers = [
   { provide: NOTIFIER, useExisting: NotificationsService },
   { provide: AUDIT_LOG, useExisting: AuditLogService },
   { provide: REFUNDS, useExisting: RefundsService },
-  { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
-  { provide: ADMIN_BOOKINGS, useValue: adminBookings },
+  // Members 3 and 5: bookings for ACC-12 and ACC-17, combined by Member 1.
+  {
+    provide: BOOKING_ACTIVITY,
+    inject: [FlightBookingActivitySource],
+    useFactory: (flights: FlightBookingActivitySource): BookingActivity =>
+      new CombinedBookingActivity([flights, hotelBookingActivity]),
+  },
+  {
+    provide: ADMIN_BOOKINGS,
+    inject: [FlightAdminBookingsSource],
+    useFactory: (flights: FlightAdminBookingsSource): AdminBookingsSource =>
+      new CombinedAdminBookings({ flight: flights, hotel: hotelAdminBookings }),
+  },
   // Members 2 and 4: airlines and hotels (ACC-13, ACC-15).
-  { provide: PROVIDER_DIRECTORY, useClass: ProviderDirectoryAdapter },
+  ProviderDirectoryAdapter,
+  { provide: PROVIDER_DIRECTORY, useExisting: ProviderDirectoryAdapter },
+  // Member 1: provider names for ACC-17.
+  { provide: PROVIDER_NAMES, useExisting: ProviderDirectoryAdapter },
   ProviderStatusService,
 ];
 
@@ -70,6 +97,7 @@ const providers = [
     RefundsModule,
     UploadsModule,
     FlightsModule,
+    FlightBookingsModule,
     HotelsModule,
   ],
   providers,

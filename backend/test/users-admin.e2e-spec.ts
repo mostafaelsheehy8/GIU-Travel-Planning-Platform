@@ -490,6 +490,33 @@ describe('Users and administration', () => {
       });
     });
 
+    it('adds the user name and keeps the source name for an unknown provider', async () => {
+      const user = await registerUser(ctx);
+      const providerId = objectId();
+      ctx.fakes.adminBookings.list.mockResolvedValueOnce({
+        rows: [
+          {
+            id: objectId(),
+            reference: 'HTL-1',
+            type: 'hotel',
+            user: { id: user.id, name: '' },
+            provider: { id: providerId, name: 'Old Hotel Name' },
+            dates: { start: new Date('2026-12-01') },
+            amount: { value: 90, currency: 'EGP' },
+            status: 'Confirmed',
+          },
+        ],
+        total: 1,
+      } as never);
+
+      const res = await list('').expect(200);
+
+      expect(res.body.data[0]).toMatchObject({
+        user: { id: user.id, name: 'Test User' },
+        provider: { id: providerId, name: 'Old Hotel Name' },
+      });
+    });
+
     it.each([
       'type=train',
       'status=Paid',
@@ -532,12 +559,14 @@ describe('Integration defaults before other modules exist', () => {
   });
   afterAll(() => ctx.close());
 
-  it('fails closed with 501 instead of guessing', async () => {
-    await ctx
-      .http()
-      .get('/api/admin/bookings')
-      .set('Cookie', adminCookie)
-      .expect(501);
+  it('fails closed with 501 while hotel bookings are not integrated', async () => {
+    for (const query of ['', '?type=hotel']) {
+      await ctx
+        .http()
+        .get(`/api/admin/bookings${query}`)
+        .set('Cookie', adminCookie)
+        .expect(501);
+    }
 
     const { email } = await registerUser(ctx);
     const cookie = await login(ctx, email);
@@ -548,6 +577,137 @@ describe('Integration defaults before other modules exist', () => {
       .send({ confirm: true })
       .expect(501);
     await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+  });
+
+  describe("Member 3's flight bookings (ACC-12, ACC-17)", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const inDays = (days: number) => new Date(Date.now() + days * DAY);
+
+    /**
+     * Inserts a booking straight into Member 3's collection. These tests check
+     * Member 1's adapter, not the booking flow, which Member 3 tests.
+     */
+    const insertFlightBooking = (fields: {
+      userId: string;
+      providerId: string;
+      status: string;
+      start: Date;
+      end: Date;
+      totalAmount: number;
+      reference?: string | null;
+      roundTripGroupId?: string | null;
+    }) =>
+      ctx.connection.collection('flightbookings').insertOne({
+        userId: new Types.ObjectId(fields.userId),
+        providerId: fields.providerId,
+        status: fields.status,
+        reference: fields.reference ?? null,
+        totalAmount: fields.totalAmount,
+        currency: 'USD',
+        holdExpiresAt: inDays(1),
+        passengers: [],
+        segments: [],
+        datesStart: fields.start,
+        datesEnd: fields.end,
+        roundTripGroupId: fields.roundTripGroupId ?? null,
+        policySnapshots: [],
+      });
+
+    it('lists flight bookings with user and airline names, one row per round trip', async () => {
+      const airline = await ctx
+        .http()
+        .post('/api/airlines')
+        .set('Cookie', adminCookie)
+        .send({ name: 'Ledger Air', code: 'LG3' })
+        .expect(201);
+      const user = await registerUser(ctx);
+      const providerId = airline.body.id as string;
+
+      await insertFlightBooking({
+        userId: user.id,
+        providerId,
+        status: 'Confirmed',
+        reference: 'FLT-ONEWAY',
+        start: inDays(40),
+        end: inDays(40.1),
+        totalAmount: 300,
+      });
+      for (const [start, amount] of [
+        [inDays(60), 200],
+        [inDays(67), 250],
+      ] as const) {
+        await insertFlightBooking({
+          userId: user.id,
+          providerId,
+          status: 'Pending Payment',
+          roundTripGroupId: 'trip-1',
+          start,
+          end: new Date(start.getTime() + DAY / 10),
+          totalAmount: amount,
+        });
+      }
+
+      const res = await ctx
+        .http()
+        .get('/api/admin/bookings?type=flight')
+        .set('Cookie', adminCookie)
+        .expect(200);
+
+      expect(res.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 2,
+        totalPages: 1,
+      });
+      expect(res.body.data).toMatchObject([
+        {
+          type: 'flight',
+          status: 'Pending Payment',
+          reference: null,
+          user: { id: user.id, name: 'Test User' },
+          provider: { id: providerId, name: 'Ledger Air' },
+          amount: { value: 450, currency: 'USD' },
+        },
+        {
+          type: 'flight',
+          status: 'Confirmed',
+          reference: 'FLT-ONEWAY',
+          user: { id: user.id, name: 'Test User' },
+          provider: { id: providerId, name: 'Ledger Air' },
+          amount: { value: 300, currency: 'USD' },
+        },
+      ]);
+
+      const confirmed = await ctx
+        .http()
+        .get('/api/admin/bookings?type=flight&status=Confirmed')
+        .set('Cookie', adminCookie)
+        .expect(200);
+      expect(confirmed.body.total).toBe(1);
+      expect(confirmed.body.data[0].reference).toBe('FLT-ONEWAY');
+    });
+
+    it('blocks deactivation while the user has an upcoming Confirmed flight', async () => {
+      const { id, email } = await registerUser(ctx);
+      await insertFlightBooking({
+        userId: id,
+        providerId: objectId(),
+        status: 'Confirmed',
+        reference: 'FLT-UPCOMING',
+        start: inDays(10),
+        end: inDays(10.1),
+        totalAmount: 120,
+      });
+      const cookie = await login(ctx, email);
+
+      await ctx
+        .http()
+        .delete('/api/users/me')
+        .set('Cookie', cookie)
+        .send({ confirm: true })
+        .expect(409);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+    });
   });
 
   it('creates moderators for real airlines and rejects unknown providers (ACC-13)', async () => {
