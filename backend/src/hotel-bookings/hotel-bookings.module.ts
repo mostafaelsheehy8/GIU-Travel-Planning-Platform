@@ -3,6 +3,11 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { HotelsModule } from '../hotels/hotels.module';
 import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
 import { HotelBookingsController } from './hotel-bookings.controller';
+import { HotelCancellationsService } from './hotel-cancellations.service';
+import { HotelCompletionJob } from './hotel-completion.job';
+import { HotelDetailsService } from './hotel-details.service';
+import { HotelReviewsService } from './hotel-reviews.service';
+import { HotelModeratorViewService } from './hotel-moderator-view.service';
 import { HotelCatalogAdapter } from './hotel-catalog.adapter';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelPaymentTarget } from './hotel-payment-target';
@@ -37,6 +42,11 @@ import {
   controllers: [HotelBookingsController],
   providers: [
     HotelReservationsService,
+    HotelCancellationsService,
+    HotelModeratorViewService,
+    HotelCompletionJob,
+    HotelReviewsService,
+    HotelDetailsService,
     RoomLocksService,
     HotelPaymentTarget,
     ReservationInventoryService,
@@ -50,6 +60,13 @@ import {
     HOTEL_PAYMENT_TARGET,
     // Member 4 binds RESERVATION_INVENTORY to this (hotels/hotels.ports.ts).
     ReservationInventoryService,
+    // Member 4's GET /api/hotels/:id/reservations calls this (HTL-22).
+    HotelModeratorViewService,
+    // Member 8's moderation (exists/hide/unhide/delete) and Member 4's
+    // GET /api/hotels/:id/reviews (HTL-24) call this.
+    HotelReviewsService,
+    // Member 4's GET /api/hotels/:id and :id/rooms/available (HTL-02, HTL-15).
+    HotelDetailsService,
   ],
 })
 export class HotelBookingsModule {}

@@ -7,6 +7,9 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
+import { RefundsModule } from '../refunds/refunds.module';
+import { RefundsService } from '../refunds/refunds.service';
+import { UploadsModule } from '../uploads/uploads.module';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
@@ -18,7 +21,7 @@ import {
   NOTIFICATIONS,
   PROVIDER_DIRECTORY,
 } from './integration.ports';
-import { NOTIFIER } from './payment.ports';
+import { NOTIFIER, REFUNDS } from './payment.ports';
 import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
@@ -38,7 +41,8 @@ const adminBookings: AdminBookingsSource = {
 };
 
 const providers = [
-  // Member 6: GEN-12 currencies, GEN-01 notifications, GEN-07 audit log.
+  // Member 6: GEN-12 currencies, GEN-01 notifications, GEN-07 audit log,
+  // PAY-03 refunds.
   {
     provide: CURRENCY_CATALOG,
     inject: [ReferenceDataService],
@@ -49,6 +53,7 @@ const providers = [
   { provide: NOTIFICATIONS, useExisting: NotificationsService },
   { provide: NOTIFIER, useExisting: NotificationsService },
   { provide: AUDIT_LOG, useExisting: AuditLogService },
+  { provide: REFUNDS, useExisting: RefundsService },
   { provide: BOOKING_ACTIVITY, useValue: bookingActivity },
   { provide: ADMIN_BOOKINGS, useValue: adminBookings },
   // Members 2 and 4: airlines and hotels (ACC-13, ACC-15).
@@ -62,10 +67,14 @@ const providers = [
     ReferenceDataModule,
     NotificationsModule,
     AuditLogModule,
+    RefundsModule,
+    UploadsModule,
     FlightsModule,
     HotelsModule,
   ],
   providers,
-  exports: providers,
+  // UploadsModule is re-exported so every module can inject UploadsService
+  // (GEN-08) without importing it.
+  exports: [...providers, UploadsModule],
 })
 export class IntegrationModule {}

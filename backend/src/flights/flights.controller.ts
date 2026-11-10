@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   Patch,
@@ -29,8 +31,19 @@ import {
   FlightDetailsResponseDto,
   FlightSearchResponseDto,
 } from './dto/flight-search-response.dto';
-import { FlightResponseDto, toFlightResponse } from './dto/flight-response.dto';
-import { CabinDto, CreateFlightDto, UpdateCabinDto } from './dto/flight.dto';
+import {
+  CancelFlightResponseDto,
+  FlightResponseDto,
+  toCancelFlightResponse,
+  toFlightResponse,
+} from './dto/flight-response.dto';
+import {
+  CabinDto,
+  CancelFlightDto,
+  CreateFlightDto,
+  UpdateCabinDto,
+  UpdateFlightDto,
+} from './dto/flight.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
 import { BOOKINGS, BookingsPort } from './flights.ports';
 import { FlightsService } from './flights.service';
@@ -41,8 +54,8 @@ const NOT_OWN_FLIGHT =
   "Not an airline moderator, not this flight's airline, or a password change is required";
 
 /**
- * Flight management, search and details (FLT-03, FLT-04, FLT-11, FLT-12(c),
- * FLT-15, FLT-17, GEN-06). Static routes such as /search are declared above
+ * Flight management, search and details (FLT-03, FLT-04, FLT-05, FLT-11,
+ * FLT-12(c), FLT-15, FLT-17, GEN-06). Static routes such as /search are declared above
  * the :id routes, so "search" is never read as an id.
  */
 @ApiTags('Flights')
@@ -56,8 +69,7 @@ export class FlightsController {
   @Get('search')
   @Public()
   @ApiOperation({
-    summary:
-      'Search flights, one-way or round trip (FLT-11, FLT-12, FLT-15)',
+    summary: 'Search flights, one-way or round trip (FLT-11, FLT-12, FLT-15)',
     description: [
       'Open to guests. Lists Scheduled flights of active airlines that have not departed, from `from` to `to` on `date` (the local date at the departure airport).',
       'A cabin is listed when it has enough seats for the passengers (adults + children; infants take no seat) and matches `cabinClass` and the inclusive `minPrice`/`maxPrice` (USD cents). A flight with no matching cabin is left out.',
@@ -115,6 +127,67 @@ export class FlightsController {
     @Body() dto: CreateFlightDto,
   ): Promise<FlightResponseDto> {
     return toFlightResponse(await this.flights.create(user, dto));
+  }
+
+  @Patch(':id')
+  @Roles(Role.AIRLINE_MODERATOR)
+  @ApiCookieAuth()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiOperation({
+    summary: "Change own Scheduled flight's times or airports (FLT-05)",
+    description: [
+      'Send at least one of departureLocal, arrivalLocal, departureAirport, arrivalAirport. Times are wall-clock times at each airport with no offset; a time not sent keeps its stored local time, so changing only an airport recomputes the UTC time. A time that happens twice when the clocks go back uses the earlier one.',
+      'The airports cannot change once the flight has any booking. The flight number must stay unique per airline and local departure date.',
+      'When the departure or arrival time changes, passengers with Confirmed bookings get a FLIGHT_SCHEDULE_CHANGED notification. If that notification fails, the edit is still saved and 200 is returned.',
+      "A deactivated airline's moderator can still edit. Every time in the response is { utc, local, timeZone }.",
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: FlightResponseDto })
+  @ApiErrors({
+    400: 'A field failed validation, no field sent, an invalid id, the flight is not Scheduled or has departed, an airport is not in the list, the airports are the same, a local time does not exist (daylight-saving gap), the arrival is not after the departure, or the departure is in the past',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_FLIGHT,
+    404: 'Flight not found',
+    409: 'The airports cannot change because the flight has bookings, the airline already has this flight number on the new local departure date, or the flight was changed by another request',
+  })
+  async update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: UpdateFlightDto,
+  ): Promise<FlightResponseDto> {
+    return toFlightResponse(await this.flights.update(user, id, dto));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.AIRLINE_MODERATOR)
+  @ApiCookieAuth()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiOperation({
+    summary: 'Cancel own Scheduled flight (FLT-06)',
+    description: [
+      'The body must be { "confirm": true }. Only a Scheduled flight that has not departed can be cancelled. It becomes Cancelled and no longer appears in search.',
+      'Every Confirmed booking is then cancelled with a full refund, every Pending Payment hold is released, and the passengers get a BOOKING_CANCELLED notification (Member 3). cancelledCount is the number of bookings this call cancelled.',
+      'Safe retry: if cancelling the bookings fails, the error is returned and the flight stays Cancelled. Calling again on a Cancelled flight does not change it and only finishes the remaining bookings; nobody is refunded or notified twice.',
+      "A deactivated airline's moderator can still cancel.",
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: CancelFlightResponseDto })
+  @ApiErrors({
+    400: 'confirm is not true, an unknown field, an invalid id, or the flight is Departed or its departure time has passed',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_FLIGHT,
+    404: 'Flight not found',
+    409: 'The flight was changed by another request',
+  })
+  async cancel(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    // Validated by the global pipe; the service needs no field from it.
+    @Body() _dto: CancelFlightDto,
+  ): Promise<CancelFlightResponseDto> {
+    const { flight, cancelledCount } = await this.flights.cancel(user, id);
+    return toCancelFlightResponse(flight, cancelledCount);
   }
 
   @Post(':id/cabins')

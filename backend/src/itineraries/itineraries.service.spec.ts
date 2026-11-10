@@ -1,0 +1,461 @@
+import { Global, Module } from '@nestjs/common';
+import {
+  getConnectionToken,
+  getModelToken,
+  MongooseModule,
+} from '@nestjs/mongoose';
+import { Test, TestingModule } from '@nestjs/testing';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Connection, Model, Types } from 'mongoose';
+import {
+  BOOKING_ACTIVITY,
+  CURRENCY_CATALOG,
+} from '../integration/integration.ports';
+import { DELETED_USER_NAME } from '../users/public-author';
+import { User } from '../users/schemas/user.schema';
+import { AccountStatus } from '../users/user.enums';
+import { ItinerariesModule } from './itineraries.module';
+import { ItinerariesService } from './itineraries.service';
+import { Activity } from './schemas/activity.schema';
+import {
+  Itinerary,
+  ItineraryVisibility,
+  MAX_ITINERARY_DAYS,
+} from './schemas/itinerary.schema';
+
+/** UsersService needs these global tokens; the app gets them from IntegrationModule. */
+@Global()
+@Module({
+  providers: [
+    { provide: CURRENCY_CATALOG, useValue: { isSupported: async () => true } },
+    {
+      provide: BOOKING_ACTIVITY,
+      useValue: { hasUpcomingConfirmedBookings: async () => false },
+    },
+  ],
+  exports: [CURRENCY_CATALOG, BOOKING_ACTIVITY],
+})
+class FakeIntegrationModule {}
+
+// A real database, because hide/unhide depend on how MongoDB counts matches and
+// the schema rules run in Mongoose validation (same approach as HotelsService).
+describe('ItinerariesService', () => {
+  let mongo: MongoMemoryServer;
+  let moduleRef: TestingModule;
+  let service: ItinerariesService;
+  let itineraries: Model<Itinerary>;
+  let users: Model<User>;
+  let activities: Model<Activity>;
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        FakeIntegrationModule,
+        ItinerariesModule,
+      ],
+    }).compile();
+    service = moduleRef.get(ItinerariesService);
+    itineraries = moduleRef.get(getModelToken(Itinerary.name));
+    users = moduleRef.get(getModelToken(User.name));
+    activities = moduleRef.get(getModelToken(Activity.name));
+    await itineraries.init();
+  }, 120_000);
+
+  afterAll(async () => {
+    await moduleRef.get<Connection>(getConnectionToken()).close();
+    await moduleRef.close();
+    await mongo.stop();
+  });
+
+  beforeEach(async () => {
+    await itineraries.deleteMany({});
+    await activities.deleteMany({});
+    await users.deleteMany({});
+  });
+
+  let emailCounter = 0;
+  const createUser = (status = AccountStatus.ACTIVE, name = 'Baraa') =>
+    users.create({
+      name,
+      email: `user${++emailCounter}@test.local`,
+      passwordHash: 'not-a-real-hash',
+      status,
+    });
+
+  const createItinerary = (
+    ownerId: Types.ObjectId,
+    fields: Partial<Itinerary> = {},
+  ) =>
+    itineraries.create({
+      ownerId,
+      title: 'Five days in Egypt',
+      countryCodes: ['EG'],
+      startDate: '2026-12-20',
+      ...fields,
+    });
+
+  /** Sets updatedAt directly, since Mongoose timestamps would overwrite it. */
+  const setUpdatedAt = (id: Types.ObjectId, iso: string) =>
+    itineraries.collection.updateOne(
+      { _id: id },
+      { $set: { updatedAt: new Date(iso) } },
+    );
+
+  describe('schema (ITN-01, ITN-05)', () => {
+    it('is private, not hidden and has no days by default', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id);
+
+      expect(itinerary.visibility).toBe(ItineraryVisibility.PRIVATE);
+      expect(itinerary.isHidden).toBe(false);
+      expect(itinerary.days).toHaveLength(0);
+    });
+
+    it('accepts a 100-character title and rejects 101 characters', async () => {
+      const owner = await createUser();
+      await expect(
+        createItinerary(owner._id, { title: 'a'.repeat(100) }),
+      ).resolves.toBeDefined();
+      await expect(
+        createItinerary(owner._id, { title: 'a'.repeat(101) }),
+      ).rejects.toThrow(/title/);
+    });
+
+    it('requires at least one country and no repeats', async () => {
+      const owner = await createUser();
+      await expect(
+        createItinerary(owner._id, { countryCodes: [] }),
+      ).rejects.toThrow(/countryCodes/);
+      await expect(
+        createItinerary(owner._id, { countryCodes: ['EG', 'EG'] }),
+      ).rejects.toThrow(/countryCodes/);
+    });
+
+    it('requires the start date as YYYY-MM-DD', async () => {
+      const owner = await createUser();
+      await expect(
+        createItinerary(owner._id, { startDate: '20/12/2026' }),
+      ).rejects.toThrow(/startDate/);
+    });
+
+    it(`allows ${MAX_ITINERARY_DAYS} days and rejects one more`, async () => {
+      const owner = await createUser();
+      const day = { cityId: 'cairo' };
+      await expect(
+        createItinerary(owner._id, {
+          days: Array(MAX_ITINERARY_DAYS).fill(day),
+        } as Partial<Itinerary>),
+      ).resolves.toBeDefined();
+      await expect(
+        createItinerary(owner._id, {
+          days: Array(MAX_ITINERARY_DAYS + 1).fill(day),
+        } as Partial<Itinerary>),
+      ).rejects.toThrow(/at most 60 days/);
+    });
+  });
+
+  describe('exists (GEN-09, GEN-10)', () => {
+    it('is true for private, public and hidden itineraries', async () => {
+      const owner = await createUser();
+      const privateOne = await createItinerary(owner._id);
+      const publicOne = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+      const hiddenOne = await createItinerary(owner._id, { isHidden: true });
+
+      for (const itinerary of [privateOne, publicOne, hiddenOne]) {
+        await expect(service.exists(itinerary.id)).resolves.toBe(true);
+      }
+    });
+
+    it('is false for an unknown or malformed id', async () => {
+      await expect(
+        service.exists(new Types.ObjectId().toString()),
+      ).resolves.toBe(false);
+      await expect(service.exists('not-an-id')).resolves.toBe(false);
+    });
+  });
+
+  describe('isPublic (GEN-09 reports)', () => {
+    it('is true for a public, visible itinerary of an ACTIVE owner', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(true);
+    });
+
+    it('is true when the owner is SUSPENDED (their content stays visible)', async () => {
+      const owner = await createUser(AccountStatus.SUSPENDED);
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(true);
+    });
+
+    it('is false for a private itinerary', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id);
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(false);
+    });
+
+    it('is false for a hidden itinerary (GEN-10)', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+        isHidden: true,
+      });
+
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(false);
+    });
+
+    it('is false when the owner is DEACTIVATED (ACC-12) or missing', async () => {
+      const deactivated = await createUser(AccountStatus.DEACTIVATED);
+      const ofDeactivated = await createItinerary(deactivated._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+      const ofMissing = await createItinerary(new Types.ObjectId(), {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await expect(service.isPublic(ofDeactivated.id)).resolves.toBe(false);
+      await expect(service.isPublic(ofMissing.id)).resolves.toBe(false);
+    });
+
+    it('follows visibility changes at once', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      await service.hide(itinerary.id);
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(false);
+      await service.unhide(itinerary.id);
+      await expect(service.isPublic(itinerary.id)).resolves.toBe(true);
+    });
+
+    it('is false for an unknown or malformed id', async () => {
+      await expect(
+        service.isPublic(new Types.ObjectId().toString()),
+      ).resolves.toBe(false);
+      await expect(service.isPublic('not-an-id')).resolves.toBe(false);
+    });
+  });
+
+  describe('hide and unhide (GEN-10)', () => {
+    it('reports changed, then unchanged, and stores the flag', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id);
+
+      await expect(service.hide(itinerary.id)).resolves.toBe('changed');
+      await expect(service.hide(itinerary.id)).resolves.toBe('unchanged');
+      expect((await itineraries.findById(itinerary.id))?.isHidden).toBe(true);
+
+      await expect(service.unhide(itinerary.id)).resolves.toBe('changed');
+      await expect(service.unhide(itinerary.id)).resolves.toBe('unchanged');
+      expect((await itineraries.findById(itinerary.id))?.isHidden).toBe(false);
+    });
+
+    it('reports not_found for an unknown or malformed id', async () => {
+      const unknown = new Types.ObjectId().toString();
+      await expect(service.hide(unknown)).resolves.toBe('not_found');
+      await expect(service.unhide(unknown)).resolves.toBe('not_found');
+      await expect(service.hide('not-an-id')).resolves.toBe('not_found');
+    });
+
+    it("does not change the owner's last-updated time (ITN-03 order)", async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id);
+      await setUpdatedAt(itinerary._id, '2026-01-01T00:00:00.000Z');
+
+      await service.hide(itinerary.id);
+
+      const stored = await itineraries.findById(itinerary.id).lean();
+      expect(stored?.updatedAt.toISOString()).toBe('2026-01-01T00:00:00.000Z');
+    });
+  });
+
+  describe('delete (GEN-10, ITN-01)', () => {
+    it('removes the itinerary and reports whether it existed', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id);
+
+      await expect(service.delete(itinerary.id)).resolves.toBe(true);
+      await expect(service.exists(itinerary.id)).resolves.toBe(false);
+      await expect(service.delete(itinerary.id)).resolves.toBe(false);
+      await expect(service.delete('not-an-id')).resolves.toBe(false);
+    });
+
+    it('deletes its activities with it, and no other itinerary’s (ITN-07 team decision)', async () => {
+      const owner = await createUser();
+      const deleted = await createItinerary(owner._id, {
+        days: [{ cityId: 'cairo' }],
+      } as Partial<Itinerary>);
+      const kept = await createItinerary(owner._id, {
+        days: [{ cityId: 'dubai' }],
+      } as Partial<Itinerary>);
+      const activityOf = (itinerary: typeof deleted) => ({
+        itineraryId: itinerary._id,
+        dayId: itinerary.days[0]._id,
+        name: 'Museum',
+        description: 'Morning visit',
+      });
+      await activities.create([
+        activityOf(deleted),
+        activityOf(deleted),
+        activityOf(kept),
+      ]);
+
+      await service.delete(deleted.id);
+
+      expect(
+        await activities.countDocuments({ itineraryId: deleted._id }),
+      ).toBe(0);
+      expect(await activities.countDocuments({ itineraryId: kept._id })).toBe(
+        1,
+      );
+    });
+
+    it("leaves other users' clones unaffected", async () => {
+      const author = await createUser();
+      const cloner = await createUser(AccountStatus.ACTIVE, 'Ali');
+      const original = await createItinerary(author._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+        days: [{ cityId: 'cairo' }],
+      } as Partial<Itinerary>);
+      const clone = await createItinerary(cloner._id, {
+        days: [{ cityId: 'cairo' }],
+        clonedFrom: { itineraryId: original._id, authorId: author._id },
+      } as Partial<Itinerary>);
+
+      await service.delete(original.id);
+
+      const stored = await itineraries.findById(clone.id).lean();
+      expect(stored).not.toBeNull();
+      expect(stored?.days).toHaveLength(1);
+      expect(String(stored?.clonedFrom?.authorId)).toBe(author.id);
+    });
+  });
+
+  describe('findPublicByOwner (BLG-12, ITN-21, ACC-12)', () => {
+    it('lists only public, non-hidden itineraries of that owner, newest update first', async () => {
+      const owner = await createUser();
+      const other = await createUser(AccountStatus.ACTIVE, 'Other');
+      const older = await createItinerary(owner._id, {
+        title: 'Older',
+        visibility: ItineraryVisibility.PUBLIC,
+        days: [{ cityId: 'cairo' }, { cityId: 'cairo' }],
+      } as Partial<Itinerary>);
+      const newer = await createItinerary(owner._id, {
+        title: 'Newer',
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+      await createItinerary(owner._id, { title: 'Private' });
+      await createItinerary(owner._id, {
+        title: 'Hidden',
+        visibility: ItineraryVisibility.PUBLIC,
+        isHidden: true,
+      });
+      await createItinerary(other._id, {
+        title: 'Not theirs',
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+      await setUpdatedAt(older._id, '2026-01-01T00:00:00.000Z');
+      await setUpdatedAt(newer._id, '2026-02-01T00:00:00.000Z');
+
+      const result = await service.findPublicByOwner(owner.id, 1);
+
+      expect(result.data.map((row) => row.title)).toEqual(['Newer', 'Older']);
+      expect(result).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 2,
+        totalPages: 1,
+      });
+      expect(result.data[1]).toEqual({
+        id: older.id,
+        title: 'Older',
+        countryCodes: ['EG'],
+        startDate: '2026-12-20',
+        dayCount: 2,
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        author: { id: owner.id, name: 'Baraa' },
+      });
+    });
+
+    it('never returns the author email', async () => {
+      const owner = await createUser();
+      await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      const result = await service.findPublicByOwner(owner.id, 1);
+
+      expect(JSON.stringify(result)).not.toContain('@test.local');
+      expect(Object.keys(result.data[0].author).sort()).toEqual(['id', 'name']);
+    });
+
+    it('pages 10 at a time', async () => {
+      const owner = await createUser();
+      for (let i = 0; i < 12; i++) {
+        await createItinerary(owner._id, {
+          visibility: ItineraryVisibility.PUBLIC,
+        });
+      }
+
+      const first = await service.findPublicByOwner(owner.id, 1);
+      const second = await service.findPublicByOwner(owner.id, 2);
+
+      expect(first.data).toHaveLength(10);
+      expect(second.data).toHaveLength(2);
+      expect(second).toMatchObject({ page: 2, total: 12, totalPages: 2 });
+      const ids = new Set([...first.data, ...second.data].map((row) => row.id));
+      expect(ids.size).toBe(12);
+    });
+
+    it('is empty for a DEACTIVATED owner (ACC-12)', async () => {
+      const owner = await createUser(AccountStatus.DEACTIVATED);
+      await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      const result = await service.findPublicByOwner(owner.id, 1);
+
+      expect(result).toEqual({
+        data: [],
+        page: 1,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+      });
+    });
+
+    it("still shows a SUSPENDED owner's itineraries", async () => {
+      const owner = await createUser(AccountStatus.SUSPENDED);
+      await createItinerary(owner._id, {
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+      const result = await service.findPublicByOwner(owner.id, 1);
+
+      expect(result.total).toBe(1);
+      expect(result.data[0].author.name).not.toBe(DELETED_USER_NAME);
+    });
+
+    it('is empty for an unknown or malformed owner id', async () => {
+      const unknown = await service.findPublicByOwner(
+        new Types.ObjectId().toString(),
+        1,
+      );
+      const malformed = await service.findPublicByOwner('not-an-id', 1);
+
+      expect(unknown.total).toBe(0);
+      expect(malformed.total).toBe(0);
+    });
+  });
+});

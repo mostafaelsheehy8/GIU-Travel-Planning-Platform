@@ -6,6 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
+import { fakeIntegrationModule } from '../../test/hotel-bookings/fake-integration.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { Hotel } from '../hotels/schemas/hotel.schema';
 import { Room } from '../hotels/schemas/room.schema';
@@ -22,7 +23,20 @@ describe("HotelCatalogAdapter (Member 4's hotel data)", () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), HotelsModule],
+      imports: [
+        MongooseModule.forRoot(mongo.getUri()),
+        HotelsModule,
+        // HotelsModule imports HotelBookingsModule (RESERVATION_INVENTORY),
+        // which needs the global integration services.
+        fakeIntegrationModule({
+          providers: {
+            exists: jest.fn(),
+            isActive: jest.fn(),
+            setActive: jest.fn(),
+          },
+          notifier: { notify: jest.fn() },
+        }),
+      ],
       providers: [HotelCatalogAdapter],
     }).compile();
     adapter = moduleRef.get(HotelCatalogAdapter);
@@ -87,6 +101,65 @@ describe("HotelCatalogAdapter (Member 4's hotel data)", () => {
         expect(await adapter.findById(id)).toBeNull();
       },
     );
+  });
+
+  describe('getProfile (HTL-02)', () => {
+    it('returns the profile, photos, amenities and policy', async () => {
+      const hotel = await createHotel({
+        description: 'On the river',
+        amenities: ['Pool'],
+        photos: [{ url: '/uploads/a.jpg' }],
+        policy: {
+          checkInTime: '14:00',
+          checkOutTime: '12:00',
+          cancellationTiers: [{ daysBefore: 7, refundPercent: 50 }],
+        },
+      });
+
+      expect(await adapter.getProfile(hotel.id)).toEqual({
+        id: hotel.id,
+        name: 'Nile View',
+        isActive: true,
+        address: '1 Corniche',
+        cityId: 'cairo',
+        countryCode: 'EG',
+        description: 'On the river',
+        starClass: 4,
+        amenities: ['Pool'],
+        photos: [
+          {
+            id: String((hotel.photos[0] as unknown as { _id: unknown })._id),
+            url: '/uploads/a.jpg',
+          },
+        ],
+        policy: {
+          checkInTime: '14:00',
+          checkOutTime: '12:00',
+          cancellationTiers: [{ daysBefore: 7, refundPercent: 50 }],
+        },
+      });
+    });
+
+    it('fills in a hotel with no description, photos or policy', async () => {
+      const hotel = await createHotel();
+
+      expect(await adapter.getProfile(hotel.id)).toMatchObject({
+        description: null,
+        amenities: [],
+        photos: [],
+        policy: {
+          checkInTime: null,
+          checkOutTime: null,
+          cancellationTiers: [],
+        },
+      });
+    });
+
+    it('returns null for an unknown hotel', async () => {
+      expect(
+        await adapter.getProfile(new Types.ObjectId().toHexString()),
+      ).toBeNull();
+    });
   });
 
   describe('findRooms', () => {
