@@ -731,6 +731,8 @@ describe('Itineraries: budgets and transport costs (ITN-14, ITN-16, ITN-09)', ()
             { currency: 'EGP', total: 300 },
             { currency: 'USD', total: 14000 },
           ],
+          // ITN-18, test rates 1 USD = 50 EGP: 3.00 EGP = 0.06 USD.
+          converted: { total: 14006 },
         },
         {
           groupNumber: 2,
@@ -742,6 +744,7 @@ describe('Itineraries: budgets and transport costs (ITN-14, ITN-16, ITN-09)', ()
             { currency: 'EGP', total: 200 },
             { currency: 'USD', total: 31000 },
           ],
+          converted: { total: 31004 },
         },
       ]);
       expect(body.totals).toEqual([
@@ -783,6 +786,12 @@ describe('Itineraries: budgets and transport costs (ITN-14, ITN-16, ITN-09)', ()
         days: [],
         groups: [],
         totals: [],
+        converted: {
+          currency: 'USD',
+          rateDate: null,
+          byCategory: NO_CATEGORIES,
+          total: 0,
+        },
       });
     });
 

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
@@ -7,11 +8,17 @@ import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './activities.service';
 import { BudgetsController } from './budgets.controller';
 import { BudgetsService } from './budgets.service';
+import { FX_RATES_CLIENT, FxRatesApiClient } from './fx/fx-rates.client';
+import { FxRatesService } from './fx/fx-rates.service';
 import { ItinerariesController } from './itineraries.controller';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
+import {
+  ExchangeRate,
+  ExchangeRateSchema,
+} from './schemas/exchange-rate.schema';
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import {
   TransportCost,
@@ -31,7 +38,10 @@ import { TransportCostsController } from './transport-costs.controller';
       { name: Activity.name, schema: ActivitySchema },
       { name: BudgetEntry.name, schema: BudgetEntrySchema },
       { name: TransportCost.name, schema: TransportCostSchema },
+      { name: ExchangeRate.name, schema: ExchangeRateSchema },
     ]),
+    // FXRATES_API_KEY for the exchange-rate client (ITN-18).
+    ConfigModule,
     UsersModule,
     ReferenceDataModule,
   ],
@@ -45,13 +55,22 @@ import { TransportCostsController } from './transport-costs.controller';
     ItinerariesService,
     ActivitiesService,
     BudgetsService,
-    // GEN-12: countries and cities come from Member 6's seeded reference data.
+    FxRatesService,
+    // ITN-18: exchange rates come from FXRatesAPI; tests replace this client.
+    { provide: FX_RATES_CLIENT, useClass: FxRatesApiClient },
+    // GEN-12: countries, cities and supported currencies come from Member 6's
+    // seeded reference data. The supported currencies are the ones in
+    // Countries.csv (specification section 5.1).
     {
       provide: REFERENCE_LOOKUP,
       inject: [ReferenceDataService],
       useFactory: (reference: ReferenceDataService): ReferenceLookup => ({
         findCountry: (code) => reference.findCountry(code),
         findCity: (cityId) => reference.findCity(cityId),
+        listCurrencies: async () => {
+          const countries = await reference.listCountries();
+          return [...new Set(countries.map((c) => c.currency))].sort();
+        },
       }),
     },
   ],

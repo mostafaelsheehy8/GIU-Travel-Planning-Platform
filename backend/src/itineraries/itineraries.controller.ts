@@ -32,7 +32,11 @@ import {
 } from './budget.views';
 import { BudgetsService } from './budgets.service';
 import { CreateActivityDto } from './dto/activity.dto';
-import { CreateBudgetEntryDto, CreateTransportCostDto } from './dto/budget.dto';
+import {
+  BudgetSummaryQueryDto,
+  CreateBudgetEntryDto,
+  CreateTransportCostDto,
+} from './dto/budget.dto';
 import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import {
   ConfirmDeleteDto,
@@ -345,22 +349,24 @@ export class ItinerariesController {
   @Get(':id/budget-summary')
   @ApiOperation({
     summary:
-      'Budget totals by category, by day and by city group (ITN-14, ITN-09)',
+      'Budget totals by category, by day and by city group, converted to one currency (ITN-14, ITN-09, ITN-18)',
     description:
-      'Totals include budget entries, activity costs (under activities) and transport costs (as intercityTransport). Each totals list has one line per currency used; amounts in different currencies are never added together. Conversion to one currency is added with ITN-18.',
+      'Totals include budget entries, activity costs (under activities) and transport costs (as intercityTransport). Each `totals` list has one line per currency, as entered. Each `converted` block is the same total in the display currency: ?currency= if given, else your preferred currency, else USD. Exchange rates are fetched from FXRatesAPI once a day and cached; `converted.rateDate` shows which day’s rates were used. If the API is unavailable, the last cached rates are used.',
   })
   @ApiParam({ name: 'id', description: 'Itinerary id' })
   @ApiOkResponse({ type: BudgetSummaryView })
   @ApiErrors({
-    400: INVALID_ID,
+    400: 'Invalid id, or ?currency= is not a supported currency',
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
+    503: 'A conversion is needed, the exchange-rate API is unavailable and no rates are cached',
   })
   budgetSummary(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: BudgetSummaryQueryDto,
   ): Promise<BudgetSummaryView> {
-    return this.budgets.summary(user, id);
+    return this.budgets.summary(user, id, query.currency);
   }
 }

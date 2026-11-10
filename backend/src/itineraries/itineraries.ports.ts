@@ -13,12 +13,14 @@ export interface CityRef {
 
 /**
  * GEN-12 reference data for itineraries. ItinerariesModule backs this with
- * Member 6's ReferenceDataService (findCountry, findCity); the token stays so
- * tests can supply their own rows without seeding a database. Ids are matched
- * exactly as written in the official CSVs ("EG", "cairo").
+ * Member 6's ReferenceDataService (findCountry, findCity, listCountries); the
+ * token stays so tests can supply their own rows without seeding a database.
+ * Ids are matched exactly as written in the official CSVs ("EG", "cairo").
  */
 export const REFERENCE_LOOKUP = Symbol('ITINERARY_REFERENCE_LOOKUP');
 export interface ReferenceLookup {
   findCountry(code: string): Promise<CountryRef | null>;
   findCity(cityId: string): Promise<CityRef | null>;
+  /** ITN-18: the supported currency codes, the currencies in Countries.csv. */
+  listCurrencies(): Promise<string[]>;
 }

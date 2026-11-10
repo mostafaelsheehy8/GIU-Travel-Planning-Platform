@@ -14,6 +14,10 @@ import {
   PROVIDER_DIRECTORY,
 } from '../../src/integration/integration.ports';
 import {
+  FX_RATES_CLIENT,
+  LatestRates,
+} from '../../src/itineraries/fx/fx-rates.client';
+import {
   CityRef,
   CountryRef,
   REFERENCE_LOOKUP,
@@ -40,6 +44,20 @@ export const CITIES: Record<string, CityRef> = {
   paris: { cityId: 'paris', name: 'Paris', countryCode: 'FR' },
 };
 
+/**
+ * Fixed exchange rates for tests, as units per 1 USD. Round numbers, so the
+ * expected results can be worked out by hand: 1 USD = 50 EGP = 0.8 EUR.
+ */
+export const TEST_RATES: Record<string, number> = {
+  USD: 1,
+  EGP: 50,
+  EUR: 0.8,
+  GBP: 0.75,
+  JPY: 150,
+  AED: 3.6725,
+  SAR: 3.75,
+};
+
 export function createItineraryFakes() {
   return {
     reference: {
@@ -49,6 +67,15 @@ export function createItineraryFakes() {
       ),
       findCity: jest.fn(
         async (id: string): Promise<CityRef | null> => CITIES[id] ?? null,
+      ),
+      listCurrencies: jest.fn(async () => Object.keys(TEST_RATES).sort()),
+    },
+    /** Stands in for FXRatesAPI, so no test calls the network (ITN-18). */
+    fx: {
+      fetchLatest: jest.fn(
+        async (_base: string, _currencies: string[]): Promise<LatestRates> => ({
+          rates: { ...TEST_RATES },
+        }),
       ),
     },
   };
@@ -80,6 +107,8 @@ export async function createItinerariesTestContext(): Promise<ItinerariesTestCon
     .useValue(fakes.audit)
     .overrideProvider(REFERENCE_LOOKUP)
     .useValue(itineraryFakes.reference)
+    .overrideProvider(FX_RATES_CLIENT)
+    .useValue(itineraryFakes.fx)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: false, rawBody: true });

@@ -4,6 +4,7 @@ import {
   IsInt,
   IsMongoId,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Min,
 } from 'class-validator';
@@ -22,6 +23,19 @@ const AMOUNT_DESCRIPTION =
 const CURRENCY_DESCRIPTION = 'A supported currency code (Countries.csv)';
 const CITY_DESCRIPTION =
   'Official city id from the reference data (Cities.csv)';
+
+/** ITN-18: the currency to show the totals in. */
+export class BudgetSummaryQueryDto {
+  @ApiPropertyOptional({
+    example: 'EUR',
+    description:
+      'A supported currency code. Leave it out to use your preferred currency, or USD if you have set none.',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  currency?: string;
+}
 
 /** ITN-14: a budget entry for one day, in one category and one currency. */
 export class CreateBudgetEntryDto {

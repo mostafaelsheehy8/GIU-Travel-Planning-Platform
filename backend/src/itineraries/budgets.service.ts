@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
@@ -7,7 +12,12 @@ import {
   CurrencyCatalog,
 } from '../integration/integration.ports';
 import { toActivityView } from './activity.views';
-import { buildBudgetSummary } from './budget-summary';
+import {
+  BudgetSummaryInput,
+  buildBudgetSummary,
+  collectBudgetLines,
+  needsConversion,
+} from './budget-summary';
 import {
   BudgetEntryView,
   BudgetSummaryView,
@@ -21,6 +31,8 @@ import {
   UpdateBudgetEntryDto,
   UpdateTransportCostDto,
 } from './dto/budget.dto';
+import { FxRatesService, RatesSnapshot } from './fx/fx-rates.service';
+import { convertMinorUnits, RateUnavailableError } from './fx/money-conversion';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { NumberedDay } from './itinerary-days';
@@ -29,9 +41,19 @@ import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
 import { TransportCost } from './schemas/transport-cost.schema';
 
+/** ITN-18 (team decision): the display currency when the user has set none. */
+export const DEFAULT_DISPLAY_CURRENCY = 'USD';
+
+/** ITN-18: a conversion is needed and no usable exchange rates are stored. */
+function ratesUnavailable(): ServiceUnavailableException {
+  return new ServiceUnavailableException(
+    'Exchange rates are not available right now. Please try again later.',
+  );
+}
+
 /**
  * ITN-14 budget entries, ITN-16 transport costs and the budget summary
- * (ITN-14, ITN-09). Only the itinerary's owner may use these;
+ * (ITN-14, ITN-09, ITN-18). Only the itinerary's owner may use these;
  * ItinerariesService makes that check. Every change also counts as an update
  * of the itinerary (ITN-03 lists most recently updated first).
  */
@@ -46,6 +68,7 @@ export class BudgetsService {
     private readonly itineraries: ItinerariesService,
     @Inject(CURRENCY_CATALOG) private readonly currencies: CurrencyCatalog,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
+    private readonly fx: FxRatesService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -180,34 +203,72 @@ export class BudgetsService {
   }
 
   // ---------------------------------------------------------------------------
-  // Budget summary (ITN-14, ITN-09)
+  // Budget summary (ITN-14, ITN-09, ITN-18)
   // ---------------------------------------------------------------------------
 
   /**
-   * Totals by category and by day, and each city group's subtotal, with one
-   * line per currency used. Conversion to one currency is ITN-18.
+   * Totals by category and by day, and each city group's subtotal: once per
+   * currency as entered, and once converted to the display currency with the
+   * rate date (ITN-18). Rates are only looked up when something is in another
+   * currency; if they are needed and none are available, the answer is 503.
    */
   async summary(
     user: AuthenticatedUser,
     itineraryId: string,
+    requestedCurrency?: string,
   ): Promise<BudgetSummaryView> {
     const { days, groups } = await this.itineraries.getOwnedSchedule(
       user,
       itineraryId,
     );
+    const currency = await this.displayCurrency(user, requestedCurrency);
     const [activities, entries, transport] = await Promise.all([
       this.activities.find({ itineraryId }).lean(),
       this.entries.find({ itineraryId }).lean(),
       this.transport.find({ itineraryId }).lean(),
     ]);
-    return buildBudgetSummary({
+    const input: BudgetSummaryInput = {
       itineraryId,
       days,
       groups,
       activities: activities.map(toActivityView),
       budgetEntries: entries.map(toBudgetEntryView),
       transportCosts: transport.map(toTransportCostView),
-    });
+    };
+
+    let rates: RatesSnapshot | null = null;
+    if (needsConversion(collectBudgetLines(input), currency)) {
+      rates = await this.fx.getRates();
+      if (!rates) throw ratesUnavailable();
+    }
+    const snapshot = rates;
+    try {
+      return buildBudgetSummary(input, {
+        currency,
+        rateDate: snapshot?.rateDate ?? null,
+        convert: (amount, from) =>
+          convertMinorUnits(amount, from, currency, snapshot?.rates ?? {}),
+      });
+    } catch (error) {
+      // The cached rates lack a currency that is needed.
+      if (error instanceof RateUnavailableError) throw ratesUnavailable();
+      throw error;
+    }
+  }
+
+  /**
+   * ITN-18 (team decision): `?currency=` if given, which must be a supported
+   * currency; otherwise the user's preferred currency (ACC-09); otherwise USD.
+   */
+  private async displayCurrency(
+    user: AuthenticatedUser,
+    requested?: string,
+  ): Promise<string> {
+    if (requested === undefined) {
+      return user.preferredCurrency ?? DEFAULT_DISPLAY_CURRENCY;
+    }
+    await this.requireSupportedCurrency(requested);
+    return requested;
   }
 
   /** 404 if the entry is missing, 403 if its itinerary is someone else's. */
