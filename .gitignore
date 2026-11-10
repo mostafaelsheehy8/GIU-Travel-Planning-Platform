@@ -15,3 +15,7 @@ node_modules/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local Copilot workspace customizations
+.github/agents/
+.github/skills/
