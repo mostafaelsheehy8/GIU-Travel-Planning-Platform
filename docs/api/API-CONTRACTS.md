@@ -182,6 +182,35 @@ Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. 
 |---|---|---|
 | HTL-22: the moderator's reservation list shows each guest's name and email, so the moderator can contact them. A deactivated guest keeps their real name and email there, because a reservation is a booking record, not public content (so `toPublicAuthor` is not used). The workbook says only "(guest, dates, status)". | Member 5 | Member 4 |
 
+### Team decisions (2026-11-10)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. These are team decisions, not workbook rules.
+
+**Itinerary activities (ITN-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Name and description are required; only time and cost are optional. | Member 7 | |
+| Deleting an activity needs no `{ "confirm": true }`. ITN-10 does not ask for confirmation, and it is not in the confirm list above. The GEN-03 dialog is frontend work. | Member 7 | |
+| A day's activities are ordered by time, earliest first; activities with no time come last. | Member 7 | |
+| An activity can't be moved to another day. The owner deletes it and adds it to the other day. | Member 7 | |
+| When editing, `time: null` or `cost: null` removes that optional value. Responses return `time: null` and `cost: null` instead of leaving the fields out. | Member 7 | |
+| Deleting a day or an itinerary also deletes its activities (ITN-07), including Member 8's moderation delete. | Member 7 | Member 8 |
+
+**Itinerary budgets and transport costs (ITN-14, ITN-16, ITN-09)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A budget entry has only category, amount (non-negative) and currency, with no note. A day can have any number of entries in the same category. | Member 7 | |
+| Deleting a budget entry or a transport cost needs no `{ "confirm": true }`, the same as activities. | Member 7 | |
+| A budget entry can't be moved to another day. A transport cost's day can be changed when editing, because ITN-16 lists "day" as one of its fields. | Member 7 | |
+| Transport cities are any two different reference cities. They don't have to be cities of the itinerary's days. | Member 7 | |
+| `GET /api/itineraries/:id/budget-summary` returns totals per currency. The ITN-18 PR adds totals converted to the display currency, with the rate date. | Member 7 | Member 6 |
+| The breakdown by category has five lines: food, accommodation, in-city transport, activities (budget entries plus activity costs) and intercity transport. | Member 7 | |
+| Budget entries are listed under each day in both the budget summary and the itinerary detail. The ITN-09 group subtotal is in the budget summary only. | Member 7 | |
+| Values are lowercase: `food`, `accommodation`, `in_city_transport`, `activities`, and the transport modes `flight`, `train`, `bus`, `car`, `ferry`, `other`. | Member 7 | |
+| Deleting a day or an itinerary also deletes its budget entries and transport costs. | Member 7 | Member 8 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -305,6 +334,122 @@ The photo routes are added once Member 6's upload service is on `develop`.
 | Admins create hotels; only the hotel's moderator edits it. A deactivated hotel's moderator can still edit it. | Members 1, 4 | |
 | Lowering a room's occupancy is allowed; existing reservations keep their own copy of the room. | Members 4, 5 | |
 
+
+### Contract for other modules (Member 6)
+
+Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audit log, reference data, uploads and the shared helpers below. Until Members 3 and 5 connect their booking modules, routes that need a booking return **501**.
+
+**Endpoints**
+
+| Method | Endpoint | Who | Requirement | Main errors |
+|---|---|---|---|---|
+| GET | `/api/bookings/:type/:id/policies` | USER, owner | PAY-02 | 400, 401, 403, 404, 501 |
+| POST | `/api/bookings/:type/:id/accept-policies` | USER, owner | PAY-02 | 400 (`accepted` not `true`), 401, 403, 404, 409, 501 |
+| POST | `/api/payments` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 501, 503 |
+| POST | `/api/payments/webhook` | Stripe only (public) | PAY-01 | 400 (bad signature), 503 |
+| POST | `/api/payments/:id/retry` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 501, 503 |
+| GET | `/api/payments/:id` | USER, owner | PAY-01 | 400, 401, 403, 404 |
+| GET | `/api/refunds/:id` | USER, owner | PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/notifications?page=` | Logged in | GEN-01 | 400, 401 |
+| GET | `/api/notifications/unread-count` | Logged in | GEN-01 | 401 |
+| PATCH | `/api/notifications/:id/read` | Logged in, owner | GEN-01 | 400, 401, 403, 404 |
+| GET | `/api/admin/audit-logs?page=` | ADMIN | GEN-07 | 400, 401, 403 |
+
+`:type` is `flight` or `hotel`. Swagger at `/api/docs` lists every response shape.
+
+**Payment flow (PAY-01, PAY-02, PAY-04, GEN-11)**
+
+1. The booking module creates the booking as Pending Payment with a hold (Members 3, 5).
+2. The user reads `GET .../policies`, then sends `POST .../accept-policies` with `{ "accepted": true }`. Accepting again keeps the first time.
+3. `POST /api/payments` with `{ bookingType, bookingId }` checks the owner, Pending Payment, an active hold, the accepted policies and `ProviderStatusService.assertBookable` for every `providerIds` entry. It returns a Stripe `clientSecret` and `holdExpiresAt`. One payment per booking: a second request returns 409.
+4. The browser confirms the card with Stripe Elements. Card details never reach the API.
+5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`.
+6. After a failed attempt, `POST /api/payments/:id/retry` reuses the same PaymentIntent while the hold lasts, with the same provider check.
+7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents.
+
+Payment status: `Pending`, `Succeeded`, `Failed`, `Cancelled`. Refund status: `Pending`, `Refunded`, `Failed`. Amounts are integer cents of `PLATFORM_CURRENCY` (`USD`, `backend/src/common/currency.ts`).
+
+**Members 3 and 5 implement** `PaymentTarget` from `backend/src/integration/payment.ports.ts`, registered as `FLIGHT_PAYMENT_TARGET` or `HOTEL_PAYMENT_TARGET`, for example `{ provide: HOTEL_PAYMENT_TARGET, useExisting: HotelReservationsService }`. Member 1 does the final wiring.
+
+- `getPayable`: `totalAmount` in cents, `holdExpiresAt`, and `providerIds` with every airline or hotel (two for a round trip on different airlines).
+- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; otherwise return `not_payable`.
+- `expireHolds(now)`: Pending Payment to Expired, release seats or rooms, return the expired ids.
+- `getPolicies`: the policies as snapshotted when the hold was created.
+- `findUserIdsWithUpcomingConfirmedBookings`: for provider notices (ACC-15).
+
+**Services Member 6 provides** (all from the global `IntegrationModule`; do not import Member 6's modules):
+
+| Inject | Method | Used by |
+|---|---|---|
+| `REFUNDS` | `issueRefund({ bookingType, bookingId, amount, reason })`: Stripe refund; `null` for 0; repeating returns the existing refund, except that a request Stripe never accepted (`Failed` with no Stripe refund id) is sent again with the same idempotency key. `findForBooking(type, id)` for booking details. | Members 3, 5 (FLT-06, FLT-26, HTL-21) |
+| `NOTIFIER` | `notify(userIds, type, payload)` with `BOOKING_CONFIRMED`, `BOOKING_CANCELLED`, `REFUND_UPDATED` or `FLIGHT_SCHEDULE_CHANGED` | Members 2, 3, 5 (GEN-01) |
+| `UploadsService` | GEN-08, see below | Members 2, 4, 7, 8 |
+| `ProviderStatusService` | `assertBookable(type, id)` (Member 1's service; payments calls it too) | Members 3, 5 |
+
+Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `ReferenceDataService`. Data comes from the official CSVs in `backend/src/reference-data/data` (`npm run seed:reference`). IDs are written exactly as in the CSVs (`"cairo"`, `"EG"`, `"CAI"`); a missing or non-string ID returns `null` or `[]`.
+
+| Method | Returns | Used by |
+|---|---|---|
+| `findByIata(code)` | `{ iataCode, name, timeZone, city: { id, name }, country: { code, name } }` or `null` | Member 2 (FLT-03) |
+| `listAirports({ q, page })` | A page of airports (section 1 shape), sorted by IATA code; `q` matches code, name or city | Member 2 (FLT-02) |
+| `findCity(cityId)` | `{ cityId, name, countryCode }` or `null` | Members 4, 5, 7 (HTL-01, HTL-11, ITN-01) |
+| `findCountry(code)` | `{ code, name, currency }` or `null` | Members 5, 7 (HTL-11, ITN-05) |
+| `findAirportsByCity(cityId)` | Airports in that city (same shape as `findByIata`), sorted by IATA code | Member 7 (ITN-05) |
+| `listCities()` / `listCountries()` | Every city or country, sorted by name | Member 7 (ITN-21, ITN-26) |
+| `isSupportedCurrency(code)` | Whether the code is in `Countries.csv` | Members 1, 7 (ACC-09, ITN-18) |
+
+Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
+
+**Uploads (GEN-08)**
+
+JPG or PNG only, up to 5 MB each, at most 5 images per post, activity or hotel and 1 logo per airline. Files are stored under `UPLOAD_DIR` and served at `/uploads/...`, outside `/api` and without login. Each owner adds the route to their own controller:
+
+| Kind | Multipart field | Max | Owner and route |
+|---|---|---|---|
+| `post` | `images` | 5 | Member 8, `POST /api/posts/:id/images` |
+| `activity` | `images` | 5 | Member 7, `POST /api/activities/:id/images` |
+| `hotel` | `images` | 5 | Member 4, hotel photos (HTL-01) |
+| `airline-logo` | `logo` | 1 | Member 2, airline logo (FLT-01) |
+
+```ts
+import { UploadedFiles } from '@nestjs/common';
+import { ImageUpload, SavedImageDto } from '../uploads/image-upload';
+import type { UploadedImageFile } from '../uploads/uploads.constants';
+import { UploadsService } from '../uploads/uploads.service';
+
+@Post(':id/images')
+@ImageUpload('post') // interceptor, multipart body and 400/413/415 in Swagger
+async addImages(@Param('id') id: string, @UploadedFiles() files: UploadedImageFile[], @CurrentUser() user: AuthenticatedUser) {
+  const post = await this.findOwnedPost(id, user);                    // your own 404/403 checks first
+  const saved = await this.uploads.saveImages(files, { kind: 'post', existingCount: post.images.length });
+  // Guard against two uploads at once: only push if the total stays within 5.
+  const res = await this.posts.updateOne(
+    { _id: id, [`images.${5 - saved.length}`]: { $exists: false } },
+    { $push: { images: { $each: saved } } },
+  );
+  if (res.modifiedCount === 0) {
+    await this.uploads.remove(saved.map((image) => image.url));
+    throw new BadRequestException('At most 5 images are allowed');
+  }
+}
+```
+
+- Store the returned `{ id, url, contentType, size }` (`SavedImageDto` for Swagger). `url` is relative to the server, e.g. `/uploads/posts/<id>.jpg`.
+- Removing an image (`DELETE .../images/:imageId`): pull it from your document, then call `uploads.remove(url)`. Also remove the files when you delete the post, activity or hotel.
+- Cloning (ITN-21): `uploads.copy(url)` copies one uploaded image to a new file and returns a new `{ id, url, contentType, size }`, so deleting either copy leaves the other. It returns 404 if the source file is gone and 400 for a URL that is not an uploaded image.
+- Airline logo: `uploads.replaceLogo(files, airline.logo?.url, async (logo) => { /* save logo on the airline */ })`. It saves the new file, runs your save, then deletes the old file. If your save fails, the new file is deleted and the old logo stays.
+- A route that also takes text fields uses `@UseInterceptors(ImageUploadInterceptor(kind))` with its own `ApiBody`, reusing `imageFieldSchema(kind)` and `ApiErrors(IMAGE_UPLOAD_ERRORS)`.
+- Rejections all use the section 2 error shape. Nothing is written when any file in the request is rejected.
+
+**Member 6 decisions (2026-11-08)**
+
+Proposed by Member 6 for GEN-08, which does not specify them. Confirmed by Members 2, 4 and 8 (2026-11-08); Member 7 uses `copy(url)` for cloning and has not raised any objection.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A file over 5 MB returns 413; a type other than JPG or PNG (checked by the file's first bytes, not only its declared type) returns 415; too many files, no file or an unexpected field returns 400. | Member 6 | Members 2, 4, 7, 8 |
+| The owner passes `existingCount` from its own document; there is no separate uploads collection. | Member 6 | Members 2, 4, 7, 8 |
+| Uploading a logo for an airline that already has one replaces it, keeping 1 logo. | Member 6 | Member 2 |
 
 ## 8. Updated project-description clarifications (2026-11-04)
 

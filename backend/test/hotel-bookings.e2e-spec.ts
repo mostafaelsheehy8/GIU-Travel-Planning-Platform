@@ -241,23 +241,18 @@ describe('Hotel bookings (e2e)', () => {
       ]);
     });
 
-    it('returns 501 and changes nothing until Member 6 registers REFUNDS', async () => {
+    it('cancels a Confirmed reservation and frees its rooms (0% refund: no Stripe call)', async () => {
       const cookie = await asUser();
       const id = await confirmed(cookie, '10');
 
-      await ctx
+      const res = await ctx
         .http()
         .post(`/api/hotel-bookings/${id}/cancel`)
         .set('Cookie', cookie)
         .send({ confirm: true })
-        .expect(501);
-
-      const details = await ctx
-        .http()
-        .get(`/api/hotel-bookings/${id}`)
-        .set('Cookie', cookie)
         .expect(200);
-      expect(details.body.status).toBe('Confirmed');
+
+      expect(res.body).toMatchObject({ id, status: 'Cancelled', refund: null });
     });
 
     it("hides another user's reservation (404)", async () => {

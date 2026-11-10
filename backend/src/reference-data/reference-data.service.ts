@@ -20,6 +20,20 @@ export interface AirportView {
   country: { code: string; name: string };
 }
 
+/** A city from Cities.csv, by its official city_id. */
+export interface CityView {
+  cityId: string;
+  name: string;
+  countryCode: string;
+}
+
+/** A country from Countries.csv, by its official code. */
+export interface CountryView {
+  code: string;
+  name: string;
+  currency: string;
+}
+
 export interface SeedSummary {
   collection: string;
   total: number;
@@ -29,7 +43,11 @@ export interface SeedSummary {
 
 /**
  * Read access to the GEN-12 reference data for other modules, and the seed.
- * Member 2 uses findByIata and listAirports (agreed 2026-11-07).
+ * Member 2 uses findByIata and listAirports (agreed 2026-11-07); Member 4
+ * uses findCity for hotel cities (HTL-01); Member 5 uses findCity and
+ * findCountry for hotel search (HTL-11); Member 7 uses findCity,
+ * findCountry, findAirportsByCity, listCities and listCountries (ITN-01,
+ * ITN-05, ITN-21, ITN-26).
  */
 @Injectable()
 export class ReferenceDataService {
@@ -69,6 +87,66 @@ export class ReferenceDataService {
       this.airports.countDocuments(filter),
     ]);
     return toPage(await this.toViews(rows), total, query.page);
+  }
+
+  /**
+   * The city with this official city_id, written exactly as in Cities.csv
+   * (e.g. "cairo"), or null if it is not in the list.
+   */
+  async findCity(cityId: string): Promise<CityView | null> {
+    if (typeof cityId !== 'string') return null;
+    const city = await this.cities.findOne({ cityId }).lean();
+    if (!city) return null;
+    return {
+      cityId: city.cityId,
+      name: city.name,
+      countryCode: city.countryCode,
+    };
+  }
+
+  /**
+   * The country with this official code, as in Countries.csv (e.g. "EG"),
+   * or null if it is not in the list.
+   */
+  async findCountry(code: string): Promise<CountryView | null> {
+    if (typeof code !== 'string') return null;
+    const country = await this.countries.findOne({ code }).lean();
+    if (!country) return null;
+    return {
+      code: country.code,
+      name: country.name,
+      currency: country.currency,
+    };
+  }
+
+  /** Every airport in a city (official city_id), sorted by IATA code. */
+  async findAirportsByCity(cityId: string): Promise<AirportView[]> {
+    if (typeof cityId !== 'string') return [];
+    const airports = await this.airports
+      .find({ cityId })
+      .sort({ iataCode: 1 })
+      .lean();
+    return this.toViews(airports);
+  }
+
+  /** Every city in Cities.csv, sorted by name. */
+  async listCities(): Promise<CityView[]> {
+    const cities = await this.cities.find().sort({ name: 1 }).lean();
+    return cities.map((city) => ({
+      cityId: city.cityId,
+      name: city.name,
+      countryCode: city.countryCode,
+    }));
+  }
+
+  /** Every country in Countries.csv, sorted by name. */
+  async listCountries(): Promise<CountryView[]> {
+    const countries = await this.countries.find().sort({ name: 1 }).lean();
+    return countries.map((country) => ({
+      code: country.code,
+      name: country.name,
+      currency: country.currency,
+    }));
   }
 
   /** ACC-09, ITN-18: whether a currency code is in the supported list. */
