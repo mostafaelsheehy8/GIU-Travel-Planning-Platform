@@ -150,6 +150,7 @@ describe('FlightBookingsService cancellation', () => {
     const second = {
       ...booking('Pending Payment'),
       _id: new Types.ObjectId(),
+      providerId: new Types.ObjectId().toString(),
       totalAmount: 12_000,
       holdExpiresAt: new Date('2026-12-01T10:00:00.000Z'),
       roundTripGroupId: 'group-1',
@@ -178,6 +179,7 @@ describe('FlightBookingsService cancellation', () => {
       expect.objectContaining({
         totalAmount: 22_000,
         holdExpiresAt: first.holdExpiresAt,
+        providerIds: [first.providerId, second.providerId],
       }),
     );
   });

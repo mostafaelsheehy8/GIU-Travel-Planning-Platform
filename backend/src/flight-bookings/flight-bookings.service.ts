@@ -141,7 +141,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         created.push(
           await this.createPending({
             userId,
-            providerId,
+            providerId: segment.flight.airlineId.toString(),
             segments: [segment],
             passengers: input.passengers,
             baggagePolicy: policy,
@@ -326,7 +326,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           item.holdExpiresAt < earliest ? item.holdExpiresAt : earliest,
         group[0]?.holdExpiresAt ?? booking.holdExpiresAt,
       ),
-      providerId: booking.providerId,
+      providerIds: [...new Set(group.map((item) => item.providerId))],
     };
   }
 

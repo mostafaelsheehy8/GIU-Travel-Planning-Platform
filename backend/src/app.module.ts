@@ -10,6 +10,7 @@ import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
 import { HotelsModule } from './hotels/hotels.module';
 import { IntegrationModule } from './integration/integration.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
+import { PaymentsModule } from './payments/payments.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -36,9 +37,10 @@ import { UsersModule } from './users/users.module';
     AdminModule,
     FlightsModule,
     FlightBookingsModule,
-    HotelBookingsModule,
     HotelsModule,
+    HotelBookingsModule,
     ItinerariesModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}

@@ -71,6 +71,7 @@ Node.js could not look up the `mongodb+srv://` address. This can happen when Nod
 ```bash
 cd backend
 npm run seed:admin    # creates the admin from ADMIN_* in .env; safe to run again
+npm run seed:reference # loads the official countries, currencies, cities, airports and attractions; safe to run again
 npm test              # unit tests
 npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
 ```
@@ -78,6 +79,52 @@ npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
 Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
 
 Other modules should follow the authentication contract in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
+
+## Payments and shared services (Member 6)
+
+| Module (`backend/src/`) | Requirements | What it does |
+|---|---|---|
+| `payments/` | PAY-01, PAY-02, PAY-04, GEN-11 | Policy acceptance, Stripe payments, retry, signed webhook, hold-expiry job (every minute) |
+| `refunds/` | PAY-03 | Stripe refunds for cancelled bookings and late payments |
+| `notifications/` | GEN-01 | In-app notifications and unread count |
+| `audit-log/` | GEN-07 | Admin action log at `GET /api/admin/audit-logs` |
+| `reference-data/` | GEN-12 | Official CSV data and `npm run seed:reference` |
+| `uploads/` | GEN-08 | JPG/PNG images, 5 MB each, served at `/uploads` |
+| `common/`, `integration/` | GEN-05 and shared | Pagination, error docs, currency (USD, integer cents), ports between modules |
+
+The endpoints, payment flow and how other modules use these services are in the Member 6 section of [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md). Routes that need a flight booking or hotel reservation return 501 until Members 3 and 5 connect their modules.
+
+Environment variables used: `STRIPE_SECRET_KEY` (test mode `sk_test_...`), `STRIPE_WEBHOOK_SECRET` and `UPLOAD_DIR`. Uploaded images go in `backend/uploads/` by default, which git ignores.
+
+### Testing Stripe payments locally
+
+Payments use Stripe test mode only. The automated tests use a fake Stripe, so they need no keys.
+
+1. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli) and run `stripe login`.
+2. Forward webhooks to the running API. Recent Stripe CLI versions need the event list, and `--api-key` makes sure the CLI listens on the same Stripe account as your `STRIPE_SECRET_KEY`:
+
+   ```bash
+   stripe listen --api-key <your sk_test_ key> \
+     --events payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,refund.created,refund.updated,refund.failed,charge.refund.updated \
+     --forward-to localhost:3000/api/payments/webhook
+   ```
+
+   It prints a `whsec_...` signing secret. Put it in `STRIPE_WEBHOOK_SECRET` in your `.env` and restart the API. The secret changes if you log in to a different Stripe account, so copy it again after `stripe login`.
+3. Check that signatures are verified by creating and paying a test PaymentIntent (`stripe trigger` may fail on newer Stripe API versions):
+
+   ```bash
+   stripe payment_intents create --api-key <your sk_test_ key> --amount 1000 --currency usd \
+     --payment-method pm_card_visa --confirm true \
+     -d "automatic_payment_methods[enabled]=true" -d "automatic_payment_methods[allow_redirects]=never"
+   ```
+
+   The `stripe listen` window should show `[200]` for each event (the API ignores PaymentIntents it did not create). `[400]` means `STRIPE_WEBHOOK_SECRET` does not match the secret `stripe listen` printed.
+4. Full flow, once a booking module is connected: accept the policies, then `POST /api/payments`. The PaymentIntent id is the part of `clientSecret` before `_secret_`. Without a frontend, pay it with a test card:
+
+   ```bash
+   stripe payment_intents confirm <pi_id> --payment-method pm_card_visa              # succeeds; the booking becomes Confirmed
+   stripe payment_intents confirm <pi_id> --payment-method pm_card_chargeDeclined    # fails; retry with POST /api/payments/:id/retry
+   ```
 
 ## Team workflow
 
