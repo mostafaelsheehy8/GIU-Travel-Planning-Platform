@@ -48,6 +48,7 @@ describe('EticketService', () => {
       {
         findById: jest.fn().mockResolvedValue({
           flightNumber: 'MS101',
+          airlineId: new Types.ObjectId(),
           departureAirport: 'CAI',
           arrivalAirport: 'LHR',
           cabins: [{ _id: booking.segments[0].cabinId, class: 'Economy' }],
@@ -104,6 +105,9 @@ describe('EticketService', () => {
       {
         findById: jest.fn().mockImplementation(async (id: Types.ObjectId) => ({
           flightNumber: id ? 'MS101' : 'MS102',
+          airlineId: id
+            ? new Types.ObjectId('507f1f77bcf86cd799439011')
+            : new Types.ObjectId('507f1f77bcf86cd799439012'),
           departureAirport: 'CAI',
           arrivalAirport: 'LHR',
           cabins: [{ _id: first.segments[0].cabinId, class: 'Economy' }],
@@ -124,6 +128,78 @@ describe('EticketService', () => {
     await expect(
       fs.access(join(directory, 'etickets', `${groupId}.pdf`)),
     ).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('resolves each segment airline for a multi-airline round trip', async () => {
+    const outboundAirlineId = new Types.ObjectId();
+    const returnAirlineId = new Types.ObjectId();
+    const createBooking = (
+      flightId: Types.ObjectId,
+      airlineId: Types.ObjectId,
+    ) =>
+      ({
+        _id: new Types.ObjectId(),
+        status: 'Confirmed',
+        reference: 'FLT-MULTI-AIRLINE',
+        totalAmount: 12500,
+        currency: 'USD',
+        passengers: [],
+        segments: [
+          {
+            flightId,
+            cabinId: new Types.ObjectId(),
+            departureTimeUtc: new Date('2026-12-01T10:00:00.000Z'),
+            arrivalTimeUtc: new Date('2026-12-01T12:00:00.000Z'),
+          },
+        ],
+        providerId: airlineId.toString(),
+      }) as unknown as FlightBookingDocument;
+    const outboundFlightId = new Types.ObjectId();
+    const returnFlightId = new Types.ObjectId();
+    const outbound = createBooking(outboundFlightId, outboundAirlineId);
+    const returning = createBooking(returnFlightId, returnAirlineId);
+    const flights = {
+      findById: jest.fn().mockImplementation(async (id: Types.ObjectId) => ({
+        flightNumber: id.equals(outboundFlightId) ? 'MS101' : 'EK202',
+        airlineId: id.equals(outboundFlightId)
+          ? outboundAirlineId
+          : returnAirlineId,
+        departureAirport: 'CAI',
+        arrivalAirport: 'LHR',
+        cabins: [
+          {
+            _id: outbound.segments[0].cabinId,
+            class: 'Economy',
+          },
+        ],
+      })),
+    };
+    const airlines = {
+      findById: jest.fn().mockImplementation(async (id: string) => ({
+        name: id === outboundAirlineId.toString() ? 'EgyptAir' : 'Emirates',
+      })),
+    };
+    const service = new EticketService(
+      flights as never,
+      airlines as never,
+      {
+        findByIata: jest.fn().mockResolvedValue({
+          iataCode: 'CAI',
+          timeZone: 'Africa/Cairo',
+        }),
+      } as never,
+    );
+
+    await service.getOrCreate(outbound, [outbound, returning]);
+
+    expect(airlines.findById).toHaveBeenNthCalledWith(
+      1,
+      outboundAirlineId.toString(),
+    );
+    expect(airlines.findById).toHaveBeenNthCalledWith(
+      2,
+      returnAirlineId.toString(),
+    );
   });
 
   it('rejects tickets for bookings that are not confirmed or completed', async () => {

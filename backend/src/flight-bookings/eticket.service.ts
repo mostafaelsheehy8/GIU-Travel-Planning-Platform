@@ -39,14 +39,16 @@ export class EticketService {
       );
     }
     const booking = bookings[0];
-    const airline = await this.airlines.findById(booking.providerId);
-    if (!airline) throw new NotFoundException('Airline not found');
     const segments = await Promise.all(
       bookings
         .flatMap((item) => item.segments)
         .map(async (segment) => {
           const flight = await this.flights.findById(segment.flightId);
           if (!flight) throw new NotFoundException('Flight not found');
+          const airline = await this.airlines.findById(
+            flight.airlineId.toString(),
+          );
+          if (!airline) throw new NotFoundException('Airline not found');
           const departureAirport = await this.references.findByIata(
             flight.departureAirport,
           );
@@ -59,9 +61,19 @@ export class EticketService {
           const cabin = flight.cabins.find((item) =>
             item._id.equals(segment.cabinId),
           );
-          return { segment, flight, departureAirport, arrivalAirport, cabin };
+          return {
+            segment,
+            flight,
+            airline,
+            departureAirport,
+            arrivalAirport,
+            cabin,
+          };
         }),
     );
+    const airlineNames = [
+      ...new Set(segments.map(({ airline }) => airline.name)),
+    ];
 
     return new Promise((resolve, reject) => {
       const document = new PDFDocument({ margin: 50 });
@@ -90,7 +102,7 @@ export class EticketService {
       document.text(
         `Total: ${bookings.reduce((sum, item) => sum + item.totalAmount, 0)} ${booking.currency}`,
       );
-      document.text(`Airline: ${airline.name}`);
+      document.text(`Airline(s): ${airlineNames.join(', ')}`);
       document.moveDown();
       document.text('Passengers');
       for (const passenger of booking.passengers) {
@@ -108,7 +120,7 @@ export class EticketService {
           zone: 'utc',
         }).setZone(item.arrivalAirport.timeZone);
         document.text(
-          `- ${airline.name} ${item.flight.flightNumber}: ${item.flight.departureAirport} -> ${item.flight.arrivalAirport}`,
+          `- ${item.airline.name} ${item.flight.flightNumber}: ${item.flight.departureAirport} -> ${item.flight.arrivalAirport}`,
         );
         document.text(
           `  Departure: ${departure.toFormat('yyyy-LL-dd HH:mm ZZZZ')} (${item.departureAirport.timeZone})`,
