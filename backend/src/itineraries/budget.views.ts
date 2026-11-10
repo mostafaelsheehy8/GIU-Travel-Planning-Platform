@@ -120,9 +120,10 @@ export function byDayInOrderAdded<T extends { id: string; dayId: string }>(
 }
 
 // -----------------------------------------------------------------------------
-// Budget summary (ITN-14, ITN-09). Amounts are in each currency's smallest
-// unit, and every totals list has one line per currency used. Totals converted
-// to the user's currency are added with ITN-18.
+// Budget summary (ITN-14, ITN-09, ITN-18). Amounts are in each currency's
+// smallest unit. Every `totals` list has one line per currency used, exactly
+// as entered; every `converted` block is the same total in the display
+// currency (ITN-18).
 // -----------------------------------------------------------------------------
 
 /** ITN-14: the four categories plus intercity transport (ITN-16) as its own line. */
@@ -169,6 +170,46 @@ export class CurrencyTotalView {
   total!: number;
 }
 
+/** ITN-18: a total in the display currency, in that currency's smallest unit. */
+export class ConvertedTotalsView {
+  @ApiProperty({ type: CategoryTotalsView })
+  byCategory!: CategoryTotalsView;
+
+  @ApiProperty({
+    example: 61240,
+    description: 'The sum of the five category lines',
+  })
+  total!: number;
+}
+
+export class ConvertedGroupTotalView {
+  @ApiProperty({ example: 61240 })
+  total!: number;
+}
+
+/**
+ * ITN-18: the itinerary's totals in the display currency. Each day's category
+ * amount is converted and rounded first and the totals are sums of those, so
+ * the day totals, the group subtotals and this total always agree exactly.
+ */
+export class ConvertedSummaryView extends ConvertedTotalsView {
+  @ApiProperty({
+    example: 'EUR',
+    description:
+      'The display currency: ?currency=, else the user’s preferred currency, else USD',
+  })
+  currency!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2026-11-10',
+    description:
+      'The day (Africa/Cairo) the exchange rates used were fetched. An earlier date means the API was unavailable and cached rates were used. Null when nothing needed converting.',
+  })
+  rateDate!: string | null;
+}
+
 export class BudgetSummaryDayView {
   @ApiProperty()
   dayId!: string;
@@ -193,6 +234,12 @@ export class BudgetSummaryDayView {
     description: "The day's totals: one line per currency used on this day",
   })
   totals!: CurrencyTotalsView[];
+
+  @ApiProperty({
+    type: ConvertedTotalsView,
+    description: "ITN-18: the day's total in the display currency",
+  })
+  converted!: ConvertedTotalsView;
 }
 
 /** ITN-09: a city group with its day count and budget subtotal. */
@@ -217,6 +264,12 @@ export class BudgetSummaryGroupView {
     description: "The group's budget subtotal: one line per currency used",
   })
   totals!: CurrencyTotalView[];
+
+  @ApiProperty({
+    type: ConvertedGroupTotalView,
+    description: "ITN-18: the group's subtotal in the display currency",
+  })
+  converted!: ConvertedGroupTotalView;
 }
 
 export class BudgetSummaryView {
@@ -234,4 +287,11 @@ export class BudgetSummaryView {
     description: "The itinerary's totals: one line per currency used",
   })
   totals!: CurrencyTotalsView[];
+
+  @ApiProperty({
+    type: ConvertedSummaryView,
+    description:
+      "ITN-18: the itinerary's totals in the display currency, with the rate date",
+  })
+  converted!: ConvertedSummaryView;
 }
