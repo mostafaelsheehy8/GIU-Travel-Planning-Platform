@@ -19,7 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { Page } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
@@ -80,7 +80,6 @@ export class ItinerariesController {
     400: 'A field failed validation, or a country is not in the reference data',
     401: NOT_LOGGED_IN,
     403: 'Only registered users (role USER) create itineraries',
-    501: NOT_INTEGRATED,
   })
   create(
     @CurrentUser() user: AuthenticatedUser,
@@ -137,7 +136,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
-    501: NOT_INTEGRATED,
   })
   update(
     @CurrentUser() user: AuthenticatedUser,
@@ -187,7 +185,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
-    501: NOT_INTEGRATED,
   })
   addDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -230,7 +227,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Itinerary or day not found',
-    501: NOT_INTEGRATED,
   })
   updateDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -337,7 +333,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
-    501: NOT_INTEGRATED,
   })
   addTransportCost(
     @CurrentUser() user: AuthenticatedUser,

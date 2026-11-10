@@ -15,7 +15,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { TransportCostView } from './budget.views';
 import { BudgetsService } from './budgets.service';
@@ -49,7 +49,6 @@ export class TransportCostsController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
-    501: NOT_INTEGRATED,
   })
   update(
     @CurrentUser() user: AuthenticatedUser,

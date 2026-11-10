@@ -1,6 +1,5 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { referenceLookupNotIntegrated } from '../src/itineraries/itineraries.ports';
 import { ItinerariesService } from '../src/itineraries/itineraries.service';
 import { BudgetEntry } from '../src/itineraries/schemas/budget-entry.schema';
 import { TransportCost } from '../src/itineraries/schemas/transport-cost.schema';
@@ -473,14 +472,6 @@ describe('Itineraries: budgets and transport costs (ITN-14, ITN-16, ITN-09)', ()
         ]);
       }
       expect(await transport.countDocuments({ itineraryId: id })).toBe(0);
-    });
-
-    it('returns 501 while the city lookup is not integrated (Member 6)', async () => {
-      const { cookie, id, dayIds } = await newItinerary(['cairo']);
-      ctx.itineraryFakes.reference.findCity.mockImplementationOnce(
-        referenceLookupNotIntegrated.findCity,
-      );
-      await addTransport(cookie, id, flight(dayIds[0]), 501);
     });
 
     it('is 404 for an unknown itinerary, 403 for another user or an admin, 401 without a login', async () => {

@@ -1,5 +1,3 @@
-import { NotImplementedException } from '@nestjs/common';
-
 /** A Countries.csv row, as ITN-01 needs it. */
 export interface CountryRef {
   code: string;
@@ -14,23 +12,13 @@ export interface CityRef {
 }
 
 /**
- * GEN-12 reference data for itineraries. Will be backed by Member 6's
- * ReferenceDataService (findCountry, findCity) once they are on develop; until
- * then every call fails with 501, the same approach as Member 4's CITY_LOOKUP.
+ * GEN-12 reference data for itineraries. ItinerariesModule backs this with
+ * Member 6's ReferenceDataService (findCountry, findCity); the token stays so
+ * tests can supply their own rows without seeding a database. Ids are matched
+ * exactly as written in the official CSVs ("EG", "cairo").
  */
 export const REFERENCE_LOOKUP = Symbol('ITINERARY_REFERENCE_LOOKUP');
 export interface ReferenceLookup {
   findCountry(code: string): Promise<CountryRef | null>;
   findCity(cityId: string): Promise<CityRef | null>;
 }
-
-const notIntegrated = () => {
-  throw new NotImplementedException(
-    'Country and city lookup is not integrated yet (Member 6)',
-  );
-};
-
-export const referenceLookupNotIntegrated: ReferenceLookup = {
-  findCountry: notIntegrated,
-  findCity: notIntegrated,
-};

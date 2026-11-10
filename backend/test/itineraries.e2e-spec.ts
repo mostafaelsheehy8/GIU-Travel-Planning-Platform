@@ -1,6 +1,5 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { referenceLookupNotIntegrated } from '../src/itineraries/itineraries.ports';
 import { ItinerariesService } from '../src/itineraries/itineraries.service';
 import {
   Itinerary,
@@ -162,15 +161,6 @@ describe('Itineraries: lifecycle (ITN-01, ITN-03, ITN-20)', () => {
         },
       ]);
       expect(await itineraries.countDocuments({ ownerId: userId })).toBe(0);
-    });
-
-    it('returns 501 while the country lookup is not integrated (Member 6)', async () => {
-      const { cookie } = await newUser();
-      ctx.itineraryFakes.reference.findCountry.mockImplementationOnce(
-        referenceLookupNotIntegrated.findCountry,
-      );
-
-      await ctx.http().post(BASE).set('Cookie', cookie).send(VALID).expect(501);
     });
 
     it('requires a login (401)', async () => {
