@@ -6,7 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
-import { CITY_LOOKUP, cityLookupNotIntegrated } from './hotels.ports';
+import { CITY_LOOKUP } from './hotels.ports';
 import { HotelsService } from './hotels.service';
 import { RoomsService } from './rooms.service';
 import { Hotel, HotelSchema } from './schemas/hotel.schema';
@@ -35,7 +35,8 @@ describe('Hotel read methods for Member 5', () => {
       providers: [
         HotelsService,
         RoomsService,
-        { provide: CITY_LOOKUP, useValue: cityLookupNotIntegrated },
+        // These reads never look up a city.
+        { provide: CITY_LOOKUP, useValue: { findCity: jest.fn() } },
       ],
     }).compile();
     hotelsService = moduleRef.get(HotelsService);

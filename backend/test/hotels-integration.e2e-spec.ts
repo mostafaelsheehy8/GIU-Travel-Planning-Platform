@@ -7,8 +7,10 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { ReservationInventoryService } from '../src/hotel-bookings/reservation-inventory.service';
-import { RESERVATION_INVENTORY } from '../src/hotels/hotels.ports';
+import { CITY_LOOKUP, RESERVATION_INVENTORY } from '../src/hotels/hotels.ports';
 import { Hotel } from '../src/hotels/schemas/hotel.schema';
+import { ReferenceDataService } from '../src/reference-data/reference-data.service';
+import { City } from '../src/reference-data/schemas/reference.schemas';
 import { UsersService } from '../src/users/users.service';
 import {
   ADMIN,
@@ -21,19 +23,21 @@ import {
 import { loginHotelModerator } from './hotels/context';
 
 /**
- * The hotels module with Member 5's real RESERVATION_INVENTORY: the whole
- * AppModule, nothing replaced. Checks that the two modules, which import each
- * other through forwardRef, start together (Member 1's request), and that
- * blocks, deactivation, deletion and the status grid use the real room-night
- * locks and reservations. Holds use transactions, so this needs a replica set;
- * test/hotels.e2e-spec.ts covers the rules with a fake instead.
+ * The hotels module with the real ports: Member 6's CITY_LOOKUP and Member 5's
+ * RESERVATION_INVENTORY, in the whole AppModule with nothing replaced. Checks
+ * that the modules, two of which import each other through forwardRef, start
+ * together (Member 1's request), that hotel cities come from the reference
+ * data, and that blocks, deactivation, deletion and the status grid use the
+ * real room-night locks and reservations. Holds use transactions, so this
+ * needs a replica set; test/hotels.e2e-spec.ts covers the rules with fakes.
  */
-describe('Hotels with Member 5 reservation inventory (e2e)', () => {
+describe('Hotels with the real city lookup and reservation inventory (e2e)', () => {
   let ctx: TestContext;
   let replSet: MongoMemoryReplSet;
   let hotelId: string;
   let roomId: string;
   let moderator: string;
+  let admin: string;
 
   /** Next year, so the dates are never in the past when the suite runs. */
   const year = new Date().getUTCFullYear() + 1;
@@ -66,16 +70,25 @@ describe('Hotels with Member 5 reservation inventory (e2e)', () => {
       },
     };
 
-    // Saved directly: POST /hotels needs Member 6's city lookup, still a stub.
-    const hotel = await connection.model<Hotel>(Hotel.name).create({
-      name: 'Nile View',
-      address: '1 Corniche',
-      cityId: 'cairo',
-      countryCode: 'EG',
-      starClass: 4,
-    });
-    hotelId = hotel.id;
-    moderator = await loginHotelModerator(ctx, await loginAdmin(ctx), hotelId);
+    // The one city the tests need, as in Cities.csv (GEN-12, Member 6).
+    await connection
+      .model<City>(City.name)
+      .create({ cityId: 'cairo', name: 'Cairo', countryCode: 'EG' });
+    admin = await loginAdmin(ctx);
+
+    const hotel = await ctx
+      .http()
+      .post('/api/hotels')
+      .set('Cookie', admin)
+      .send({
+        name: 'Nile View',
+        address: '1 Corniche',
+        cityId: 'cairo',
+        starClass: 4,
+      })
+      .expect(201);
+    hotelId = hotel.body.id;
+    moderator = await loginHotelModerator(ctx, admin, hotelId);
 
     await ctx
       .http()
@@ -123,10 +136,48 @@ describe('Hotels with Member 5 reservation inventory (e2e)', () => {
   const lockCount = () =>
     ctx.connection.collection('roomnightlocks').countDocuments();
 
-  it('starts with both modules and uses Member 5 service for the port', () => {
+  it('starts with all modules and uses Member 5 and Member 6 services for the ports', () => {
     expect(ctx.app.get(RESERVATION_INVENTORY)).toBe(
       ctx.app.get(ReservationInventoryService),
     );
+    expect(ctx.app.get(CITY_LOOKUP)).toBe(ctx.app.get(ReferenceDataService));
+  });
+
+  describe('hotel cities from the reference data (HTL-01)', () => {
+    it('takes the country from the city', async () => {
+      const res = await ctx.http().get(`/api/hotels/${hotelId}`).expect(200);
+      expect(res.body).toMatchObject({ cityId: 'cairo', countryCode: 'EG' });
+    });
+
+    it('refuses a city that is not in the reference data, on create and edit', async () => {
+      const created = await ctx
+        .http()
+        .post('/api/hotels')
+        .set('Cookie', admin)
+        .send({
+          name: 'Lost Inn',
+          address: 'x',
+          cityId: 'atlantis',
+          starClass: 3,
+        })
+        .expect(400);
+      expect(created.body.details).toEqual([
+        expect.objectContaining({ field: 'cityId' }),
+      ]);
+
+      const edited = await ctx
+        .http()
+        .patch(`/api/hotels/${hotelId}`)
+        .set('Cookie', moderator)
+        .send({ cityId: 'atlantis' })
+        .expect(400);
+      expect(edited.body.details).toEqual([
+        expect.objectContaining({ field: 'cityId' }),
+      ]);
+      expect(
+        await ctx.connection.model<Hotel>(Hotel.name).countDocuments(),
+      ).toBe(1);
+    });
   });
 
   it('blocks with real locks, refuses a second block and frees nights on unblock', async () => {
@@ -211,6 +262,7 @@ describe('Hotels with Member 5 reservation inventory (e2e)', () => {
     let otherModerator: string;
 
     beforeAll(async () => {
+      // Saved directly so it starts deactivated.
       const hotels = ctx.connection.model<Hotel>(Hotel.name);
       const closed = await hotels.create({
         name: 'Closed Inn',
@@ -221,11 +273,7 @@ describe('Hotels with Member 5 reservation inventory (e2e)', () => {
         isActive: false,
       });
       closedHotelId = closed.id;
-      otherModerator = await loginHotelModerator(
-        ctx,
-        await loginAdmin(ctx),
-        closedHotelId,
-      );
+      otherModerator = await loginHotelModerator(ctx, admin, closedHotelId);
     });
 
     describe('GET /hotels/:id (HTL-02)', () => {
