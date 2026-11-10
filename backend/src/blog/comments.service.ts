@@ -3,15 +3,18 @@ import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { assertOwnerOrThrow } from '../auth/ownership';
+import {
+  PAGE_SIZE,
+  PageQueryDto,
+  pageOffset,
+  toPage,
+} from '../common/pagination';
 import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Role } from '../users/user.enums';
-import { PAGE_SIZE } from './blog.constants';
 import { toCommentDto } from './comment.mapper';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment-request.dto';
 import { CommentDto, CommentsPageDto } from './dto/comment-response.dto';
-import { PageQueryDto } from './dto/page-query.dto';
-import { pageOffset, toPage } from './pagination';
 import { PostAccessService } from './post-access.service';
 import {
   BlogComment,
@@ -96,8 +99,8 @@ export class CommentsService {
       rows.map((row) =>
         toCommentDto(row, authors.get(row.authorId.toString()) as PublicAuthor),
       ),
-      page,
       total,
+      page,
     );
   }
 

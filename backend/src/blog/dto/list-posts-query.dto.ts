@@ -1,10 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { PageQueryDto } from '../../common/pagination';
 import { IsOmittable } from '../../common/validation';
 import { MAX_SEARCH_LENGTH, MAX_TAG_LENGTH } from '../blog.constants';
 import { normalizeTagParam } from '../tag-param.util';
-import { PageQueryDto } from './page-query.dto';
 
 /** Query string for browsing and searching published posts (BLG-02, BLG-08, BLG-09). */
 export class ListPostsQueryDto extends PageQueryDto {

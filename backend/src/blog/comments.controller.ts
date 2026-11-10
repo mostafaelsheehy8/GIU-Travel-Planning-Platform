@@ -24,12 +24,12 @@ import {
   Roles,
 } from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
+import { PageQueryDto } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment-request.dto';
 import { CommentDto, CommentsPageDto } from './dto/comment-response.dto';
-import { PageQueryDto } from './dto/page-query.dto';
 
 const NOT_A_USER = 'Not a registered user (USER role required)';
 

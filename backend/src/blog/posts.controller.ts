@@ -25,11 +25,11 @@ import {
   Roles,
 } from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
+import { PageQueryDto } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ListPostsQueryDto } from './dto/list-posts-query.dto';
-import { PageQueryDto } from './dto/page-query.dto';
 import { PostCardsPageDto } from './dto/post-card.dto';
 import { PostDetailDto } from './dto/post-detail.dto';
 import { PostDto, PostSummariesPageDto } from './dto/post-response.dto';

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
 import { ApiErrors } from '../common/api-errors';
-import { PageQueryDto } from './dto/page-query.dto';
+import { PageQueryDto } from '../common/pagination';
 import { PostCardsPageDto } from './dto/post-card.dto';
 import { PostsService } from './posts.service';
 

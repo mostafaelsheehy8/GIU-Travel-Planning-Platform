@@ -3,20 +3,23 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { assertOwnerOrThrow } from '../auth/ownership';
+import {
+  PAGE_SIZE,
+  PageQueryDto,
+  pageOffset,
+  toPage,
+} from '../common/pagination';
 import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
-import { PAGE_SIZE } from './blog.constants';
 import { PostStatus } from './blog.enums';
 import { CommentsService } from './comments.service';
 import { CreatePostDto } from './dto/create-post.dto';
-import { PageQueryDto } from './dto/page-query.dto';
 import { PostCardsPageDto } from './dto/post-card.dto';
 import { PostDetailDto } from './dto/post-detail.dto';
 import { PostDto, PostSummariesPageDto } from './dto/post-response.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { LikesService } from './likes.service';
-import { pageOffset, toPage } from './pagination';
 import { PostAccessService } from './post-access.service';
 import { PostCardRow, toPostCardDto } from './post-card.mapper';
 import { toPostDto, toPostSummaryDto } from './post.mapper';
@@ -133,8 +136,8 @@ export class PostsService {
     }>(pipeline);
     return toPage(
       result.rows.map(toPostCardDto),
-      query.page,
       result.total[0]?.n ?? 0,
+      query.page,
     );
   }
 
@@ -144,7 +147,7 @@ export class PostsService {
     query: PageQueryDto,
   ): Promise<PostCardsPageDto> {
     const tag = normalizeTagParam(rawTag);
-    if (!tag) return toPage([], query.page, 0);
+    if (!tag) return toPage([], 0, query.page);
     return this.listPublished({ page: query.page, tag });
   }
 
@@ -172,7 +175,7 @@ export class PostsService {
         .limit(PAGE_SIZE),
       this.posts.countDocuments(filter),
     ]);
-    return toPage(rows.map(toPostSummaryDto), query.page, total);
+    return toPage(rows.map(toPostSummaryDto), total, query.page);
   }
 
   /** BLG-04, BLG-08: edit the author's own post, including its tags and status. */

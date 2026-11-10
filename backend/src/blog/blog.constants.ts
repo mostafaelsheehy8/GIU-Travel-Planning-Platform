@@ -1,8 +1,5 @@
 /** Limits and defaults for the blog module (BLG-01..BLG-12, GEN-05, GEN-08). */
 
-/** GEN-05: every list is paginated with a page size of 10. */
-export const PAGE_SIZE = 10;
-
 /** BLG-08: at most 5 tags per post, each at most 30 characters. */
 export const MAX_TAGS = 5;
 export const MAX_TAG_LENGTH = 30;
