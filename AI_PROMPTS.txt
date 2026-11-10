@@ -350,3 +350,35 @@ How the output was used:
 - Fixed two Prettier line breaks left from the city lookup change.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-11-11
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-12, ACC-17
+
+Prompt:
+After Member 3's flight bookings were merged, asked Claude Code to plan
+and then build the Member 1 booking adapter that combines the flight
+booking sources (and later Member 5's hotel sources) for the ACC-12
+deactivation check and the ACC-17 admin booking list, following the
+merge-and-page rule in API-CONTRACTS.md section 7, with tests.
+
+How the output was used:
+- Added CombinedBookingActivity: one upcoming Confirmed booking in any
+  source blocks deactivation; if no source says yes and one is
+  unavailable, it fails with 501 instead of answering "no bookings".
+- Added CombinedAdminBookings: asks each source for page 1 with
+  N x 10 rows, merges, sorts newest first then by id, and cuts out
+  page N; the total is the sum of both sources.
+- Member 3's rows have empty user and provider names, so the admin
+  service fills them from the accounts and the airline or hotel
+  records. I used a separate PROVIDER_NAMES port because adding a
+  method to ProviderDirectory would have broken Member 5's specs.
+- Hotel sources stay as 501 stubs until Member 5's code lands; only
+  two lines in integration.module.ts change then.
+- The e2e test found that a stub throwing before returning a promise
+  gave 501 instead of 409 for a user with an upcoming flight; fixed
+  and covered with a unit test.
+- Updated the traceability table (ACC-09, ACC-13 done; ACC-12, ACC-17
+  flights done, hotels pending).
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
