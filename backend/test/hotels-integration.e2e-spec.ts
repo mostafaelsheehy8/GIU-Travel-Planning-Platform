@@ -145,10 +145,7 @@ describe('Hotels with the real city lookup and reservation inventory (e2e)', () 
 
   describe('hotel cities from the reference data (HTL-01)', () => {
     it('takes the country from the city', async () => {
-      const res = await ctx
-        .http()
-        .get(`/api/hotels/${hotelId}`)
-        .expect(200);
+      const res = await ctx.http().get(`/api/hotels/${hotelId}`).expect(200);
       expect(res.body).toMatchObject({ cityId: 'cairo', countryCode: 'EG' });
     });
 

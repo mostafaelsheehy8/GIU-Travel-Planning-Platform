@@ -293,7 +293,7 @@ Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full desig
 | GET | /hotels/:id/reservations | Member 5 | @Roles(HOTEL_MODERATOR); his service checks the hotel | HTL-22 |
 | GET | /hotels/:id/reviews | Member 5 | @OptionalAuth | HTL-24 |
 
-The photo routes are added once Member 6's upload service is on `develop`.
+The photo routes use Member 6's upload service (field `images`, at most 5 per hotel). `:photoId` is the photo's `id` as returned on the hotel.
 
 **Data and formats.**
 

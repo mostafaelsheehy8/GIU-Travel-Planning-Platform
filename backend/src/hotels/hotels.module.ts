@@ -4,6 +4,8 @@ import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { ReservationInventoryService } from '../hotel-bookings/reservation-inventory.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
+import { UploadsModule } from '../uploads/uploads.module';
+import { HotelPhotosService } from './hotel-photos.service';
 import { HotelsController } from './hotels.controller';
 import { CITY_LOOKUP, RESERVATION_INVENTORY } from './hotels.ports';
 import { HotelsService } from './hotels.service';
@@ -22,10 +24,15 @@ import { Room, RoomSchema } from './schemas/room.schema';
     forwardRef(() => HotelBookingsModule),
     // Member 6's GEN-12 cities, for CITY_LOOKUP.
     ReferenceDataModule,
+    // Member 6's GEN-08 uploads, for HotelPhotosService. Also global through
+    // IntegrationModule; imported here so modules that load HotelsModule in
+    // tests (Member 5's specs) do not need it in their fake IntegrationModule.
+    UploadsModule,
   ],
   controllers: [HotelsController],
   providers: [
     HotelsService,
+    HotelPhotosService,
     RoomsService,
     RoomInventoryService,
     // Member 6's findCity returns the CityRef shape, so no adapter is needed.

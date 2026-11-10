@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UploadedFiles,
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
@@ -26,11 +27,7 @@ import {
   Public,
   Roles,
 } from '../auth/decorators';
-import {
-  ApiErrors,
-  NOT_ADMIN,
-  NOT_LOGGED_IN,
-} from '../common/api-errors';
+import { ApiErrors, NOT_ADMIN, NOT_LOGGED_IN } from '../common/api-errors';
 import { PageQueryDto } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import {
@@ -47,6 +44,8 @@ import { HotelReviewsPageDto } from '../hotel-bookings/dto/hotel-review.dto';
 import { HotelDetailsService } from '../hotel-bookings/hotel-details.service';
 import { HotelModeratorViewService } from '../hotel-bookings/hotel-moderator-view.service';
 import { HotelReviewsService } from '../hotel-bookings/hotel-reviews.service';
+import { ImageUpload } from '../uploads/image-upload';
+import { UploadedImageFile } from '../uploads/uploads.constants';
 import { Role } from '../users/user.enums';
 import {
   AddAvailabilityDto,
@@ -70,6 +69,7 @@ import {
   toRoomResponse,
   UpdateRoomDto,
 } from './dto/room.dto';
+import { HotelPhotosService } from './hotel-photos.service';
 import { HotelsService } from './hotels.service';
 import { RoomInventoryService } from './room-inventory.service';
 import { RoomsService } from './rooms.service';
@@ -87,6 +87,7 @@ const NOT_OWN_HOTEL =
 export class HotelsController {
   constructor(
     private readonly hotels: HotelsService,
+    private readonly photos: HotelPhotosService,
     private readonly rooms: RoomsService,
     private readonly inventory: RoomInventoryService,
     // Member 5's services, from HotelBookingsModule (imported with forwardRef).
@@ -233,6 +234,56 @@ export class HotelsController {
         refundPercent: tier.refundPercent,
       })),
     };
+  }
+
+  @Post(':id/photos')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Add photos to your hotel (HTL-01, GEN-08)',
+    description:
+      'Multipart, field "images": 1 to 5 JPG or PNG files, up to 5 MB each. A hotel has at most 5 photos in total. Returns the hotel with its photos.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiCreatedResponse({ type: HotelResponseDto })
+  @ApiErrors({
+    400: 'Invalid id, no image sent, or the hotel would have more than 5 photos',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found',
+  })
+  @ImageUpload('hotel')
+  async addPhotos(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @UploadedFiles() files: UploadedImageFile[],
+  ): Promise<HotelResponseDto> {
+    return toHotelResponse(await this.photos.add(user, id, files));
+  }
+
+  @Delete(':id/photos/:photoId')
+  @HttpCode(204)
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Remove a photo from your hotel (HTL-01)',
+    description: 'Removes the photo from the hotel and deletes its file.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'photoId', description: 'Photo id, from the hotel photos' })
+  @ApiNoContentResponse({ description: 'Photo removed' })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the photo is not on this hotel',
+  })
+  removePhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('photoId', ParseObjectIdStringPipe) photoId: string,
+  ): Promise<void> {
+    return this.photos.remove(user, id, photoId);
   }
 
   @Get(':id/availability')

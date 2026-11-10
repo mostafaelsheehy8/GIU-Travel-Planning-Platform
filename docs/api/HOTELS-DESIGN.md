@@ -37,7 +37,7 @@ Hotel {                                   // HTL-01, HTL-09, HTL-10, ACC-15
   description?: string
   starClass: number                       // integer 1..5
   amenities: string[]                     // free text, no duplicates
-  photos: [{ _id, url }]                  // at most 5 (GEN-08)
+  photos: [{ _id, url }]                  // at most 5 (GEN-08); _id is the :photoId
   isActive: boolean                       // default true; false = hidden from search, not bookable
   policy: HotelPolicy                     // embedded
 }
@@ -181,6 +181,7 @@ The photo routes and `GET /hotels/:id/rooms` are not in the specification's tabl
   - An admin creates a hotel. Only that hotel's moderator edits it. Admins do not edit, matching Member 2's FLT-01.
   - `cityId` must exist in the reference data (400), and `countryCode` is set from the city.
   - A hotel can have at most 5 photos. Each must be a JPG or PNG of at most 5 MB, checked by Member 6's upload service: 413 for a file that is too large, 415 for the wrong type, 400 for too many photos.
+  - Photos (`HotelPhotosService`): `POST /hotels/:id/photos` takes 1 to 5 files in the `images` field and returns 201 with the hotel. The files are saved first, then added with one conditional update that only matches while the hotel has room for all of them, so two uploads at once can never pass 5; if it does not match, the saved files are deleted and the answer is 400. `DELETE /hotels/:id/photos/:photoId` removes the photo from the hotel first, then deletes the file; if deleting the file fails, the error is logged and the answer is still 204, since only an unused file is left. The photo id is the subdocument `_id`, which Member 5's details already return.
 - **HTL-03:** a duplicate room name in the same hotel returns 409. The same name is fine in another hotel.
 - **HTL-04:** a new range that overlaps an existing range of the same room returns 409.
 - **HTL-05:**
@@ -263,7 +264,6 @@ From the team decisions in `API-CONTRACTS.md` section 7:
 
 ## 10. Open items
 
-- Member 4: photo routes (`POST /hotels/:id/photos`, `DELETE /hotels/:id/photos/:photoId`) over Member 6's upload service, in a separate PR.
 - Member 5: `GET /hotels/search` (HTL-11, HTL-12) in `HotelsController`, declared before every `:id` route, once his next PR lands.
 
-Done: `CITY_LOOKUP` uses Member 6's `ReferenceDataService` (cities seeded on Atlas by Member 6); `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
+Done: the photo routes use Member 6's `UploadsService` (`test/hotel-photos.e2e-spec.ts`); `CITY_LOOKUP` uses Member 6's `ReferenceDataService` (cities seeded on Atlas by Member 6); `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
