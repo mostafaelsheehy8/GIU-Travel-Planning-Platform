@@ -220,3 +220,33 @@ How the output was used:
 - Updated HOTELS-DESIGN.md and API-CONTRACTS.md.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+
+================================================
+Date: 2026-11-10
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01, GEN-08
+
+Prompt:
+After Member 6's upload service was merged, asked Claude Code to plan
+and then build the hotel photo routes (POST /hotels/:id/photos and
+DELETE /hotels/:id/photos/:photoId) on top of it, with tests and docs.
+
+How the output was used:
+- Claude found that Member 5's code reads each photo's _id, so I kept
+  _id as the photo id instead of the upload service's id; his code
+  needed no change.
+- Added HotelPhotosService, kept apart from HotelsService because
+  other members build HotelsService in their tests. Uploads are added
+  with one conditional update so two uploads at once cannot pass
+  5 photos; saved files are deleted if it fails.
+- I chose to remove the photo from the hotel first, then delete the
+  file, logging (not returning) a failed file delete.
+- Unit tests on a real database (including two uploads at once) and
+  e2e tests with real files in a temporary folder; Swagger checked.
+- The full test run showed this broke Member 5's specs (their fake
+  IntegrationModule has no UploadsService); fixed it in my module by
+  importing Member 6's UploadsModule, without changing his files.
+- Fixed two Prettier line breaks left from the city lookup change.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
