@@ -44,6 +44,7 @@ const activity = (
   description: 'Description',
   time: null,
   cost,
+  images: [],
 });
 
 const transport = (
