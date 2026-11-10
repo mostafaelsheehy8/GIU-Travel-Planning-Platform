@@ -211,6 +211,34 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 | Values are lowercase: `food`, `accommodation`, `in_city_transport`, `activities`, and the transport modes `flight`, `train`, `bus`, `car`, `ferry`, `other`. | Member 7 | |
 | Deleting a day or an itinerary also deletes its budget entries and transport costs. | Member 7 | Member 8 |
 
+### Team decisions (2026-11-11)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf, except the last row, which Mostafa decided. These are team decisions, not workbook rules.
+
+**Currency conversion (ITN-18)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| The budget summary converts every total: by category, by day, by city group and the grand total. Each entry keeps the currency it was entered in. | Member 7 | |
+| The summary keeps the per-currency `totals` and adds `converted` totals in the display currency. | Member 7 | |
+| Each day's category amount is converted and rounded once to the display currency's smallest unit, then added up, so every converted total agrees exactly. | Member 7 | |
+| `rateDate` is a date only (`YYYY-MM-DD`): the Cairo day the rates were fetched. An older date means the rates came from the cache. | Member 7 | |
+| If nothing needs converting (no amounts, or all already in the display currency), the summary returns normally with `rateDate: null`, even with no rates. 503 is only for a needed conversion with no usable rates. | Member 7 | |
+| After a failed fetch, the server waits 10 minutes before calling the API again and uses the cached rates meanwhile. | Member 7 | |
+| Without `FXRATES_API_KEY` (or with the `.env.example` placeholder), the server calls FXRatesAPI without a key, which it allows. | Member 7 | |
+| The key is sent in the `Authorization: Bearer` header, never in the URL, read only on the backend and never returned to the frontend. | Member 7 | |
+
+**Activity images (ITN-12)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Each image in a response shows `id`, `url`, `contentType` and `size`. | Member 7 | Member 6 |
+| `POST /api/activities/:id/images` returns the whole activity with its updated images. An activity has at most 5 images in total. | Member 7 | Member 6 |
+| `DELETE /api/activities/:id/images/:imageId` returns 204 with no body and needs no `{ "confirm": true }`, the same as the other activity deletes. | Member 7 | |
+| If the file can't be deleted after the image is removed from the activity, the request still succeeds and the server logs the error. The database is the source of truth. | Member 7 | Member 6 |
+| Deleting an activity, its day or its itinerary also deletes its image files. | Member 7 | Members 6, 8 |
+| Known limitation for Milestone 1: `/uploads/...` files are served without login, so anyone with an image's exact URL can open it, including an image of a private itinerary. URLs contain a random UUID and only reach users through the API, which already hides private itineraries. A link seen while an itinerary was public keeps working after it becomes private. Protecting `/uploads` is not planned for Milestone 1. | Member 6 | Members 4, 7, 8 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
