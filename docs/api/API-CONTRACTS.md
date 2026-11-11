@@ -535,7 +535,7 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 | Search takes exactly one of `cityId` and `countryCode`; an unknown one returns 400. It does not check guests >= rooms. | HTL-11 | Member 7 |
 | A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
 | Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
-| ACC-12 counts a Confirmed reservation whose check-in is today or later (Member 1's rule). | ACC-12 | Member 1 |
+| ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
 
 ## 8. Updated project-description clarifications (2026-11-04)
 

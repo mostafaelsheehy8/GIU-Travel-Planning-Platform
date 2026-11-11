@@ -18,8 +18,9 @@ function toDateString(date: Date): string {
 
 /**
  * ACC-12 (Member 1's CombinedBookingActivity): a user cannot deactivate their
- * account while they have an upcoming Confirmed hotel reservation: check-in
- * today or later in Africa/Cairo, as Member 1 specified.
+ * account while they have an upcoming or in-progress Confirmed stay. Member 1
+ * decided to use the same rule as the HTL-20 Upcoming group: Confirmed with a
+ * check-out date today or later in Africa/Cairo.
  */
 @Injectable()
 export class HotelBookingActivitySource implements BookingActivity {
@@ -36,7 +37,8 @@ export class HotelBookingActivitySource implements BookingActivity {
     const found = await this.reservations.exists({
       userId: new Types.ObjectId(userId),
       status: 'Confirmed',
-      checkIn: { $gte: todayInPlatformZone(now) },
+      // The same condition as historyGroupFilter('Upcoming') for Confirmed.
+      checkOut: { $gte: todayInPlatformZone(now) },
     });
     return found !== null;
   }

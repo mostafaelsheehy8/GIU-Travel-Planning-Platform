@@ -15,6 +15,8 @@ import {
   HotelAdminBookingsSource,
   HotelBookingActivitySource,
 } from './booking-sources';
+import { todayInPlatformZone } from '../common/time';
+import { historyGroup } from './rules/grouping';
 import { newReservationReference } from './rules/reference';
 import {
   HotelReservation,
@@ -105,10 +107,36 @@ describe('Hotel booking sources for Member 1 (ACC-12, ACC-17)', () => {
       expect(await upcoming()).toBe(true);
     });
 
-    it('is false for a stay that started yesterday (Member 1: check-in today or later)', async () => {
+    it('is true for a stay in progress, including on its check-out day (Member 1)', async () => {
       await reserve({ checkIn: '2026-11-10', checkOut: '2026-11-13' });
+      expect(await upcoming()).toBe(true);
+
+      await reservations.deleteMany({});
+      await reserve({ checkIn: '2026-11-08', checkOut: '2026-11-11' });
+      expect(await upcoming()).toBe(true);
+    });
+
+    it('is false once the stay has ended (check-out yesterday)', async () => {
+      await reserve({ checkIn: '2026-11-07', checkOut: '2026-11-10' });
 
       expect(await upcoming()).toBe(false);
+    });
+
+    it('matches the HTL-20 Upcoming group for Confirmed stays', async () => {
+      const cases = [
+        { checkIn: '2026-12-01', checkOut: '2026-12-04' },
+        { checkIn: '2026-11-10', checkOut: '2026-11-13' },
+        { checkIn: '2026-11-08', checkOut: '2026-11-11' },
+        { checkIn: '2026-11-07', checkOut: '2026-11-10' },
+      ];
+      for (const dates of cases) {
+        await reservations.deleteMany({});
+        const r = await reserve(dates);
+        const inUpcoming =
+          historyGroup(r, todayInPlatformZone(NOW), NOW) === 'Upcoming';
+
+        expect(await upcoming()).toBe(inUpcoming);
+      }
     });
 
     it.each(['Pending Payment', 'Completed', 'Expired', 'Cancelled'])(
