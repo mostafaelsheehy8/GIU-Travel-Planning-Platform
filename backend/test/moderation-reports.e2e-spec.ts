@@ -285,19 +285,13 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
       });
     });
 
-    it.each(['review'])(
-      'fails with 501 for a %s until it is connected',
+    it.each(['review', 'itinerary'])(
+      'gives 404 when reporting a %s that does not exist',
       async (type) => {
         const reporter = await newUser();
-        const res = await reportContent(reporter, type, objectId()).expect(501);
-        expect(res.body.statusCode).toBe(501);
+        await reportContent(reporter, type, objectId()).expect(404);
       },
     );
-    it('gives 404 when reporting an itinerary that does not exist', async () => {
-      const reporter = await newUser();
-      await reportContent(reporter, 'itinerary', objectId()).expect(404);
-    });
-
     it.each([
       ['review', reviewTarget],
       ['itinerary', itineraryTarget],
@@ -620,20 +614,14 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
       expect(ctx.fakes.audit.record).not.toHaveBeenCalled();
     });
 
-    it.each(['review'])(
-      'fails with 501 for a %s until it is connected',
+    it.each(['review', 'itinerary'])(
+      'gives 404 for a %s that does not exist',
       async (type) => {
-        await hideContent(type, objectId()).expect(501);
-        await deleteContent(type, objectId()).expect(501);
+        await hideContent(type, objectId()).expect(404);
+        await deleteContent(type, objectId()).expect(404);
         expect(ctx.fakes.audit.record).not.toHaveBeenCalled();
       },
     );
-    it('gives 404 for an itinerary that does not exist', async () => {
-      await hideContent('itinerary', objectId()).expect(404);
-      await deleteContent('itinerary', objectId()).expect(404);
-      expect(ctx.fakes.audit.record).not.toHaveBeenCalled();
-    });
-
     it.each([
       ['review', reviewTarget],
       ['itinerary', itineraryTarget],

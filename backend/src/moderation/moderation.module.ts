@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { BlogModule } from '../blog/blog.module';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import { HotelReviewsService } from '../hotel-bookings/hotel-reviews.service';
 import { ItinerariesModule } from '../itineraries/itineraries.module';
 import { ItinerariesService } from '../itineraries/itineraries.service';
 import { UsersModule } from '../users/users.module';
@@ -13,7 +15,6 @@ import {
   ITINERARY_MODERATION,
   REVIEW_MODERATION,
   toModerationTarget,
-  reviewModerationNotConnected,
 } from './moderation.ports';
 import { PostModerationTarget } from './post-moderation.target';
 import { ReportsController } from './reports.controller';
@@ -23,9 +24,10 @@ import { Report, ReportSchema } from './schemas/report.schema';
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Report.name, schema: ReportSchema }]),
-        UsersModule,
+    UsersModule,
     BlogModule,
     ItinerariesModule,
+    HotelBookingsModule,
   ],
   controllers: [
     ReportsController,
@@ -38,10 +40,13 @@ import { Report, ReportSchema } from './schemas/report.schema';
     AdminModerationService,
     PostModerationTarget,
     CommentModerationTarget,
-    // Temporary until Members 5 and 7 have their modules on develop; see
-    // moderation.ports.ts for the one-line change that connects each.
-    { provide: REVIEW_MODERATION, useValue: reviewModerationNotConnected },
-        {
+
+    {
+      provide: REVIEW_MODERATION,
+      useFactory: (reviews: HotelReviewsService) => toModerationTarget(reviews),
+      inject: [HotelReviewsService],
+    },
+    {
       provide: ITINERARY_MODERATION,
       useFactory: (itineraries: ItinerariesService) =>
         toModerationTarget(itineraries),
