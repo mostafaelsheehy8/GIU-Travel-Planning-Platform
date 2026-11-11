@@ -382,6 +382,36 @@ describe('HotelSearchService (HTL-11, HTL-12)', () => {
     });
   });
 
+  describe("called directly, as Member 7's ITN-25 does", () => {
+    it('applies the defaults: rooms 1, price ascending, page 1', async () => {
+      // Exactly the agreed call: no rooms, sortBy, order or page.
+      const page = await search.search(
+        {
+          cityId: 'cairo',
+          checkIn: '2026-12-01',
+          checkOut: '2026-12-04',
+          guests: 3,
+        },
+        NOW,
+      );
+
+      // rooms 1: only Nile View has a single room for 3 (N2 holds 3).
+      expect(page).toMatchObject({ page: 1, pageSize: 10, total: 1 });
+      expect(page.data.map((h) => h.name)).toEqual(['Nile View']);
+    });
+
+    it.each([
+      ['guests 0', { guests: 0 }, 'guests'],
+      ['guests 1.5', { guests: 1.5 }, 'guests'],
+      ['rooms 0', { rooms: 0 }, 'rooms'],
+      ['page 0', { page: 0 }, 'page'],
+    ])('rejects %s with 400', async (_label, overrides, field) => {
+      expect(await fieldsOf(overrides as Partial<SearchHotelsDto>)).toContain(
+        field,
+      );
+    });
+  });
+
   it('returns an empty page when no hotel qualifies', async () => {
     expect(await search.search(query({ guests: 50 }), NOW)).toEqual({
       data: [],

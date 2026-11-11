@@ -6,6 +6,7 @@ import { todayInPlatformZone } from '../common/time';
 import { PLATFORM_CURRENCY } from '../common/currency';
 import {
   HotelSearchPageDto,
+  HotelSearchQuery,
   HotelSearchResultDto,
   SearchHotelsDto,
 } from './dto/search-hotels.dto';
@@ -56,10 +57,22 @@ export class HotelSearchService {
     private readonly reviews: HotelReviewsService,
   ) {}
 
+  /**
+   * Accepts the HTTP DTO or a plain object (Member 7's ITN-25 calls this
+   * directly). The defaults and checks are applied here, so both behave the
+   * same: rooms 1, sortBy 'price', order 'asc', page 1.
+   */
   async search(
-    query: SearchHotelsDto,
+    input: HotelSearchQuery,
     now: Date = new Date(),
   ): Promise<HotelSearchPageDto> {
+    const query: SearchHotelsDto = {
+      ...input,
+      rooms: input.rooms ?? 1,
+      sortBy: input.sortBy ?? 'price',
+      order: input.order ?? 'asc',
+      page: input.page ?? 1,
+    };
     this.checkQuery(query, now);
     const names = await this.findArea(query);
 
@@ -88,7 +101,7 @@ export class HotelSearchService {
     const filtered = results.filter((result) => this.passes(result, query));
     filtered.sort((a, b) => this.compare(a, b, query));
 
-    const page = query.page ?? 1;
+    const page = query.page;
     return toPage(
       filtered.slice(pageOffset(page), pageOffset(page) + PAGE_SIZE),
       filtered.length,
@@ -99,6 +112,16 @@ export class HotelSearchService {
   /** 400s that need more than the DTO's field rules. */
   private checkQuery(query: SearchHotelsDto, now: Date): void {
     const errors: ValidationErrorDetail[] = [];
+    // The DTO checks these over HTTP; repeated for direct callers.
+    for (const field of ['guests', 'rooms', 'page'] as const) {
+      const value = query[field];
+      if (!Number.isInteger(value) || value < 1) {
+        errors.push({
+          field,
+          messages: [`${field} must be a whole number of at least 1`],
+        });
+      }
+    }
     const hasCity = query.cityId !== undefined;
     const hasCountry = query.countryCode !== undefined;
     if (hasCity === hasCountry) {

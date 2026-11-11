@@ -17,6 +17,26 @@ export const SORT_ORDERS = ['asc', 'desc'] as const;
 export type HotelSortOrder = (typeof SORT_ORDERS)[number];
 
 /**
+ * What `HotelSearchService.search` accepts: a plain object, as Member 7 calls
+ * it directly (ITN-25). Optional fields take the same defaults as the HTTP
+ * route: rooms 1, sortBy 'price', order 'asc', page 1.
+ */
+export interface HotelSearchQuery {
+  cityId?: string;
+  countryCode?: string;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  rooms?: number;
+  minPrice?: number;
+  maxPrice?: number;
+  minRating?: number;
+  sortBy?: HotelSortBy;
+  order?: HotelSortOrder;
+  page?: number;
+}
+
+/**
  * HTL-11, HTL-12: `GET /api/hotels/search`, also called directly by Member 7
  * (ITN-25) with cityId, checkIn, checkOut, guests, rooms and page.
  * Exactly one of cityId and countryCode (Member 5's decision); the service
