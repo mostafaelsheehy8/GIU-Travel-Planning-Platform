@@ -1,13 +1,7 @@
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  Logger,
-  NotImplementedException,
-  Optional,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model } from 'mongoose';
+import { PLATFORM_CURRENCY } from '../common/currency';
 import { todayInPlatformZone } from '../common/time';
 import { assertTransition } from '../integration/booking-lifecycle';
 import {
@@ -20,7 +14,6 @@ import {
 import { CancellationQuoteDto } from './dto/cancel-reservation.dto';
 import {
   HotelReservationDto,
-  PLATFORM_CURRENCY,
   toHotelReservationDto,
 } from './dto/hotel-reservation.dto';
 import { HotelReservationsService } from './hotel-reservations.service';
@@ -47,8 +40,8 @@ export class HotelCancellationsService {
     private readonly owned: HotelReservationsService,
     private readonly locks: RoomLocksService,
     @Inject(NOTIFIER) private readonly notifier: Notifier,
-    // Member 6 registers REFUNDS; until then cancelling fails with 501.
-    @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
+    // Member 6's refunds (PAY-03), registered in IntegrationModule.
+    @Inject(REFUNDS) private readonly refunds: Refunds,
   ) {}
 
   /** HTL-21: the refund the user would get if they cancelled now. */
@@ -81,14 +74,7 @@ export class HotelCancellationsService {
     reservationId: string,
     now: Date = new Date(),
   ): Promise<HotelReservationDto> {
-    // Checked first, so nothing changes while refunds cannot be created.
     const refunds = this.refunds;
-    if (!refunds) {
-      throw new NotImplementedException(
-        'Refunds are not integrated yet (Member 6)',
-      );
-    }
-
     const reservation = await this.owned.findOwned(userId, reservationId, now);
     if (reservation.status === 'Cancelled') {
       return this.withRefund(refunds, reservation);

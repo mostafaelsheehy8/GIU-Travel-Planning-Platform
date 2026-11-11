@@ -9,7 +9,9 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { AuthenticatedUser } from '../src/auth/decorators';
 import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
+import { SearchHotelsDto } from '../src/hotel-bookings/dto/search-hotels.dto';
 import { HotelDetailsService } from '../src/hotel-bookings/hotel-details.service';
+import { HotelSearchService } from '../src/hotel-bookings/hotel-search.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
 import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
 import { ProviderType, Role } from '../src/users/user.enums';
@@ -175,7 +177,7 @@ describe('Hotel bookings (e2e)', () => {
       [
         '/api/hotel-bookings/{id}/cancel',
         'post',
-        ['200', '400', '401', '403', '404', '409', '501'],
+        ['200', '400', '401', '403', '404', '409'],
       ],
     ])('documents %s %s with every response', (path, method, statuses) => {
       const doc = SwaggerModule.createDocument(
@@ -411,6 +413,65 @@ describe('Hotel bookings (e2e)', () => {
         .set('Cookie', admin)
         .send({ rating: 4 })
         .expect(403);
+    });
+  });
+
+  describe('search (HTL-11, HTL-12)', () => {
+    // The route goes in Member 4's HotelsController; until then the service is
+    // called inside the real app: Member 4's hotels, Member 6's real
+    // ReferenceDataService (the city and country are saved for this test).
+    it('finds the real hotel with real city and country names', async () => {
+      await ctx.connection
+        .collection('cities')
+        .updateOne(
+          { cityId: 'cairo' },
+          { $set: { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' } },
+          { upsert: true },
+        );
+      await ctx.connection
+        .collection('countries')
+        .updateOne(
+          { code: 'EG' },
+          { $set: { code: 'EG', name: 'Egypt', currency: 'EGP' } },
+          { upsert: true },
+        );
+
+      const page = await ctx.app.get(HotelSearchService).search({
+        cityId: 'cairo',
+        checkIn: `${year}-08-24`,
+        checkOut: `${year}-08-26`,
+        guests: 2,
+        rooms: 1,
+        sortBy: 'price',
+        order: 'asc',
+        page: 1,
+      } as SearchHotelsDto);
+
+      expect(page.data).toEqual([
+        expect.objectContaining({
+          id: hotelId,
+          name: 'Nile View',
+          city: { id: 'cairo', name: 'Cairo' },
+          country: { code: 'EG', name: 'Egypt' },
+          cheapestPricePerNight: 12000,
+          currency: 'USD',
+        }),
+      ]);
+    });
+
+    it('rejects an unknown city with 400', async () => {
+      await expect(
+        ctx.app.get(HotelSearchService).search({
+          cityId: 'atlantis',
+          checkIn: `${year}-08-24`,
+          checkOut: `${year}-08-26`,
+          guests: 1,
+          rooms: 1,
+          sortBy: 'price',
+          order: 'asc',
+          page: 1,
+        } as SearchHotelsDto),
+      ).rejects.toMatchObject({ status: 400 });
     });
   });
 

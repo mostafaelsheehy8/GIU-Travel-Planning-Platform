@@ -223,6 +223,45 @@ export class HotelReviewsService {
       : { averageRating: null, ratingCount: 0 };
   }
 
+  /**
+   * HTL-11, HTL-12: the rating summary of many hotels in one query (visible
+   * reviews only). A hotel with no visible review is absent from the map.
+   */
+  async ratingSummaries(
+    hotelIds: string[],
+  ): Promise<Map<string, RatingSummary>> {
+    const ids = hotelIds.filter((id) => isValidObjectId(id));
+    if (ids.length === 0) return new Map();
+    const rows = await this.reviews.aggregate<{
+      _id: Types.ObjectId;
+      average: number;
+      count: number;
+    }>([
+      {
+        $match: {
+          hotelId: { $in: ids.map((id) => new Types.ObjectId(id)) },
+          ...VISIBLE,
+        },
+      },
+      {
+        $group: {
+          _id: '$hotelId',
+          average: { $avg: '$rating' },
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+    return new Map(
+      rows.map((row) => [
+        row._id.toString(),
+        {
+          averageRating: roundToOneDecimal(row.average),
+          ratingCount: row.count,
+        },
+      ]),
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Member 8's moderation (GEN-09, GEN-10), agreed signatures
   // -------------------------------------------------------------------------

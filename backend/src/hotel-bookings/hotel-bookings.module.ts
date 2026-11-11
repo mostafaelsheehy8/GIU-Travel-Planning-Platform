@@ -6,7 +6,10 @@ import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelCompletionJob } from './hotel-completion.job';
 import { HotelDetailsService } from './hotel-details.service';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { HotelReviewsService } from './hotel-reviews.service';
+import { HotelSearchService } from './hotel-search.service';
+import { PLACE_DIRECTORY, PlaceDirectoryAdapter } from './place-directory';
 import { HotelModeratorViewService } from './hotel-moderator-view.service';
 import { HotelCatalogAdapter } from './hotel-catalog.adapter';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
@@ -38,6 +41,8 @@ import {
     ]),
     // Member 4's module reads ours too (RESERVATION_INVENTORY), hence forwardRef.
     forwardRef(() => HotelsModule),
+    // Member 6's city and country names for search (GEN-12).
+    ReferenceDataModule,
   ],
   controllers: [HotelBookingsController],
   providers: [
@@ -47,6 +52,9 @@ import {
     HotelCompletionJob,
     HotelReviewsService,
     HotelDetailsService,
+    HotelSearchService,
+    PlaceDirectoryAdapter,
+    { provide: PLACE_DIRECTORY, useExisting: PlaceDirectoryAdapter },
     RoomLocksService,
     HotelPaymentTarget,
     ReservationInventoryService,
@@ -67,6 +75,8 @@ import {
     HotelReviewsService,
     // Member 4's GET /api/hotels/:id and :id/rooms/available (HTL-02, HTL-15).
     HotelDetailsService,
+    // GET /api/hotels/search (HTL-11, HTL-12) and Member 7's ITN-25.
+    HotelSearchService,
   ],
 })
 export class HotelBookingsModule {}
