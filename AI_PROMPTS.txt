@@ -382,3 +382,130 @@ How the output was used:
   flights done, hotels pending).
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+
+================================================
+Date: 2026-11-07
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GPS-8 planning and contracts (HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24)
+
+Prompt:
+Gave Claude Code my Jira task (GPS-8), the workbook and the team
+contract, and asked for a plan with a traceability table for each ID
+before any code. Then asked who I had to agree contracts with, and for
+the messages to Members 1, 3, 4, 6, 7 and 8. Asked it to explain each
+open rule as options so I could decide.
+
+How the output was used:
+- Used the plan: one module (src/hotel-bookings) with reservation,
+  review and room-night lock schemas, and the hold written in one
+  MongoDB transaction.
+- Sent Claude's drafts to agree the payment port with Member 6, the
+  overlap contract and shared HotelsController with Member 4, the
+  booking references and history groups with Member 3, the search
+  contract with Member 7, and the review methods with Member 8.
+- I made each open decision myself from Claude's options, for example
+  children count toward occupancy, a stay in progress stays Upcoming,
+  refunds round down, and search does not check guests >= rooms.
+- Wrote the first rule helpers (dates, prices, guests, refunds,
+  history groups) with unit tests; Claude found that the first refund
+  maths could round up, and I approved the exact version.
+- I reviewed everything and made the commits myself.
+================================================
+
+================================================
+Date: 2026-11-08
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-16, HTL-17, HTL-18, GEN-11; RESERVATION_INVENTORY for Member 4's HTL-05, HTL-06, HTL-08
+
+Prompt:
+Asked Claude Code to explain each step before writing it, then build
+the 10-minute hold, Member 6's payment adapter, my reading of Member
+4's hotel data and his room-night lock methods, with tests on a MongoDB
+replica set. After each step, asked it to check the code against the
+workbook text and run all the tests.
+
+How the output was used:
+- Merged in PR #13: POST /api/hotel-bookings holds every room or none,
+  one lock per room per night with a unique index, checked again after
+  the commit as agreed with Member 4.
+- HotelPaymentTarget: confirmPaid (HTL- reference, locks made
+  permanent, BOOKING_CONFIRMED), expireHolds, getPolicies; a confirm
+  and an expiry can never both win.
+- ReservationInventoryService implements Member 4's port; he bound it
+  in his module.
+- Tests include 10 simultaneous holds on one room (exactly 1 wins).
+  Claude found and fixed a clock bug in its own retry before commit.
+- The review against the workbook added missing tests (block,
+  maintenance and Confirmed locks) and the full reservation details in
+  the confirmation notification.
+- I resolved the app.module.ts merge conflict by keeping both lines,
+  ran the tests, and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-09
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-02, HTL-15, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24
+
+Prompt:
+Asked Claude Code to build, one step at a time, my reservation
+history, cancellation, the moderator view, the Completed job, reviews,
+and the hotel details page with free rooms, and to check each step
+against the workbook before I committed it. Shared Members 4 and 8's
+replies and asked for my answers.
+
+How the output was used:
+- Merged in PR #18: history by group (Upcoming, Past, Cancelled),
+  cancellation with a refund preview and { confirm: true }, the HTL-22
+  service for Member 4's route, a daily 00:05 Cairo job for Completed,
+  reviews with hide/unhide/delete for Member 8, details and free rooms.
+- The workbook reviews found that the history and review routes needed
+  @Roles(USER) ("registered user"), and that partial cancellation
+  needed a test; both were added.
+- Claude broke key rules on purpose (check-out day, expired holds,
+  hidden reviews in the average) to prove the tests catch them.
+- My decisions: refund failure keeps the reservation Cancelled and a
+  repeat cancel retries the refund; HTL-22 shows the guest's email
+  (approved by Member 1); average to 1 decimal; a hidden review can't
+  be edited; an admin-deleted review can't be posted again.
+- For Member 4: 404 before 403 on the moderator route, and a fix to my
+  test so it works with his RESERVATION_INVENTORY binding.
+- I ran the tests and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-11
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11, HTL-12; ACC-12, ACC-17 sources for Member 1; API-CONTRACTS.md (Member 5 section)
+
+Prompt:
+After Member 6's city lookup was merged, asked Claude Code to build
+hotel search, add its route to Member 4's controller (agreed with him),
+add the two booking sources Member 1 asked for, compare everything with
+the newly merged PRs, check every integration point, and write my
+section of API-CONTRACTS.md.
+
+How the output was used:
+- Search: one city or country, enough free rooms whose largest
+  occupancies hold the guests, price and rating filters, sort by price
+  or rating, 10 per page, with the city and country names agreed with
+  Member 7. GET /api/hotels/search added above :id in Member 4's
+  controller.
+- Member 7 confirmed he calls the service directly; Claude found the
+  defaults (rooms 1, page 1) did not apply then, and fixed it.
+- HotelBookingActivitySource and HotelAdminBookingsSource for Member
+  1's adapter, tested through his real combining classes.
+- After the merged PRs: removed the cancel 501 now that Member 6
+  registers REFUNDS, and switched to the shared PLATFORM_CURRENCY.
+- Claude checked name clashes across every branch (Swagger keeps one
+  schema per class name); Members 2, 4 and 6 renamed their classes.
+- The integration check found that payments do not yet reach the
+  booking modules (HOTEL_PAYMENT_TARGET and FLIGHT_PAYMENT_TARGET); I
+  reported it to Members 1 and 6.
+- Added my contract section to API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================

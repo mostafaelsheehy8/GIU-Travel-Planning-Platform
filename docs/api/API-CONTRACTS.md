@@ -479,6 +479,64 @@ Proposed by Member 6 for GEN-08, which does not specify them. Confirmed by Membe
 | The owner passes `existingCount` from its own document; there is no separate uploads collection. | Member 6 | Members 2, 4, 7, 8 |
 | Uploading a logo for an airline that already has one replaces it, keeping 1 logo. | Member 6 | Member 2 |
 
+### Contract for other modules (Member 5)
+
+Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.
+
+**Endpoints in `/api/hotel-bookings`** (`@Roles(Role.USER)`; another user's reservation returns 404)
+
+| Method | Endpoint | Requirement | Main errors |
+|---|---|---|---|
+| POST | `/api/hotel-bookings` | HTL-16, HTL-18 | 400, 401, 403, 404 (hotel), 409 (room taken, blocked or not bookable; hotel deactivated) |
+| GET | `/api/hotel-bookings?group=Upcoming\|Past\|Cancelled&page=` | HTL-20 | 400, 401, 403 |
+| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
+| POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
+| POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
+| PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
+| DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |
+
+The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews`) are in Member 4's `HotelsController`; see the Hotels contract above. Swagger at `/api/docs` lists every response shape.
+
+**Reservation flow**
+
+1. `POST /api/hotel-bookings` holds every selected room for 10 minutes as one Pending Payment reservation, or nothing. One lock document per room per night, with a unique index, is written in the same transaction as the reservation. The hotel and rooms are checked again after the commit (HOTELS-DESIGN.md section 4).
+2. Each room's name, type, beds and price per night, and the hotel's policy (tiers and check-in/out times), are copied into the reservation. Later changes to the hotel don't affect it.
+3. Member 6's payments call `confirmPaid` (Confirmed, `HTL-XXXXXX` reference, `BOOKING_CONFIRMED`) or `expireHolds` (Expired, rooms released).
+4. A user cancels a Confirmed reservation as a whole before its check-in date: Cancelled, rooms released, refund through `REFUNDS`, `BOOKING_CANCELLED`.
+5. A daily job at 00:05 Africa/Cairo makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed.
+
+**What Member 5 provides** (all exported by `HotelBookingsModule`)
+
+| Provides | For | Notes |
+|---|---|---|
+| `HOTEL_PAYMENT_TARGET` (`HotelPaymentTarget`) | Member 6 (PAY-01, PAY-02, GEN-11, ACC-15) | Implements `PaymentTarget`; `getPolicies` returns the copy taken at hold time. |
+| `ReservationInventoryService` | Member 4, bound to `RESERVATION_INVENTORY` | `lockNights`, `unlockNights`, `findOverlapping`, `hasEverBeenReserved`. |
+| `HotelSearchService.search(query)` | Member 4's `GET /hotels/search`, Member 7's ITN-25 | Async, one plain object. `rooms` defaults to 1, `sortBy` to `price`, `order` to `asc`, `page` to 1. |
+| `HotelDetailsService`, `HotelModeratorViewService`, `HotelReviewsService.listForHotel` | Member 4's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews` | Each checks the hotel exists (404 before 403). |
+| `HotelReviewsService.exists / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean`; `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
+| `HotelBookingActivitySource`, `HotelAdminBookingsSource` | Member 1's `CombinedBookingActivity` and `CombinedAdminBookings` (ACC-12, ACC-17) | Member 1 swaps his hotel stubs for these. `list` ignores `type` and leaves the user and hotel names empty for Member 1's adapter. |
+
+**What Member 5 uses**: Member 4's `HotelsService` and `RoomsService` (through `HOTEL_CATALOG`), Member 6's `REFUNDS`, `NOTIFIER`, `assertTransition` and `ReferenceDataService` (city and country names), Member 1's `ProviderStatusService`, `assertProviderModeratorOrThrow` and `toPublicAuthor`.
+
+**Member 5 decisions**
+
+Decided by Member 5, where the workbook does not say. The decisions recorded earlier in this section (Pending Payment in Upcoming, Cairo dates, min price above max, deactivated hotel details, `{ "confirm": true }`, HTL-22 guest email) are not repeated here.
+
+| Decision | Requirement | Affected modules |
+|---|---|---|
+| Children (ages 0-17) count toward a room's maximum occupancy. Every room needs at least one guest, and a reservation at least one adult. | HTL-16 | |
+| A Confirmed stay stays in Upcoming while it is in progress, including on the check-out day. | HTL-20 | |
+| A stay becomes Completed from the day after its check-out date. | HTL-23 | |
+| The refund uses the tiers copied at hold time, on the full total, rounded down to a whole cent. | HTL-21 | Member 6 |
+| If creating the refund fails, the reservation stays Cancelled and a repeated cancel only retries the refund. | HTL-21 | Member 6 |
+| The average rating is rounded to 1 decimal place. Hidden and admin-deleted reviews are not counted (agreed with Member 8). | HTL-24 | Member 8 |
+| A review hidden by an admin can't be edited. After an admin deletes a review, the user can't post a new one for that stay; after the user deletes their own, they can. | HTL-23 | Member 8 |
+| Search takes exactly one of `cityId` and `countryCode`; an unknown one returns 400. It does not check guests >= rooms. | HTL-11 | Member 7 |
+| A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
+| Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
+| ACC-12 counts a Confirmed reservation whose check-in is today or later (Member 1's rule). | ACC-12 | Member 1 |
+
 ## 8. Updated project-description clarifications (2026-11-04)
 
 The updated highlighted project description is stored at `docs/Official_Project_Specification.pdf`. Apply these clarifications during implementation and integration:
