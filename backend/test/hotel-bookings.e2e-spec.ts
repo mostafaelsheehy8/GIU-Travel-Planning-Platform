@@ -473,6 +473,104 @@ describe('Hotel bookings (e2e)', () => {
         } as SearchHotelsDto),
       ).rejects.toMatchObject({ status: 400 });
     });
+
+    // Over HTTP, through the route in Member 4's HotelsController.
+    const searchUrl = (params: Record<string, string | number>) =>
+      '/api/hotels/search?' +
+      new URLSearchParams(
+        Object.entries(params).map(([k, v]) => [k, String(v)]),
+      ).toString();
+    const validSearch = {
+      cityId: 'cairo',
+      checkIn: `${year}-08-24`,
+      checkOut: `${year}-08-26`,
+      guests: 2,
+    };
+
+    it('answers a guest (no login) over HTTP, as the search route not :id', async () => {
+      const res = await ctx.http().get(searchUrl(validSearch)).expect(200);
+
+      expect(res.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 1,
+        data: [{ id: hotelId, city: { id: 'cairo', name: 'Cairo' } }],
+      });
+    });
+
+    it.each([
+      ['no guests', { ...validSearch, guests: undefined }, 'guests'],
+      ['guests 0', { ...validSearch, guests: 0 }, 'guests'],
+      ['rooms 0', { ...validSearch, rooms: 0 }, 'rooms'],
+      ['minRating 6', { ...validSearch, minRating: 6 }, 'minRating'],
+      ['a negative price', { ...validSearch, minPrice: -1 }, 'minPrice'],
+      ['an unknown sort', { ...validSearch, sortBy: 'stars' }, 'sortBy'],
+      ['an unknown order', { ...validSearch, order: 'up' }, 'order'],
+      ['an unknown filter', { ...validSearch, wifi: 'yes' }, 'wifi'],
+      [
+        'minPrice above maxPrice',
+        { ...validSearch, minPrice: 9, maxPrice: 8 },
+        'maxPrice',
+      ],
+      [
+        'both city and country',
+        { ...validSearch, countryCode: 'EG' },
+        'cityId',
+      ],
+      ['an unknown city', { ...validSearch, cityId: 'atlantis' }, 'cityId'],
+    ])(
+      'rejects %s with the shared 400 shape',
+      async (_label, params, field) => {
+        const clean = Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined),
+        ) as Record<string, string | number>;
+
+        const res = await ctx.http().get(searchUrl(clean)).expect(400);
+
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          error: 'Bad Request',
+        });
+        expect(res.body.details).toEqual(
+          expect.arrayContaining([expect.objectContaining({ field })]),
+        );
+      },
+    );
+
+    it('documents GET /api/hotels/search with its responses and filters', () => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths['/api/hotels/search'] as Record<
+          string,
+          {
+            responses: Record<string, unknown>;
+            parameters: { name: string }[];
+          }
+        >
+      ).get;
+
+      expect(Object.keys(op.responses).sort()).toEqual(['200', '400']);
+      expect(op.parameters.map((p) => p.name)).toEqual(
+        expect.arrayContaining([
+          'cityId',
+          'countryCode',
+          'checkIn',
+          'checkOut',
+          'guests',
+          'rooms',
+          'minPrice',
+          'maxPrice',
+          'minRating',
+          'sortBy',
+          'order',
+          // `page` comes from the shared PageQueryDto, which the Swagger
+          // plugin documents in `nest build` only (not under ts-jest).
+        ]),
+      );
+    });
   });
 
   describe('details page and free rooms (HTL-02, HTL-15)', () => {
