@@ -285,7 +285,7 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
       });
     });
 
-    it.each(['review', 'itinerary'])(
+    it.each(['review'])(
       'fails with 501 for a %s until it is connected',
       async (type) => {
         const reporter = await newUser();
@@ -293,6 +293,10 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
         expect(res.body.statusCode).toBe(501);
       },
     );
+    it('gives 404 when reporting an itinerary that does not exist', async () => {
+      const reporter = await newUser();
+      await reportContent(reporter, 'itinerary', objectId()).expect(404);
+    });
 
     it.each([
       ['review', reviewTarget],
@@ -616,7 +620,7 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
       expect(ctx.fakes.audit.record).not.toHaveBeenCalled();
     });
 
-    it.each(['review', 'itinerary'])(
+    it.each(['review'])(
       'fails with 501 for a %s until it is connected',
       async (type) => {
         await hideContent(type, objectId()).expect(501);
@@ -624,6 +628,11 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
         expect(ctx.fakes.audit.record).not.toHaveBeenCalled();
       },
     );
+    it('gives 404 for an itinerary that does not exist', async () => {
+      await hideContent('itinerary', objectId()).expect(404);
+      await deleteContent('itinerary', objectId()).expect(404);
+      expect(ctx.fakes.audit.record).not.toHaveBeenCalled();
+    });
 
     it.each([
       ['review', reviewTarget],
