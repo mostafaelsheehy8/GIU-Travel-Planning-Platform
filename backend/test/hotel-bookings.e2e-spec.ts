@@ -10,6 +10,10 @@ import { configureApp } from '../src/app.setup';
 import { AuthenticatedUser } from '../src/auth/decorators';
 import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
 import { SearchHotelsDto } from '../src/hotel-bookings/dto/search-hotels.dto';
+import {
+  HotelAdminBookingsSource,
+  HotelBookingActivitySource,
+} from '../src/hotel-bookings/booking-sources';
 import { HotelDetailsService } from '../src/hotel-bookings/hotel-details.service';
 import { HotelSearchService } from '../src/hotel-bookings/hotel-search.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
@@ -414,6 +418,22 @@ describe('Hotel bookings (e2e)', () => {
         .send({ rating: 4 })
         .expect(403);
     });
+  });
+
+  // Member 1 swaps his hotel stubs for these after the merge (ACC-12, ACC-17),
+  // so they must resolve from the real app, exported by HotelBookingsModule.
+  it("provides Member 1's two hotel booking sources in the real app", async () => {
+    const { email } = await registerUser(ctx);
+    const user = await ctx.connection.collection('users').findOne({ email });
+
+    await expect(
+      ctx.app
+        .get(HotelBookingActivitySource)
+        .hasUpcomingConfirmedBookings(user!._id.toString()),
+    ).resolves.toBe(false);
+    await expect(
+      ctx.app.get(HotelAdminBookingsSource).list({ page: 1, pageSize: 10 }),
+    ).resolves.toEqual(expect.objectContaining({ total: expect.any(Number) }));
   });
 
   describe('search (HTL-11, HTL-12)', () => {

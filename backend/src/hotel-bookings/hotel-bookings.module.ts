@@ -2,6 +2,10 @@ import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { HotelsModule } from '../hotels/hotels.module';
 import { HOTEL_PAYMENT_TARGET } from '../integration/payment.ports';
+import {
+  HotelAdminBookingsSource,
+  HotelBookingActivitySource,
+} from './booking-sources';
 import { HotelBookingsController } from './hotel-bookings.controller';
 import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelCompletionJob } from './hotel-completion.job';
@@ -53,6 +57,8 @@ import {
     HotelReviewsService,
     HotelDetailsService,
     HotelSearchService,
+    HotelBookingActivitySource,
+    HotelAdminBookingsSource,
     PlaceDirectoryAdapter,
     { provide: PLACE_DIRECTORY, useExisting: PlaceDirectoryAdapter },
     RoomLocksService,
@@ -77,6 +83,9 @@ import {
     HotelDetailsService,
     // GET /api/hotels/search (HTL-11, HTL-12) and Member 7's ITN-25.
     HotelSearchService,
+    // Member 1 combines these with the flight sources (ACC-12, ACC-17).
+    HotelBookingActivitySource,
+    HotelAdminBookingsSource,
   ],
 })
 export class HotelBookingsModule {}
