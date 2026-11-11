@@ -1,7 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PublicAuthor } from '../users/public-author';
 import { ActivityView } from './activity.views';
-import { BudgetEntryView, TransportCostView } from './budget.views';
+import {
+  BudgetEntryView,
+  BudgetSummaryView,
+  TransportCostView,
+} from './budget.views';
 import { ItineraryVisibility } from './schemas/itinerary.schema';
 
 /** How an author appears to other users (ACC-12, ACC-16). */
@@ -14,6 +18,24 @@ export class PublicAuthorView implements PublicAuthor {
   id!: string | null;
 
   @ApiProperty({ example: 'Baraa Tantawy' })
+  name!: string;
+}
+
+/** ITN-21: a country with its name, for readers. */
+export class CountryNameView {
+  @ApiProperty({ example: 'EG', description: 'Official country code' })
+  code!: string;
+
+  @ApiProperty({ example: 'Egypt' })
+  name!: string;
+}
+
+/** ITN-21: a city with its name, for readers. */
+export class CityNameView {
+  @ApiProperty({ example: 'cairo', description: 'Official city id' })
+  cityId!: string;
+
+  @ApiProperty({ example: 'Cairo' })
   name!: string;
 }
 
@@ -35,10 +57,22 @@ export class PublicItinerarySummary {
   })
   countryCodes!: string[];
 
+  @ApiProperty({
+    type: [CountryNameView],
+    description: 'The same countries as countryCodes, with their names',
+  })
+  countries!: CountryNameView[];
+
+  @ApiProperty({
+    type: [CityNameView],
+    description: 'The different cities of the days, in the order first visited',
+  })
+  cities!: CityNameView[];
+
   @ApiProperty({ example: '2026-12-20', description: 'YYYY-MM-DD' })
   startDate!: string;
 
-  @ApiProperty({ example: 5 })
+  @ApiProperty({ example: 5, description: 'The duration in days' })
   dayCount!: number;
 
   @ApiProperty()
@@ -46,6 +80,24 @@ export class PublicItinerarySummary {
 
   @ApiProperty({ type: PublicAuthorView })
   author!: PublicAuthorView;
+}
+
+/** ITN-21: one page of public search results. */
+export class PublicItinerariesPage {
+  @ApiProperty({ type: [PublicItinerarySummary] })
+  data!: PublicItinerarySummary[];
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 10 })
+  pageSize!: number;
+
+  @ApiProperty()
+  total!: number;
+
+  @ApiProperty()
+  totalPages!: number;
 }
 
 /** ITN-03: one row of the owner's own list. */
@@ -217,4 +269,31 @@ export class ItineraryDetail {
 
   @ApiProperty()
   updatedAt!: Date;
+}
+
+/**
+ * ITN-21: a public itinerary as anyone may read it: the author, the days with
+ * their activities, and the budget. Read-only; never includes the author's
+ * email. `isHidden` is true only for the author and admins looking at an
+ * itinerary an admin has hidden (GEN-10); nobody else can open it.
+ */
+export class PublicItineraryDetail extends ItineraryDetail {
+  @ApiProperty({ type: PublicAuthorView })
+  author!: PublicAuthorView;
+
+  @ApiProperty({ type: [CountryNameView] })
+  countries!: CountryNameView[];
+
+  @ApiProperty({
+    type: [CityNameView],
+    description: 'The different cities of the days, in the order first visited',
+  })
+  cities!: CityNameView[];
+
+  @ApiProperty({
+    type: BudgetSummaryView,
+    description:
+      'Totals by category, by day and by city group: per currency as entered, and converted to the display currency. The `converted` blocks are null when no exchange rates are available.',
+  })
+  budget!: BudgetSummaryView;
 }

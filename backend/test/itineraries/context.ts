@@ -69,6 +69,8 @@ export function createItineraryFakes() {
         async (id: string): Promise<CityRef | null> => CITIES[id] ?? null,
       ),
       listCurrencies: jest.fn(async () => Object.keys(TEST_RATES).sort()),
+      listCountries: jest.fn(async () => Object.values(COUNTRIES)),
+      listCities: jest.fn(async () => Object.values(CITIES)),
     },
     /** Stands in for FXRatesAPI, so no test calls the network (ITN-18). */
     fx: {

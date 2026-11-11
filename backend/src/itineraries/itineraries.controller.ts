@@ -18,7 +18,12 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  OptionalAuth,
+  Roles,
+} from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { Page } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
@@ -44,12 +49,20 @@ import {
   ListItinerariesQueryDto,
   UpdateItineraryDto,
 } from './dto/itinerary.dto';
+import {
+  SearchPublicItinerariesDto,
+  ViewPublicItineraryQueryDto,
+} from './dto/public.dto';
 import { ItinerariesService } from './itineraries.service';
 import {
   ItineraryDetail,
   ItineraryListItem,
   ItineraryListPage,
+  PublicItinerariesPage,
+  PublicItineraryDetail,
+  PublicItinerarySummary,
 } from './itinerary.views';
+import { PublicItinerariesService } from './public-itineraries.service';
 import { MAX_ITINERARY_DAYS } from './schemas/itinerary.schema';
 
 const NOT_OWNER = 'Not your itinerary, or a password change is required';
@@ -58,9 +71,9 @@ const INVALID_ID = 'Invalid itinerary id';
 
 /**
  * The single controller for /api/itineraries (Member 7). Every route needs a
- * login so far. Static routes come before the routes they could be mistaken
- * for: days/reorder before days/:dayId, and later public/search and
- * public/:id before :id.
+ * login except the two public ones (ITN-21), which are open to guests. Static
+ * routes come before the routes they could be mistaken for: public/search
+ * before public/:id, both before :id, and days/reorder before days/:dayId.
  */
 @ApiTags('Itineraries')
 @ApiCookieAuth()
@@ -70,7 +83,76 @@ export class ItinerariesController {
     private readonly itineraries: ItinerariesService,
     private readonly activities: ActivitiesService,
     private readonly budgets: BudgetsService,
+    private readonly publicItineraries: PublicItinerariesService,
   ) {}
+
+  // ---------------------------------------------------------------------------
+  // Public itineraries (ITN-20, ITN-21). Open to guests and to every role.
+  // ---------------------------------------------------------------------------
+
+  @Get('public/search')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'Search public itineraries (ITN-21)',
+    description:
+      'Open to guests. Lists itineraries that are public, not hidden by an admin, and whose author’s account is not deactivated; most recently updated first, 10 per page. Every filter given must match. A private itinerary never appears, and setting one private removes it at once (ITN-20).',
+  })
+  @ApiOkResponse({ type: PublicItinerariesPage })
+  @ApiErrors({
+    400: 'A query parameter failed validation, or minDays is greater than maxDays',
+  })
+  searchPublic(
+    @Query() query: SearchPublicItinerariesDto,
+  ): Promise<Page<PublicItinerarySummary>> {
+    return this.publicItineraries.search(query);
+  }
+
+  @Get('public/:id')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'View a public itinerary, read-only (ITN-21)',
+    description:
+      'Open to guests. Shows the author, the days with their activities, and the budget: each day’s entries and transport costs, and the totals per currency and converted to the display currency (?currency=, else your preferred currency, else USD). If no exchange rates are available the converted totals are null. An itinerary an admin has hidden can be opened only by its author and by admins.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiOkResponse({ type: PublicItineraryDetail })
+  @ApiErrors({
+    400: 'Invalid id, or ?currency= is not a supported currency',
+    404: 'No such itinerary, or it is private, hidden, or its author’s account is deactivated',
+  })
+  viewPublic(
+    @CurrentUser() reader: AuthenticatedUser | undefined,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ViewPublicItineraryQueryDto,
+  ): Promise<PublicItineraryDetail> {
+    return this.publicItineraries.view(reader, id, query.currency);
+  }
+
+  @Post(':id/clone')
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'Clone a public itinerary into my own (ITN-21)',
+    description:
+      'Copies the title, countries, start date, days, activities (with their images), budget entries and transport costs. The clone is private, belongs to you, credits the original author in `clonedFrom`, and is independent of the original: changing or deleting either one never affects the other.',
+  })
+  @ApiParam({ name: 'id', description: 'The public itinerary to clone' })
+  @ApiCreatedResponse({ type: ItineraryDetail })
+  @ApiErrors({
+    400: INVALID_ID,
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users (role USER) clone itineraries',
+    404: 'No such itinerary, or it is not visible to the public',
+  })
+  clone(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<ItineraryDetail> {
+    return this.publicItineraries.clone(user, id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // My itineraries (ITN-01, ITN-03, ITN-20)
+  // ---------------------------------------------------------------------------
 
   @Post()
   @Roles(Role.USER)

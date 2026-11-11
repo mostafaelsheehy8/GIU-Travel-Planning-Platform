@@ -37,6 +37,8 @@ import {
   ItineraryListItem,
   PublicItinerarySummary,
 } from './itinerary.views';
+import { PlaceNames } from './place-names';
+import { toPublicSummary } from './public-summary';
 import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
 import { TransportCost } from './schemas/transport-cost.schema';
@@ -69,7 +71,7 @@ export type HiddenChangeResult = 'changed' | 'unchanged' | 'not_found';
  * ITN-20, ITN-21, GEN-10: what other users may see. Itineraries of
  * DEACTIVATED owners are also left out (ACC-12); callers check the owner.
  */
-const PUBLIC_VISIBLE: FilterQuery<Itinerary> = {
+export const PUBLIC_VISIBLE: FilterQuery<Itinerary> = {
   visibility: ItineraryVisibility.PUBLIC,
   isHidden: false,
 };
@@ -308,9 +310,7 @@ export class ItinerariesService {
     user: AuthenticatedUser,
     id: string,
   ): Promise<{ days: NumberedDay[]; groups: CityGroup[] }> {
-    const itinerary = await this.findOwnedOrThrow(user, id);
-    const days = numberDays(itinerary.startDate, itinerary.toObject().days);
-    return { days, groups: groupByCity(days) };
+    return this.scheduleOf(await this.findOwnedOrThrow(user, id));
   }
 
   /**
@@ -406,19 +406,39 @@ export class ItinerariesService {
     ]);
 
     const author = toPublicAuthor(owner);
+    const names = await this.placeNames();
     return toPage(
-      rows.map((row) => ({
-        id: String(row._id),
-        title: row.title,
-        countryCodes: row.countryCodes,
-        startDate: row.startDate,
-        dayCount: row.days.length,
-        updatedAt: row.updatedAt,
-        author,
-      })),
+      rows.map((row) => toPublicSummary(row, author, names)),
       total,
       page,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // For PublicItinerariesService (ITN-21), which decides who may read what.
+  // ---------------------------------------------------------------------------
+
+  /** The names of the reference countries and cities (GEN-12). */
+  async placeNames(): Promise<PlaceNames> {
+    const [countries, cities] = await Promise.all([
+      this.reference.listCountries(),
+      this.reference.listCities(),
+    ]);
+    return new PlaceNames(countries, cities);
+  }
+
+  /** The full detail of an itinerary: days, activities, budget entries, groups. */
+  describe(itinerary: ItineraryDocument): Promise<ItineraryDetail> {
+    return this.toDetail(itinerary.toObject());
+  }
+
+  /** The itinerary's numbered, dated days and its city groups. */
+  scheduleOf(itinerary: ItineraryDocument): {
+    days: NumberedDay[];
+    groups: CityGroup[];
+  } {
+    const days = numberDays(itinerary.startDate, itinerary.toObject().days);
+    return { days, groups: groupByCity(days) };
   }
 
   /**

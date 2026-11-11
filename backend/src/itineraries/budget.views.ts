@@ -170,6 +170,14 @@ export class CurrencyTotalView {
   total!: number;
 }
 
+/**
+ * ITN-21 (team decision): the public view of an itinerary still answers when
+ * a conversion is needed and no exchange rates are available; it then leaves
+ * the converted totals out. The owner's budget summary answers 503 instead.
+ */
+const NULL_IN_PUBLIC_VIEW =
+  'Null only in the public view of an itinerary, when a conversion is needed and no exchange rates are available.';
+
 /** ITN-18: a total in the display currency, in that currency's smallest unit. */
 export class ConvertedTotalsView {
   @ApiProperty({ type: CategoryTotalsView })
@@ -237,9 +245,10 @@ export class BudgetSummaryDayView {
 
   @ApiProperty({
     type: ConvertedTotalsView,
-    description: "ITN-18: the day's total in the display currency",
+    nullable: true,
+    description: `ITN-18: the day's total in the display currency. ${NULL_IN_PUBLIC_VIEW}`,
   })
-  converted!: ConvertedTotalsView;
+  converted!: ConvertedTotalsView | null;
 }
 
 /** ITN-09: a city group with its day count and budget subtotal. */
@@ -267,9 +276,10 @@ export class BudgetSummaryGroupView {
 
   @ApiProperty({
     type: ConvertedGroupTotalView,
-    description: "ITN-18: the group's subtotal in the display currency",
+    nullable: true,
+    description: `ITN-18: the group's subtotal in the display currency. ${NULL_IN_PUBLIC_VIEW}`,
   })
-  converted!: ConvertedGroupTotalView;
+  converted!: ConvertedGroupTotalView | null;
 }
 
 export class BudgetSummaryView {
@@ -290,8 +300,8 @@ export class BudgetSummaryView {
 
   @ApiProperty({
     type: ConvertedSummaryView,
-    description:
-      "ITN-18: the itinerary's totals in the display currency, with the rate date",
+    nullable: true,
+    description: `ITN-18: the itinerary's totals in the display currency, with the rate date. ${NULL_IN_PUBLIC_VIEW}`,
   })
-  converted!: ConvertedSummaryView;
+  converted!: ConvertedSummaryView | null;
 }

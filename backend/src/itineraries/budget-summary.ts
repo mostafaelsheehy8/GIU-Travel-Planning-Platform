@@ -166,13 +166,18 @@ function singleCurrencyTotals(lines: BudgetLine[]): ConvertedTotalsView {
 /**
  * ITN-14: totals by category and by day. ITN-09: each city group's subtotal.
  * ITN-18: the same totals in the display currency, with the rate date.
+ *
+ * `conversion` is null only for the public view of an itinerary when a
+ * conversion is needed and no exchange rates are available (ITN-21, team
+ * decision): every `converted` block is then null, and the totals as entered
+ * are still returned.
  */
 export function buildBudgetSummary(
   input: BudgetSummaryInput,
-  conversion: SummaryConversion,
+  conversion: SummaryConversion | null,
 ): BudgetSummaryView {
   const lines = collectBudgetLines(input);
-  const converted = convertLines(lines, conversion);
+  const converted = conversion ? convertLines(lines, conversion) : null;
   const ofDays = (from: BudgetLine[], ids: string[]) =>
     from.filter((line) => ids.includes(line.dayId));
   const entries = byDayInOrderAdded(input.budgetEntries);
@@ -188,7 +193,7 @@ export function buildBudgetSummary(
       budgetEntries: entries.get(day.id) ?? [],
       transportCosts: transport.get(day.id) ?? [],
       totals: totalsByCurrency(ofDays(lines, [day.id])),
-      converted: singleCurrencyTotals(ofDays(converted, [day.id])),
+      converted: converted && singleCurrencyTotals(ofDays(converted, [day.id])),
     })),
     groups: input.groups.map((group) => ({
       groupNumber: group.groupNumber,
@@ -199,15 +204,16 @@ export function buildBudgetSummary(
       totals: totalsByCurrency(ofDays(lines, group.dayIds)).map(
         ({ currency, total }) => ({ currency, total }),
       ),
-      converted: {
+      converted: converted && {
         total: singleCurrencyTotals(ofDays(converted, group.dayIds)).total,
       },
     })),
     totals: totalsByCurrency(lines),
-    converted: {
-      currency: conversion.currency,
-      rateDate: conversion.rateDate,
-      ...singleCurrencyTotals(converted),
-    },
+    converted: conversion &&
+      converted && {
+        currency: conversion.currency,
+        rateDate: conversion.rateDate,
+        ...singleCurrencyTotals(converted),
+      },
   };
 }
