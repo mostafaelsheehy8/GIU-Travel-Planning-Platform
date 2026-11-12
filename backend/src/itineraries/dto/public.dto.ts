@@ -1,8 +1,24 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+} from 'class-validator';
 import { PageQueryDto } from '../../common/pagination';
 import { trim } from '../../common/transforms';
+
+/**
+ * ITN-21 (team decision): a filter in the shape of an official id but not in
+ * the reference data finds nothing; one not in that shape is a 400. Country
+ * codes are two capital letters (Countries.csv, e.g. "EG"); city ids are
+ * lowercase letters, digits and underscores (Cities.csv, e.g. "new_york").
+ */
+export const COUNTRY_CODE_FORMAT = /^[A-Z]{2}$/;
+export const CITY_ID_FORMAT = /^[a-z0-9_]+$/;
 
 /**
  * ITN-21: search public itineraries. Every input given must match (team
@@ -46,7 +62,10 @@ export class SearchPublicItinerariesDto extends PageQueryDto {
   })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
+  @Matches(COUNTRY_CODE_FORMAT, {
+    message:
+      'countryCode must be a country code of two capital letters, like EG',
+  })
   countryCode?: string;
 
   @ApiPropertyOptional({
@@ -55,7 +74,10 @@ export class SearchPublicItinerariesDto extends PageQueryDto {
   })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
+  @Matches(CITY_ID_FORMAT, {
+    message:
+      'cityId must be a city id of lowercase letters, digits and underscores, like new_york',
+  })
   cityId?: string;
 }
 

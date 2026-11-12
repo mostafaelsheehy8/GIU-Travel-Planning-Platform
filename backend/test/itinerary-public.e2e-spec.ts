@@ -492,9 +492,10 @@ describe('Itineraries: public search, view and clone (ITN-20, ITN-21)', () => {
         expect(await sorted('?q=five&countryCode=EG')).toEqual([]);
       });
 
-      it('lists nothing for a country or city that is not in the reference data', async () => {
+      it('lists nothing for a well-formed country or city that is not in the reference data', async () => {
         expect(await sorted('?countryCode=XX')).toEqual([]);
         expect(await sorted('?cityId=atlantis')).toEqual([]);
+        expect(await sorted('?cityId=new_york_2')).toEqual([]);
       });
     });
 
@@ -504,6 +505,14 @@ describe('Itineraries: public search, view and clone (ITN-20, ITN-21)', () => {
       ['a maxDays that is not a number', '?maxDays=many', 'maxDays'],
       ['a decimal minDays', '?minDays=1.5', 'minDays'],
       ['an empty countryCode', '?countryCode=', 'countryCode'],
+      // Malformed filters (team decision): not in the shape of an official id.
+      ['a lowercase countryCode', '?countryCode=eg', 'countryCode'],
+      ['a three-letter countryCode', '?countryCode=EGY', 'countryCode'],
+      ['a country name as countryCode', '?countryCode=Egypt', 'countryCode'],
+      ['an empty cityId', '?cityId=', 'cityId'],
+      ['a capitalised cityId', '?cityId=Cairo', 'cityId'],
+      ['a cityId with a space', '?cityId=new%20york', 'cityId'],
+      ['a cityId with punctuation', '?cityId=cairo!', 'cityId'],
       ['page 0', '?page=0', 'page'],
       ['an unknown parameter', '?sort=title', 'sort'],
     ])('rejects %s with 400 and the field', async (_label, query, field) => {
