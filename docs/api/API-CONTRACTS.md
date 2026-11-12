@@ -241,7 +241,7 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 
 ### Team decisions (2026-11-12)
 
-Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and the past-date rule. These are team decisions, not workbook rules.
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. These are team decisions, not workbook rules.
 
 **Public itinerary search (ITN-21)**
 
@@ -253,7 +253,7 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 | Results are listed most recently updated first, the same as ITN-03. | Member 7 |  |
 | An itinerary with no days is included, with a duration of 0. | Member 7 |  |
 | Results keep `countryCodes` and add `countries` and `cities`, each with `id` and `name`. Only fields are added, so `findPublicByOwner` keeps working. | Member 7 | Member 8 |
-| A well-formed `countryCode` or `cityId` that is not in the reference data gives an empty list. A malformed one (for example a `cityId` that is not an ObjectId) returns 400. | Member 7 | Member 6 |
+| A well-formed `countryCode` or `cityId` that is not in the reference data (for example `XX`) gives an empty list. A malformed one returns 400: a `countryCode` must be two capital letters (`EG`), and a `cityId` only lowercase letters, digits and underscores (`new_york`), as in the official CSVs. | Member 7 | Member 6 |
 
 **Public itinerary view (ITN-21)**
 
@@ -286,7 +286,7 @@ Already agreed: the destination is every airport in the first day's city, the ou
 | `tripType` is required: `one_way` or `round_trip`. The return date has a default, so it cannot be the signal, and the workbook gives no default trip type. | Member 7 |  |
 | `tripType=one_way` with a `returnDate` returns 400. | Member 7 |  |
 | A return date before the outbound date returns 400. The same day is allowed, because a one-day itinerary defaults both to the same date. | Member 7 |  |
-| When the itinerary's start date is already past, the default outbound date is past too, and the request returns the same error as FLT-11 search for a past date, not an empty result. | Member 7 | Member 2 |
+| A past outbound date (for example the default when the itinerary's start date has passed) behaves like FLT-11 search: 200 with an empty list, not an error. | Member 7 | Member 2 |
 | A first-day city with no airport gives an empty result, not an error, the same as FLT-11 search with no airports. | Member 7 | Members 2, 6 |
 | The inputs are only those FLT-11 and FLT-12 cover: origin airport, dates, passengers, cabin class and page. No price filter or sorting (FLT-15). | Member 7 | Member 2 |
 | The response is FLT-11's `{ outbound, return? }` unchanged, plus a `search` block with the destination city, its airports and the dates used. | Member 7 | Member 2 |
