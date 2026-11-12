@@ -11,6 +11,7 @@ import {
   BOOKING_ACTIVITY,
   CURRENCY_CATALOG,
 } from '../integration/integration.ports';
+import { UploadsService } from '../uploads/uploads.service';
 import { DELETED_USER_NAME } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
@@ -23,7 +24,10 @@ import {
   MAX_ITINERARY_DAYS,
 } from './schemas/itinerary.schema';
 
-/** UsersService needs these global tokens; the app gets them from IntegrationModule. */
+/**
+ * UsersService needs these global tokens, and the itinerary services need
+ * UploadsService; the app gets them all from the global IntegrationModule.
+ */
 @Global()
 @Module({
   providers: [
@@ -32,8 +36,9 @@ import {
       provide: BOOKING_ACTIVITY,
       useValue: { hasUpcomingConfirmedBookings: async () => false },
     },
+    UploadsService,
   ],
-  exports: [CURRENCY_CATALOG, BOOKING_ACTIVITY],
+  exports: [CURRENCY_CATALOG, BOOKING_ACTIVITY, UploadsService],
 })
 class FakeIntegrationModule {}
 

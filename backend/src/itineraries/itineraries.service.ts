@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -9,9 +10,11 @@ import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
+import { UploadsService } from '../uploads/uploads.service';
 import { toPublicAuthor } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
+import { deleteImageFiles } from './activity-images';
 import { activitiesByDay } from './activity.views';
 import {
   byDayInOrderAdded,
@@ -73,6 +76,8 @@ const PUBLIC_VISIBLE: FilterQuery<Itinerary> = {
 
 @Injectable()
 export class ItinerariesService {
+  private readonly logger = new Logger(ItinerariesService.name);
+
   constructor(
     @InjectModel(Itinerary.name)
     private readonly itineraries: Model<Itinerary>,
@@ -83,6 +88,7 @@ export class ItinerariesService {
     private readonly transportCosts: Model<TransportCost>,
     @InjectModel(User.name) private readonly users: Model<User>,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
+    private readonly uploads: UploadsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -454,16 +460,33 @@ export class ItinerariesService {
    * ITN-07 (team decision): removes everything that belongs to a deleted day
    * or itinerary. It runs after the parent is gone, so a failure here can
    * leave rows nobody can reach, but never a parent with missing children.
+   * The activities' image files are deleted last, once nothing refers to
+   * them (ITN-12).
    */
   private async deleteChildren(filter: {
     itineraryId: string;
     dayId?: string;
   }): Promise<void> {
+    const withImages = await this.activities
+      .find({ ...filter, 'images.0': { $exists: true } }, 'images.url')
+      .lean();
+    const imageUrls = withImages.flatMap((activity) =>
+      activity.images.map((image) => image.url),
+    );
+
     await Promise.all([
       this.activities.deleteMany(filter),
       this.budgetEntries.deleteMany(filter),
       this.transportCosts.deleteMany(filter),
     ]);
+    await deleteImageFiles(
+      this.uploads,
+      this.logger,
+      imageUrls,
+      filter.dayId
+        ? `Day ${filter.dayId} of itinerary ${filter.itineraryId} was deleted`
+        : `Itinerary ${filter.itineraryId} was deleted`,
+    );
   }
 
   private findDayOrThrow(itinerary: ItineraryDocument, dayId: string) {
