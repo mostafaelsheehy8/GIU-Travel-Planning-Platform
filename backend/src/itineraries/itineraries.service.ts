@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -9,14 +10,27 @@ import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
+import { UploadsService } from '../uploads/uploads.service';
 import { toPublicAuthor } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
+import { deleteImageFiles } from './activity-images';
 import { activitiesByDay } from './activity.views';
+import {
+  byDayInOrderAdded,
+  toBudgetEntryView,
+  toTransportCostView,
+} from './budget.views';
 import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import { CreateItineraryDto, UpdateItineraryDto } from './dto/itinerary.dto';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
-import { groupByCity, moveItem, numberDays } from './itinerary-days';
+import {
+  CityGroup,
+  groupByCity,
+  moveItem,
+  NumberedDay,
+  numberDays,
+} from './itinerary-days';
 import { fieldError } from './itinerary-errors';
 import {
   ItineraryDetail,
@@ -24,6 +38,8 @@ import {
   PublicItinerarySummary,
 } from './itinerary.views';
 import { Activity } from './schemas/activity.schema';
+import { BudgetEntry } from './schemas/budget-entry.schema';
+import { TransportCost } from './schemas/transport-cost.schema';
 import {
   ClonedFrom,
   Itinerary,
@@ -60,12 +76,19 @@ const PUBLIC_VISIBLE: FilterQuery<Itinerary> = {
 
 @Injectable()
 export class ItinerariesService {
+  private readonly logger = new Logger(ItinerariesService.name);
+
   constructor(
     @InjectModel(Itinerary.name)
     private readonly itineraries: Model<Itinerary>,
     @InjectModel(Activity.name) private readonly activities: Model<Activity>,
+    @InjectModel(BudgetEntry.name)
+    private readonly budgetEntries: Model<BudgetEntry>,
+    @InjectModel(TransportCost.name)
+    private readonly transportCosts: Model<TransportCost>,
     @InjectModel(User.name) private readonly users: Model<User>,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
+    private readonly uploads: UploadsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -213,10 +236,9 @@ export class ItinerariesService {
 
   /**
    * ITN-07: deletes a day after confirmation (checked by ConfirmDeleteDto).
-   * The later days move up one number and one date. The day's activities are
-   * deleted with it (team decision).
-   * TODO(ITN-14, ITN-16): also delete the day's budget entries and transport
-   * costs once those collections exist.
+   * The later days move up one number and one date. The day's activities,
+   * budget entries and transport costs are deleted with it (team decision),
+   * so the budget totals no longer count them.
    */
   async deleteDay(
     user: AuthenticatedUser,
@@ -227,7 +249,7 @@ export class ItinerariesService {
     this.findDayOrThrow(itinerary, dayId);
     itinerary.days.pull({ _id: dayId });
     await itinerary.save();
-    await this.activities.deleteMany({ itineraryId: id, dayId });
+    await this.deleteChildren({ itineraryId: id, dayId });
     return this.toDetail(itinerary.toObject());
   }
 
@@ -279,8 +301,22 @@ export class ItinerariesService {
   }
 
   /**
-   * Marks the itinerary as just updated, so a change to one of its activities
-   * moves it to the top of the owner's list (ITN-03).
+   * The owner's numbered, dated days and city groups, for the budget summary
+   * (ITN-14, ITN-09). 404 or 403 as assertOwned.
+   */
+  async getOwnedSchedule(
+    user: AuthenticatedUser,
+    id: string,
+  ): Promise<{ days: NumberedDay[]; groups: CityGroup[] }> {
+    const itinerary = await this.findOwnedOrThrow(user, id);
+    const days = numberDays(itinerary.startDate, itinerary.toObject().days);
+    return { days, groups: groupByCity(days) };
+  }
+
+  /**
+   * Marks the itinerary as just updated, so a change to one of its activities,
+   * budget entries or transport costs moves it to the top of the owner's list
+   * (ITN-03).
    */
   async touch(id: string): Promise<void> {
     await this.itineraries.updateOne(
@@ -328,16 +364,14 @@ export class ItinerariesService {
   /**
    * GEN-10, ITN-01: removes the itinerary. Clones are separate documents, so
    * other users' clones are not affected. Returns false if it did not exist.
-   * Its activities are deleted with it; the owner's own delete (ITN-01) goes
-   * through here too.
-   * TODO(ITN-14, ITN-16): also delete its budget entries and transport costs
-   * once those collections exist.
+   * Its activities, budget entries and transport costs are deleted with it;
+   * the owner's own delete (ITN-01) goes through here too.
    */
   async delete(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) return false;
     const { deletedCount } = await this.itineraries.deleteOne({ _id: id });
     if (deletedCount === 0) return false;
-    await this.activities.deleteMany({ itineraryId: id });
+    await this.deleteChildren({ itineraryId: id });
     return true;
   }
 
@@ -422,6 +456,39 @@ export class ItinerariesService {
     );
   }
 
+  /**
+   * ITN-07 (team decision): removes everything that belongs to a deleted day
+   * or itinerary. It runs after the parent is gone, so a failure here can
+   * leave rows nobody can reach, but never a parent with missing children.
+   * The activities' image files are deleted last, once nothing refers to
+   * them (ITN-12).
+   */
+  private async deleteChildren(filter: {
+    itineraryId: string;
+    dayId?: string;
+  }): Promise<void> {
+    const withImages = await this.activities
+      .find({ ...filter, 'images.0': { $exists: true } }, 'images.url')
+      .lean();
+    const imageUrls = withImages.flatMap((activity) =>
+      activity.images.map((image) => image.url),
+    );
+
+    await Promise.all([
+      this.activities.deleteMany(filter),
+      this.budgetEntries.deleteMany(filter),
+      this.transportCosts.deleteMany(filter),
+    ]);
+    await deleteImageFiles(
+      this.uploads,
+      this.logger,
+      imageUrls,
+      filter.dayId
+        ? `Day ${filter.dayId} of itinerary ${filter.itineraryId} was deleted`
+        : `Itinerary ${filter.itineraryId} was deleted`,
+    );
+  }
+
   private findDayOrThrow(itinerary: ItineraryDocument, dayId: string) {
     const day = itinerary.days.id(dayId);
     if (!day) throw new NotFoundException('Day not found');
@@ -431,16 +498,26 @@ export class ItinerariesService {
   /**
    * Day numbers, dates and city groups are computed here, never stored
    * (ITN-05, ITN-07, ITN-08, ITN-09). Each day carries its activities in
-   * schedule order (ITN-03 full details, ITN-10).
+   * schedule order (ITN-10), and its budget entries and transport costs in
+   * the order added (ITN-14, ITN-16), so the owner sees the full details
+   * (ITN-03). Totals are in the budget summary.
    */
   private async toDetail(itinerary: StoredItinerary): Promise<ItineraryDetail> {
     const numbered = numberDays(itinerary.startDate, itinerary.days);
-    const activities = activitiesByDay(
-      await this.activities.find({ itineraryId: itinerary._id }).lean(),
-    );
+    const filter = { itineraryId: itinerary._id };
+    const [activityRows, entryRows, transportRows] = await Promise.all([
+      this.activities.find(filter).lean(),
+      this.budgetEntries.find(filter).lean(),
+      this.transportCosts.find(filter).lean(),
+    ]);
+    const activities = activitiesByDay(activityRows);
+    const entries = byDayInOrderAdded(entryRows.map(toBudgetEntryView));
+    const transport = byDayInOrderAdded(transportRows.map(toTransportCostView));
     const days = numbered.map((day) => ({
       ...day,
       activities: activities.get(day.id) ?? [],
+      budgetEntries: entries.get(day.id) ?? [],
+      transportCosts: transport.get(day.id) ?? [],
     }));
 
     let clonedFrom: ItineraryDetail['clonedFrom'] = null;

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { FilterQuery, isValidObjectId, Model } from 'mongoose';
 import { RegisterDto } from '../auth/dto/auth.dto';
 import { hashPassword } from '../auth/password';
 import { SessionsService } from '../auth/sessions/sessions.service';
@@ -195,6 +195,14 @@ export class UsersService {
       { status: to },
       { new: true },
     );
+  }
+
+  /** ACC-17: account names by id. Unknown or malformed ids are left out. */
+  async findNames(ids: string[]): Promise<Map<string, string>> {
+    const valid = [...new Set(ids)].filter((id) => isValidObjectId(id));
+    if (valid.length === 0) return new Map();
+    const users = await this.users.find({ _id: { $in: valid } }).select('name');
+    return new Map(users.map((user) => [user.id as string, user.name]));
   }
 
   async list(

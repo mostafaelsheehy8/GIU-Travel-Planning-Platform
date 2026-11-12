@@ -37,7 +37,7 @@ Hotel {                                   // HTL-01, HTL-09, HTL-10, ACC-15
   description?: string
   starClass: number                       // integer 1..5
   amenities: string[]                     // free text, no duplicates
-  photos: [{ _id, url }]                  // at most 5 (GEN-08)
+  photos: [{ _id, url }]                  // at most 5 (GEN-08); _id is the :photoId
   isActive: boolean                       // default true; false = hidden from search, not bookable
   policy: HotelPolicy                     // embedded
 }
@@ -158,7 +158,7 @@ Route order: `/hotels/search` is declared before `/hotels/:id`, and `/hotels/:id
 The photo routes and `GET /hotels/:id/rooms` are not in the specification's table. They are added as the specification allows (section 8).
 
 - Errors use `{ statusCode, message, error, details? }`. Lists use `{ data, page, pageSize: 10, total, totalPages }`.
-- Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG; 501 from `POST /hotels` and `PATCH /hotels/:id` with a `cityId` while Member 6's city lookup is still a stub.
+- Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG. No hotel route returns 501: both ports are bound to the owners' services.
 - Swagger: every endpoint, DTO, response and important error, using `ApiErrors`. Photo upload uses `@ApiConsumes('multipart/form-data')`.
 
 ## 6. DTOs (class-validator, unknown fields rejected)
@@ -181,6 +181,7 @@ The photo routes and `GET /hotels/:id/rooms` are not in the specification's tabl
   - An admin creates a hotel. Only that hotel's moderator edits it. Admins do not edit, matching Member 2's FLT-01.
   - `cityId` must exist in the reference data (400), and `countryCode` is set from the city.
   - A hotel can have at most 5 photos. Each must be a JPG or PNG of at most 5 MB, checked by Member 6's upload service: 413 for a file that is too large, 415 for the wrong type, 400 for too many photos.
+  - Photos (`HotelPhotosService`): `POST /hotels/:id/photos` takes 1 to 5 files in the `images` field and returns 201 with the hotel. The files are saved first, then added with one conditional update that only matches while the hotel has room for all of them, so two uploads at once can never pass 5; if it does not match, the saved files are deleted and the answer is 400. `DELETE /hotels/:id/photos/:photoId` removes the photo from the hotel first, then deletes the file; if deleting the file fails, the error is logged and the answer is still 204, since only an unused file is left. The photo id is the subdocument `_id`, which Member 5's details already return.
 - **HTL-03:** a duplicate room name in the same hotel returns 409. The same name is fine in another hotel.
 - **HTL-04:** a new range that overlaps an existing range of the same room returns 409.
 - **HTL-05:**
@@ -228,8 +229,8 @@ Member 4 needs:
 - **Member 1:** the decorators, `assertProviderModeratorOrThrow`, and the `ProviderDirectory` adapter wired in `integration.module.ts`.
 - **Member 5:** `RESERVATION_INVENTORY` (section 4), the five handlers in section 5, and `forwardRef` imports between `HotelsModule` and his module.
 - **Member 6:**
-  - an upload service for GEN-08. Ahmed reports it is ready on his branch (not pushed yet). Proposed errors: 413 for a file over 5 MB, 415 for anything that isn't JPG/PNG, 400 when the count is over the limit; Member 4 passes `existingCount`. Member 4 asked for: files kept in memory until the save call, a delete method, several files per call, and a JPG/PNG check based on the file's bytes. Member 4 also re-checks the 5-photo limit with one conditional update and deletes the saved files if it fails.
-  - a city lookup in `ReferenceDataService`, such as `findCity(cityId)` returning `{ cityId, name, countryCode }` (only airport lookups exist today)
+  - an upload service for GEN-08, on `develop` since PR #20. Agreed errors: 413 for a file over 5 MB, 415 for anything that isn't JPG/PNG, 400 when the count is over the limit; Member 4 passes `existingCount`. Member 4 asked for: files kept in memory until the save call, a delete method, several files per call, and a JPG/PNG check based on the file's bytes. Member 4 also re-checks the 5-photo limit with one conditional update and deletes the saved files if it fails.
+  - `ReferenceDataService.findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null`. `CITY_LOOKUP` is bound to it with `useExisting`, since the shape matches `CityRef`.
 
 ## 9. Team decisions that are not workbook rules
 
@@ -263,8 +264,6 @@ From the team decisions in `API-CONTRACTS.md` section 7:
 
 ## 10. Open items
 
-- Member 6: `findCity`, needed for `POST /hotels` by 15 Nov (Member 1 is asking Ahmed). Until then `POST /hotels` returns 501.
-- Member 6: upload service. Photo routes are not built until it is on `develop`.
-- Member 5: `GET /hotels/search` (HTL-11, HTL-12) in `HotelsController`, declared before every `:id` route, once his next PR lands (it needs Member 6's `findCity`).
+- Member 5: `GET /hotels/search` (HTL-11, HTL-12) in `HotelsController`, declared before every `:id` route, once his next PR lands.
 
-Done: `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
+Done: the photo routes use Member 6's `UploadsService` (`test/hotel-photos.e2e-spec.ts`); `CITY_LOOKUP` uses Member 6's `ReferenceDataService` (cities seeded on Atlas by Member 6); `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.

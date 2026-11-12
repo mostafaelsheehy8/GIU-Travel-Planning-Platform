@@ -19,13 +19,24 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { Page } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
 import { ActivitiesService } from './activities.service';
 import { ActivityView } from './activity.views';
+import {
+  BudgetEntryView,
+  BudgetSummaryView,
+  TransportCostView,
+} from './budget.views';
+import { BudgetsService } from './budgets.service';
 import { CreateActivityDto } from './dto/activity.dto';
+import {
+  BudgetSummaryQueryDto,
+  CreateBudgetEntryDto,
+  CreateTransportCostDto,
+} from './dto/budget.dto';
 import { CreateDayDto, ReorderDayDto, UpdateDayDto } from './dto/day.dto';
 import {
   ConfirmDeleteDto,
@@ -58,6 +69,7 @@ export class ItinerariesController {
   constructor(
     private readonly itineraries: ItinerariesService,
     private readonly activities: ActivitiesService,
+    private readonly budgets: BudgetsService,
   ) {}
 
   @Post()
@@ -72,7 +84,6 @@ export class ItinerariesController {
     400: 'A field failed validation, or a country is not in the reference data',
     401: NOT_LOGGED_IN,
     403: 'Only registered users (role USER) create itineraries',
-    501: NOT_INTEGRATED,
   })
   create(
     @CurrentUser() user: AuthenticatedUser,
@@ -129,7 +140,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
-    501: NOT_INTEGRATED,
   })
   update(
     @CurrentUser() user: AuthenticatedUser,
@@ -179,7 +189,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
-    501: NOT_INTEGRATED,
   })
   addDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -222,7 +231,6 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Itinerary or day not found',
-    501: NOT_INTEGRATED,
   })
   updateDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -284,5 +292,81 @@ export class ItinerariesController {
     @Body() dto: CreateActivityDto,
   ): Promise<ActivityView> {
     return this.activities.create(user, id, dayId, dto);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Budgets (ITN-14, ITN-16, ITN-09). Editing and deleting are in
+  // BudgetsController (/api/budgets/:id) and TransportCostsController
+  // (/api/transport-costs/:id), as the specification lays the routes out.
+  // ---------------------------------------------------------------------------
+
+  @Post(':id/days/:dayId/budgets')
+  @ApiOperation({
+    summary: 'Add a budget entry to a day (ITN-14)',
+    description:
+      'A category (food, accommodation, in_city_transport or activities), an amount of 0 or more, and a supported currency. A day may have several entries in the same category.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiParam({ name: 'dayId', description: 'Day id' })
+  @ApiCreatedResponse({ type: BudgetEntryView })
+  @ApiErrors({
+    400: 'Invalid id, a field failed validation, or the currency is not supported',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary or day not found',
+  })
+  addBudgetEntry(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('dayId', ParseObjectIdStringPipe) dayId: string,
+    @Body() dto: CreateBudgetEntryDto,
+  ): Promise<BudgetEntryView> {
+    return this.budgets.createEntry(user, id, dayId, dto);
+  }
+
+  @Post(':id/transport-costs')
+  @ApiOperation({
+    summary: 'Add an intercity transport cost (ITN-16)',
+    description:
+      'Mode, from-city, to-city, amount, currency and the day it is counted on. The two cities must be different reference cities; they need not be cities of the itinerary’s days.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiCreatedResponse({ type: TransportCostView })
+  @ApiErrors({
+    400: 'Invalid id, a field failed validation, the day is not in this itinerary, a city is not in the reference data, the two cities are the same, or the currency is not supported',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+  })
+  addTransportCost(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: CreateTransportCostDto,
+  ): Promise<TransportCostView> {
+    return this.budgets.createTransportCost(user, id, dto);
+  }
+
+  @Get(':id/budget-summary')
+  @ApiOperation({
+    summary:
+      'Budget totals by category, by day and by city group, converted to one currency (ITN-14, ITN-09, ITN-18)',
+    description:
+      'Totals include budget entries, activity costs (under activities) and transport costs (as intercityTransport). Each `totals` list has one line per currency, as entered. Each `converted` block is the same total in the display currency: ?currency= if given, else your preferred currency, else USD. Exchange rates are fetched from FXRatesAPI once a day and cached; `converted.rateDate` shows which day’s rates were used. If the API is unavailable, the last cached rates are used.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiOkResponse({ type: BudgetSummaryView })
+  @ApiErrors({
+    400: 'Invalid id, or ?currency= is not a supported currency',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+    503: 'A conversion is needed, the exchange-rate API is unavailable and no rates are cached',
+  })
+  budgetSummary(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: BudgetSummaryQueryDto,
+  ): Promise<BudgetSummaryView> {
+    return this.budgets.summary(user, id, query.currency);
   }
 }

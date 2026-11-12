@@ -13,6 +13,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { CabinClass, FlightStatus } from './flight.enums';
 import { FlightsModule } from './flights.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
@@ -34,7 +35,10 @@ describe('FlightsService.findBookable (FLT-22 contract, FLT-30)', () => {
         NotifierTestModule,
         FlightsModule,
       ],
-    }).compile();
+    })
+      .overrideProvider(FlightBookingsService)
+      .useValue({})
+      .compile();
     service = moduleRef.get(FlightsService);
     flights = moduleRef.get(getModelToken(Flight.name));
     airlines = moduleRef.get(getModelToken(Airline.name));

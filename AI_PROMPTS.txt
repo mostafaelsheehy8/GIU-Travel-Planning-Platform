@@ -39,7 +39,6 @@ Updated specification received 2026-11-04: all members must use docs/Official_Pr
 
 PROMPT LOG
 
-================================================
 Date: 2026-11-06
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)
@@ -124,6 +123,71 @@ How the output was used:
   pull request description with Claude.
 - Placeholders that return 501 stand in for Member 5's reservation
   checks and Member 6's city lookup until their code is on develop.
+
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: GPS-6 team workflow and Member 3 validation
+Prompt:
+Add a workspace-level Member 3 validation skill and a read-only Member 3 reviewer
+custom agent for this repository. The skill must classify requirements as complete,
+local work, externally blocked, or out of scope. The reviewer must check the official
+requirements, contracts, Swagger, tests, and FLT-23 e-ticket behavior without editing.
+How the output was used:
+Created .github/skills/member-3-validation/SKILL.md and
+.github/agents/member-3-reviewer.agent.md with read-only review boundaries,
+traceability output, validation procedures, and blocker classification.
+================================================
+
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: FLT-12, FLT-19, FLT-21, FLT-22, FLT-23, FLT-25, FLT-26, FLT-29
+Prompt:
+Implement and validate Member 3's NestJS flight-booking backend using the official
+requirements, project specification, API contracts, and Member 2 flight contracts.
+Implement passenger validation, baggage and pricing rules, booking creation, atomic
+seat holds and release, booking lifecycle, user cancellation, provider cancellation,
+policy snapshots, grouped round-trip bookings using two linked booking IDs, grouped
+payment targets, user and admin booking views, CSV export, and the FLT-23 e-ticket
+endpoint. Generate e-tickets in memory on every request with PDFKit, return the exact
+PDF response headers and Swagger binary response, enforce owner access and status
+rules, and combine linked round-trip segments in one ticket. Use explicit integration
+ports and preserve Member 6's payment/refund/notification runtime as an external
+dependency rather than silently faking it. Add focused unit and integration tests,
+resolve test MongoDB setup issues, run lint, typecheck, build, and the full Jest
+suite, then commit and push the branch and create a PR targeting develop.
+How the output was used:
+Implemented the Member 3 flight-booking module, corrected the e-ticket behavior to
+match FLT-23, and added focused tests for validation, inventory, cancellation,
+policies, grouped round trips, CSV export, and e-ticket generation. Verified lint,
+typecheck, build, and the full test suite with 21 suites and 202 tests passing.
+The branch was pushed and PR #11 was opened against develop. Remaining payment,
+refund, and notification runtime behavior is explicitly blocked on Member 6.
+================================================
+
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: ACC-11, ACC-15, GEN-11, FLT-12, FLT-26, FLT-29
+Prompt:
+Apply the review fixes from the develop-merged branch: correct e2e Jest setup
+paths, remove the committed MongoDB version pin, derive booking providerId from
+the bookable flight instead of the client DTO, block cancellation after departure,
+cancel both linked round-trip booking documents using the outbound cancellation
+tier, query confirmed upcoming bookings directly, transition pending holds to
+Expired rather than Cancelled, return 404 for another user's booking, document
+booking endpoints and confirmation validation in Swagger, move @types/pdfkit to
+devDependencies, remove the out-of-scope admin booking CSV endpoint and files,
+restore the shared integration adapter boundary, remove the unapproved
+round-trip API contract row, merge develop, and run all validation.
+How the output was used:
+Implemented the requested fixes, preserved the Member 3 source adapters as
+exports from FlightBookingsModule, kept only the required explicit Member 6
+refund fallback, and merged origin/develop in commit cdb62dd. Lint, typecheck,
+build, unit tests (28 suites, 315 tests), and e2e tests (9 suites, 341 tests)
+passed. The MongoDB version was supplied only through a local command-scoped
+environment variable because the committed pin was removed.
 ================================================
 
 ================================================
@@ -143,6 +207,41 @@ Chronological summary of a multi-turn conversation:
 How the output was used:
 Merged after review: shared helpers, the baseUrl fix and the provider adapter. Review findings were sent to the members, who fixed their own code. The team decisions are mine, on the team's behalf, after reviewing the recommendations.
 ================================================
+Date: 2026-11-08
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: ACC-17, FLT-06, FLT-12
+Prompt:
+Merge the latest develop after Member 5's hotel-bookings work, keep both
+HotelBookingsModule and FlightBookingsModule in app.module.ts, format the backend
+with npx prettier --write src test, make provider cancellation cancel the whole
+round-trip booking with a 100% refund when either flight is cancelled, and make
+the ADMIN_BOOKINGS source expose one row per round trip.
+How the output was used:
+Merged develop in commit 476fb6c while preserving both booking modules, formatted
+backend/src and backend/test, updated cancelAllForFlight to process every linked
+round-trip document, and grouped admin flight-booking rows by roundTripGroupId
+with combined dates and amount. Lint, typecheck, build, unit tests (46 suites,
+755 tests), and e2e tests (12 suites, 416 tests) passed.
+================================================
+
+Date: 2026-11-09
+Student: Ali Issa (Member 3)
+Tool: Copilot CLI
+Related Requirement: FLT-05, FLT-06, FLT-12, FLT-22, FLT-26, GPS-6 integration
+Prompt:
+Merge the latest develop containing Kareem's flights module changes, preserve
+his flights service and controller, implement the exact BookingsPort in
+FlightBookingsService, wire FlightsModule to use the real booking service
+instead of bookingsStub, support the circular module dependency safely, update
+affected unit tests, format the backend, and run lint, typecheck, unit, e2e,
+and Prettier validation.
+How the output was used:
+Implemented hasAnyBooking, getConfirmedPassengerUserIds, seatsNeeded, and the
+{ cancelledCount } cancellation result; wired the real service with forward
+references; updated isolated flight tests to override the service dependency;
+and formatted the merged flight files. Lint, typecheck, Prettier check, unit
+tests (48 suites, 819 tests), and e2e tests (14 suites, 445 tests) passed.
 
 ================================================
 Date: 2026-11-09
@@ -194,4 +293,271 @@ How the output was used:
   Member 5's; I renamed mine.
 - Used Claude's drafts for my replies to Members 1, 5 and 6.
 - I ran the tests, reviewed the changes and made every commit myself.
+
+================================================
+
+================================================
+Date: 2026-11-10
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01
+
+Prompt:
+Shared Member 1's message that Member 6's PR #20 (findCity) was on
+develop, and Member 6's note that the cities are seeded on Atlas. Asked
+Claude Code to plan, then replace my 501 city-lookup placeholder with
+Member 6's ReferenceDataService and update the tests and docs.
+
+How the output was used:
+- Bound CITY_LOOKUP to ReferenceDataService with useExisting after
+  Claude checked that findCity returns the same shape as my CityRef,
+  and removed the placeholder and the 501 from POST/PATCH /hotels.
+- The startup e2e test now creates the hotel through POST /hotels
+  with a city in the test database, and checks that an unknown city
+  is refused with 400 on create and edit.
+- Replaced the 501 unit and e2e tests with a test that nothing is saved
+  when the city lookup fails; made the Swagger checks exact.
+- Updated HOTELS-DESIGN.md and API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+
+================================================
+Date: 2026-11-10
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01, GEN-08
+
+Prompt:
+After Member 6's upload service was merged, asked Claude Code to plan
+and then build the hotel photo routes (POST /hotels/:id/photos and
+DELETE /hotels/:id/photos/:photoId) on top of it, with tests and docs.
+
+How the output was used:
+- Claude found that Member 5's code reads each photo's _id, so I kept
+  _id as the photo id instead of the upload service's id; his code
+  needed no change.
+- Added HotelPhotosService, kept apart from HotelsService because
+  other members build HotelsService in their tests. Uploads are added
+  with one conditional update so two uploads at once cannot pass
+  5 photos; saved files are deleted if it fails.
+- I chose to remove the photo from the hotel first, then delete the
+  file, logging (not returning) a failed file delete.
+- Unit tests on a real database (including two uploads at once) and
+  e2e tests with real files in a temporary folder; Swagger checked.
+- The full test run showed this broke Member 5's specs (their fake
+  IntegrationModule has no UploadsService); fixed it in my module by
+  importing Member 6's UploadsModule, without changing his files.
+- Fixed two Prettier line breaks left from the city lookup change.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-11
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-12, ACC-17
+
+Prompt:
+After Member 3's flight bookings were merged, asked Claude Code to plan
+and then build the Member 1 booking adapter that combines the flight
+booking sources (and later Member 5's hotel sources) for the ACC-12
+deactivation check and the ACC-17 admin booking list, following the
+merge-and-page rule in API-CONTRACTS.md section 7, with tests.
+
+How the output was used:
+- Added CombinedBookingActivity: one upcoming Confirmed booking in any
+  source blocks deactivation; if no source says yes and one is
+  unavailable, it fails with 501 instead of answering "no bookings".
+- Added CombinedAdminBookings: asks each source for page 1 with
+  N x 10 rows, merges, sorts newest first then by id, and cuts out
+  page N; the total is the sum of both sources.
+- Member 3's rows have empty user and provider names, so the admin
+  service fills them from the accounts and the airline or hotel
+  records. I used a separate PROVIDER_NAMES port because adding a
+  method to ProviderDirectory would have broken Member 5's specs.
+- Hotel sources stay as 501 stubs until Member 5's code lands; only
+  two lines in integration.module.ts change then.
+- The e2e test found that a stub throwing before returning a promise
+  gave 501 instead of 409 for a user with an upcoming flight; fixed
+  and covered with a unit test.
+- Updated the traceability table (ACC-09, ACC-13 done; ACC-12, ACC-17
+  flights done, hotels pending).
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+
+================================================
+Date: 2026-11-07
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GPS-8 planning and contracts (HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24)
+
+Prompt:
+Gave Claude Code my Jira task (GPS-8), the workbook and the team
+contract, and asked for a plan with a traceability table for each ID
+before any code. Then asked who I had to agree contracts with, and for
+the messages to Members 1, 3, 4, 6, 7 and 8. Asked it to explain each
+open rule as options so I could decide.
+
+How the output was used:
+- Used the plan: one module (src/hotel-bookings) with reservation,
+  review and room-night lock schemas, and the hold written in one
+  MongoDB transaction.
+- Sent Claude's drafts to agree the payment port with Member 6, the
+  overlap contract and shared HotelsController with Member 4, the
+  booking references and history groups with Member 3, the search
+  contract with Member 7, and the review methods with Member 8.
+- I made each open decision myself from Claude's options, for example
+  children count toward occupancy, a stay in progress stays Upcoming,
+  refunds round down, and search does not check guests >= rooms.
+- Wrote the first rule helpers (dates, prices, guests, refunds,
+  history groups) with unit tests; Claude found that the first refund
+  maths could round up, and I approved the exact version.
+- I reviewed everything and made the commits myself.
+================================================
+
+================================================
+Date: 2026-11-08
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-16, HTL-17, HTL-18, GEN-11; RESERVATION_INVENTORY for Member 4's HTL-05, HTL-06, HTL-08
+
+Prompt:
+Asked Claude Code to explain each step before writing it, then build
+the 10-minute hold, Member 6's payment adapter, my reading of Member
+4's hotel data and his room-night lock methods, with tests on a MongoDB
+replica set. After each step, asked it to check the code against the
+workbook text and run all the tests.
+
+How the output was used:
+- Merged in PR #13: POST /api/hotel-bookings holds every room or none,
+  one lock per room per night with a unique index, checked again after
+  the commit as agreed with Member 4.
+- HotelPaymentTarget: confirmPaid (HTL- reference, locks made
+  permanent, BOOKING_CONFIRMED), expireHolds, getPolicies; a confirm
+  and an expiry can never both win.
+- ReservationInventoryService implements Member 4's port; he bound it
+  in his module.
+- Tests include 10 simultaneous holds on one room (exactly 1 wins).
+  Claude found and fixed a clock bug in its own retry before commit.
+- The review against the workbook added missing tests (block,
+  maintenance and Confirmed locks) and the full reservation details in
+  the confirmation notification.
+- I resolved the app.module.ts merge conflict by keeping both lines,
+  ran the tests, and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-09
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-02, HTL-15, HTL-20, HTL-21, HTL-22, HTL-23, HTL-24
+
+Prompt:
+Asked Claude Code to build, one step at a time, my reservation
+history, cancellation, the moderator view, the Completed job, reviews,
+and the hotel details page with free rooms, and to check each step
+against the workbook before I committed it. Shared Members 4 and 8's
+replies and asked for my answers.
+
+How the output was used:
+- Merged in PR #18: history by group (Upcoming, Past, Cancelled),
+  cancellation with a refund preview and { confirm: true }, the HTL-22
+  service for Member 4's route, a daily 00:05 Cairo job for Completed,
+  reviews with hide/unhide/delete for Member 8, details and free rooms.
+- The workbook reviews found that the history and review routes needed
+  @Roles(USER) ("registered user"), and that partial cancellation
+  needed a test; both were added.
+- Claude broke key rules on purpose (check-out day, expired holds,
+  hidden reviews in the average) to prove the tests catch them.
+- My decisions: refund failure keeps the reservation Cancelled and a
+  repeat cancel retries the refund; HTL-22 shows the guest's email
+  (approved by Member 1); average to 1 decimal; a hidden review can't
+  be edited; an admin-deleted review can't be posted again.
+- For Member 4: 404 before 403 on the moderator route, and a fix to my
+  test so it works with his RESERVATION_INVENTORY binding.
+- I ran the tests and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-11
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11, HTL-12; ACC-12, ACC-17 sources for Member 1; API-CONTRACTS.md (Member 5 section)
+
+Prompt:
+After Member 6's city lookup was merged, asked Claude Code to build
+hotel search, add its route to Member 4's controller (agreed with him),
+add the two booking sources Member 1 asked for, compare everything with
+the newly merged PRs, check every integration point, and write my
+section of API-CONTRACTS.md.
+
+How the output was used:
+- Search: one city or country, enough free rooms whose largest
+  occupancies hold the guests, price and rating filters, sort by price
+  or rating, 10 per page, with the city and country names agreed with
+  Member 7. GET /api/hotels/search added above :id in Member 4's
+  controller.
+- Member 7 confirmed he calls the service directly; Claude found the
+  defaults (rooms 1, page 1) did not apply then, and fixed it.
+- HotelBookingActivitySource and HotelAdminBookingsSource for Member
+  1's adapter, tested through his real combining classes.
+- After the merged PRs: removed the cancel 501 now that Member 6
+  registers REFUNDS, and switched to the shared PLATFORM_CURRENCY.
+- Claude checked name clashes across every branch (Swagger keeps one
+  schema per class name); Members 2, 4 and 6 renamed their classes.
+- The integration check found that payments do not yet reach the
+  booking modules (HOTEL_PAYMENT_TARGET and FLIGHT_PAYMENT_TARGET); I
+  reported it to Members 1 and 6.
+- Added my contract section to API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-12
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02, GEN-11, ACC-15
+
+Prompt:
+After Member 5 reported that payments could not reach the booking
+modules, asked Claude Code to verify the report, plan the Member 1
+wiring of FLIGHT_PAYMENT_TARGET and HOTEL_PAYMENT_TARGET without
+changing other members' modules, and then build it with tests.
+
+How the output was used:
+- Confirmed the report: PaymentTargets and NotificationsService got
+  undefined for both targets, so paying returned 501, the hold-expiry
+  job skipped every hold and ACC-15 notices missed booking users.
+- Exporting the tokens directly made the app hang at startup, because
+  the booking services need NOTIFIER and NotificationsService needs
+  the targets. Added LazyPaymentTarget in IntegrationModule, which
+  looks the booking service up through ModuleRef on its first call.
+- Added a unit test for the adapter and an e2e test that boots the
+  real app (only Stripe faked) and checks payments, the hold-expiry
+  job and notifications reach both booking modules. The e2e test
+  fails without the change.
+- With Member 6's agreement, added two overrideProvider calls to his
+  payments e2e test so his fakes still replace the real bindings.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-12
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-12, ACC-17
+
+Prompt:
+After Member 5's hotel booking sources were merged, asked Claude Code
+to replace my two hotel stubs with his sources, update the admin e2e
+tests, record my ACC-12 rule for hotel stays, and update the
+traceability table.
+
+How the output was used:
+- Bound HotelBookingActivitySource and HotelAdminBookingsSource in
+  IntegrationModule, next to Member 3's flight sources, and removed the
+  501 stubs.
+- Replaced the e2e test that expected 501 for hotels with tests on the
+  real modules: hotel reservations listed with user and hotel names,
+  flights and hotels merged latest start first, deactivation blocked
+  during a Confirmed stay that ends today, and allowed when the only
+  stays are past or not Confirmed.
+- Recorded the ACC-12 rule (Confirmed with check-out today or later,
+  the same as HTL-20 Upcoming) in API-CONTRACTS.md section 7, and
+  marked ACC-12 and ACC-17 Done in the traceability table.
+- I ran the tests, reviewed the changes and made the commit myself.
 ================================================

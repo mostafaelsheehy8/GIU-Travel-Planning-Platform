@@ -12,12 +12,15 @@ import { SessionsService } from '../auth/sessions/sessions.service';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
+  AdminBookingRow,
   AdminBookingsSource,
   AuditLog,
   NOTIFICATIONS,
   Notifications,
   PROVIDER_DIRECTORY,
+  PROVIDER_NAMES,
   ProviderDirectory,
+  ProviderNames,
 } from '../integration/integration.ports';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { AccountStatus, ProviderType, Role } from '../users/user.enums';
@@ -54,6 +57,7 @@ export class AdminService {
     @Inject(ADMIN_BOOKINGS) private readonly bookings: AdminBookingsSource,
     @Inject(NOTIFICATIONS) private readonly notifications: Notifications,
     @Inject(AUDIT_LOG) private readonly audit: AuditLog,
+    @Inject(PROVIDER_NAMES) private readonly names: ProviderNames,
   ) {}
 
   async createModerator(dto: CreateModeratorDto): Promise<UserDocument> {
@@ -202,7 +206,44 @@ export class AdminService {
       page: query.page,
       pageSize: PAGE_SIZE,
     });
-    return { data: rows, ...pageMeta(query.page, total) };
+    return { data: await this.withNames(rows), ...pageMeta(query.page, total) };
+  }
+
+  /**
+   * ACC-17 shows the user and the provider. The sources store only ids, so the
+   * names come from the accounts and the airline or hotel records. A name the
+   * source already gave is kept if the record no longer exists.
+   */
+  private async withNames(rows: AdminBookingRow[]): Promise<AdminBookingRow[]> {
+    const userNames = await this.users.findNames(
+      rows.map((row) => row.user.id),
+    );
+    const providerKeys = [
+      ...new Set(rows.map((row) => `${row.type}:${row.provider.id}`)),
+    ];
+    const providerNames = new Map(
+      await Promise.all(
+        providerKeys.map(async (key) => {
+          const [type, id] = key.split(':');
+          const providerType =
+            type === 'flight' ? ProviderType.AIRLINE : ProviderType.HOTEL;
+          return [key, await this.names.findName(providerType, id)] as const;
+        }),
+      ),
+    );
+    return rows.map((row) => ({
+      ...row,
+      user: {
+        id: row.user.id,
+        name: userNames.get(row.user.id) ?? row.user.name,
+      },
+      provider: {
+        id: row.provider.id,
+        name:
+          providerNames.get(`${row.type}:${row.provider.id}`) ??
+          row.provider.name,
+      },
+    }));
   }
 
   /** ACC-07a, ACC-15, ACC-16 cover users and moderators, not other admins. */

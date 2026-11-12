@@ -15,7 +15,8 @@ const stored = (fields: Partial<StoredActivity> & { _id: string }) =>
 
 describe('activity views (ITN-10)', () => {
   describe('toActivityView', () => {
-    it('shows a missing time and cost as null', () => {
+    it('shows a missing time and cost as null, and no images as an empty list', () => {
+      // Activities stored before ITN-12 have no `images` field at all.
       expect(toActivityView(stored({ _id: 'a1' }))).toEqual({
         id: 'a1',
         itineraryId: 'itin',
@@ -24,7 +25,33 @@ describe('activity views (ITN-10)', () => {
         description: 'Description',
         time: null,
         cost: null,
+        images: [],
       });
+    });
+
+    it('shows each image with its id, url, type and size, in the order added (ITN-12)', () => {
+      const first = {
+        id: 'img-1',
+        url: '/uploads/activities/img-1.jpg',
+        contentType: 'image/jpeg',
+        size: 2048,
+      };
+      const second = {
+        id: 'img-2',
+        url: '/uploads/activities/img-2.png',
+        contentType: 'image/png',
+        size: 512,
+      };
+
+      const view = toActivityView(
+        stored({
+          _id: 'a1',
+          // Stored documents may carry extra fields; only the four are shown.
+          images: [{ ...first, _internal: 'x' } as typeof first, second],
+        }),
+      );
+
+      expect(view.images).toEqual([first, second]);
     });
 
     it('keeps the time and only the amount and currency of the cost', () => {

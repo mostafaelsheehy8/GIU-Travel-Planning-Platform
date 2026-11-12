@@ -17,6 +17,7 @@ import { ProviderType, Role } from '../users/user.enums';
 import { CabinDto, CreateFlightDto } from './dto/flight.dto';
 import { CabinClass, FlightStatus } from './flight.enums';
 import { FlightsModule } from './flights.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { AirportView, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
@@ -66,6 +67,8 @@ describe('FlightsService create and cabins (FLT-03, FLT-04, GEN-06)', () => {
     })
       .overrideProvider(REFERENCE_DATA)
       .useValue(referenceData)
+      .overrideProvider(FlightBookingsService)
+      .useValue({})
       .compile();
     service = moduleRef.get(FlightsService);
     flights = moduleRef.get(getModelToken(Flight.name));
