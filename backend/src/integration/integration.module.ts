@@ -1,4 +1,5 @@
 import { Global, Module, NotImplementedException } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import {
@@ -6,7 +7,9 @@ import {
   FlightBookingActivitySource,
 } from '../flight-bookings/booking-sources';
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { FlightsModule } from '../flights/flights.module';
+import { HotelPaymentTarget } from '../hotel-bookings/hotel-payment-target';
 import { HotelsModule } from '../hotels/hotels.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -31,7 +34,14 @@ import {
   CombinedAdminBookings,
   CombinedBookingActivity,
 } from './booking-sources.adapter';
-import { NOTIFIER, REFUNDS } from './payment.ports';
+import {
+  FLIGHT_PAYMENT_TARGET,
+  HOTEL_PAYMENT_TARGET,
+  NOTIFIER,
+  PaymentTarget,
+  REFUNDS,
+} from './payment.ports';
+import { LazyPaymentTarget } from './payment-targets.adapter';
 import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
@@ -67,6 +77,21 @@ const providers = [
   { provide: NOTIFIER, useExisting: NotificationsService },
   { provide: AUDIT_LOG, useExisting: AuditLogService },
   { provide: REFUNDS, useExisting: RefundsService },
+  // Members 3 and 5 for Member 6: PAY-01, PAY-02, GEN-11 and ACC-15 notices.
+  // Looked up lazily: the booking services need NOTIFIER, and
+  // NotificationsService needs these targets (payment-targets.adapter.ts).
+  {
+    provide: FLIGHT_PAYMENT_TARGET,
+    inject: [ModuleRef],
+    useFactory: (moduleRef: ModuleRef): PaymentTarget =>
+      new LazyPaymentTarget(moduleRef, FlightBookingsService),
+  },
+  {
+    provide: HOTEL_PAYMENT_TARGET,
+    inject: [ModuleRef],
+    useFactory: (moduleRef: ModuleRef): PaymentTarget =>
+      new LazyPaymentTarget(moduleRef, HotelPaymentTarget),
+  },
   // Members 3 and 5: bookings for ACC-12 and ACC-17, combined by Member 1.
   {
     provide: BOOKING_ACTIVITY,
