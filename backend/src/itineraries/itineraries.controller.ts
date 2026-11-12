@@ -53,7 +53,10 @@ import {
   SearchPublicItinerariesDto,
   ViewPublicItineraryQueryDto,
 } from './dto/public.dto';
+import { ItineraryFlightsQueryDto } from './dto/lookups.dto';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryLookupsService } from './itinerary-lookups.service';
+import { ItineraryFlightsView } from './lookups.views';
 import {
   ItineraryDetail,
   ItineraryListItem,
@@ -84,6 +87,7 @@ export class ItinerariesController {
     private readonly activities: ActivitiesService,
     private readonly budgets: BudgetsService,
     private readonly publicItineraries: PublicItinerariesService,
+    private readonly lookups: ItineraryLookupsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -450,5 +454,32 @@ export class ItinerariesController {
     @Query() query: BudgetSummaryQueryDto,
   ): Promise<BudgetSummaryView> {
     return this.budgets.summary(user, id, query.currency);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Flight and hotel lookups from the itinerary (ITN-25, ITN-26). They only
+  // search; booking is done through Members 3 and 5's routes.
+  // ---------------------------------------------------------------------------
+
+  @Get(':id/flights')
+  @ApiOperation({
+    summary: 'Search flights to the city of the itinerary’s first day (ITN-26)',
+    description:
+      'One-way or round trip, from the origin airport you choose to any airport in the city of day 1, reusing the flight search (FLT-11, FLT-12). The outbound date defaults to the itinerary’s start date and the return date to its last day’s date. `search` shows the destination airports and the dates used; `outbound` and `return` are the flight search results as they are. A city with no airport, a past date, or no matching flight gives an empty list.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiOkResponse({ type: ItineraryFlightsView })
+  @ApiErrors({
+    400: 'Invalid id, a query parameter failed validation, the origin is not an airport in the list, the itinerary has no days, a return date was sent for a one-way trip or is before the outbound date, or infants outnumber adults',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+  })
+  flights(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ItineraryFlightsQueryDto,
+  ): Promise<ItineraryFlightsView> {
+    return this.lookups.flights(user, id, query);
   }
 }
