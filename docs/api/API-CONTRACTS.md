@@ -241,7 +241,7 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 
 ### Team decisions (2026-11-12)
 
-Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and the past-date rule. These are team decisions, not workbook rules.
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. These are team decisions, not workbook rules.
 
 **Public itinerary search (ITN-21)**
 
@@ -253,7 +253,7 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 | Results are listed most recently updated first, the same as ITN-03. | Member 7 |  |
 | An itinerary with no days is included, with a duration of 0. | Member 7 |  |
 | Results keep `countryCodes` and add `countries` and `cities`, each with `id` and `name`. Only fields are added, so `findPublicByOwner` keeps working. | Member 7 | Member 8 |
-| A well-formed `countryCode` or `cityId` that is not in the reference data gives an empty list. A malformed one (for example a `cityId` that is not an ObjectId) returns 400. | Member 7 | Member 6 |
+| A well-formed `countryCode` or `cityId` that is not in the reference data (for example `XX`) gives an empty list. A malformed one returns 400: a `countryCode` must be two capital letters (`EG`), and a `cityId` only lowercase letters, digits and underscores (`new_york`), as in the official CSVs. | Member 7 | Member 6 |
 
 **Public itinerary view (ITN-21)**
 
@@ -286,12 +286,20 @@ Already agreed: the destination is every airport in the first day's city, the ou
 | `tripType` is required: `one_way` or `round_trip`. The return date has a default, so it cannot be the signal, and the workbook gives no default trip type. | Member 7 |  |
 | `tripType=one_way` with a `returnDate` returns 400. | Member 7 |  |
 | A return date before the outbound date returns 400. The same day is allowed, because a one-day itinerary defaults both to the same date. | Member 7 |  |
-| When the itinerary's start date is already past, the default outbound date is past too, and the request returns the same error as FLT-11 search for a past date, not an empty result. | Member 7 | Member 2 |
+| A past outbound date (for example the default when the itinerary's start date has passed) behaves like FLT-11 search: 200 with an empty list, not an error. | Member 7 | Member 2 |
 | A first-day city with no airport gives an empty result, not an error, the same as FLT-11 search with no airports. | Member 7 | Members 2, 6 |
 | The inputs are only those FLT-11 and FLT-12 cover: origin airport, dates, passengers, cabin class and page. No price filter or sorting (FLT-15). | Member 7 | Member 2 |
 | The response is FLT-11's `{ outbound, return? }` unchanged, plus a `search` block with the destination city, its airports and the dates used. | Member 7 | Member 2 |
 | Only the itinerary's owner can search flights from it. | Member 7 |  |
 | It uses the real services: `searchFlights(dto, seatsNeeded, { toAirports })` (Member 2), `FlightBookingsService.seatsNeeded` (Member 3) and `findAirportsByCity` (Member 6). | Member 7 | Members 2, 3, 6 |
+
+**Account deactivation (ACC-12)**
+
+Decided by Mostafa Elsheehy (Member 1).
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A hotel stay blocks deactivation while it is Confirmed with a check-out date today or later (Cairo), so a stay in progress counts. This is the same rule as the HTL-20 Upcoming group. | Member 1 | Member 5 |
 
 ### Authentication contract for other modules (Member 1)
 
@@ -532,6 +540,64 @@ Proposed by Member 6 for GEN-08, which does not specify them. Confirmed by Membe
 | A file over 5 MB returns 413; a type other than JPG or PNG (checked by the file's first bytes, not only its declared type) returns 415; too many files, no file or an unexpected field returns 400. | Member 6 | Members 2, 4, 7, 8 |
 | The owner passes `existingCount` from its own document; there is no separate uploads collection. | Member 6 | Members 2, 4, 7, 8 |
 | Uploading a logo for an airline that already has one replaces it, keeping 1 logo. | Member 6 | Member 2 |
+
+### Contract for other modules (Member 5)
+
+Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.
+
+**Endpoints in `/api/hotel-bookings`** (`@Roles(Role.USER)`; another user's reservation returns 404)
+
+| Method | Endpoint | Requirement | Main errors |
+|---|---|---|---|
+| POST | `/api/hotel-bookings` | HTL-16, HTL-18 | 400, 401, 403, 404 (hotel), 409 (room taken, blocked or not bookable; hotel deactivated) |
+| GET | `/api/hotel-bookings?group=Upcoming\|Past\|Cancelled&page=` | HTL-20 | 400, 401, 403 |
+| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
+| POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
+| POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
+| PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
+| DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |
+
+The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews`) are in Member 4's `HotelsController`; see the Hotels contract above. Swagger at `/api/docs` lists every response shape.
+
+**Reservation flow**
+
+1. `POST /api/hotel-bookings` holds every selected room for 10 minutes as one Pending Payment reservation, or nothing. One lock document per room per night, with a unique index, is written in the same transaction as the reservation. The hotel and rooms are checked again after the commit (HOTELS-DESIGN.md section 4).
+2. Each room's name, type, beds and price per night, and the hotel's policy (tiers and check-in/out times), are copied into the reservation. Later changes to the hotel don't affect it.
+3. Member 6's payments call `confirmPaid` (Confirmed, `HTL-XXXXXX` reference, `BOOKING_CONFIRMED`) or `expireHolds` (Expired, rooms released).
+4. A user cancels a Confirmed reservation as a whole before its check-in date: Cancelled, rooms released, refund through `REFUNDS`, `BOOKING_CANCELLED`.
+5. A daily job at 00:05 Africa/Cairo makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed.
+
+**What Member 5 provides** (all exported by `HotelBookingsModule`)
+
+| Provides | For | Notes |
+|---|---|---|
+| `HOTEL_PAYMENT_TARGET` (`HotelPaymentTarget`) | Member 6 (PAY-01, PAY-02, GEN-11, ACC-15) | Implements `PaymentTarget`; `getPolicies` returns the copy taken at hold time. |
+| `ReservationInventoryService` | Member 4, bound to `RESERVATION_INVENTORY` | `lockNights`, `unlockNights`, `findOverlapping`, `hasEverBeenReserved`. |
+| `HotelSearchService.search(query)` | Member 4's `GET /hotels/search`, Member 7's ITN-25 | Async, one plain object. `rooms` defaults to 1, `sortBy` to `price`, `order` to `asc`, `page` to 1. |
+| `HotelDetailsService`, `HotelModeratorViewService`, `HotelReviewsService.listForHotel` | Member 4's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews` | Each checks the hotel exists (404 before 403). |
+| `HotelReviewsService.exists / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean`; `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
+| `HotelBookingActivitySource`, `HotelAdminBookingsSource` | Member 1's `CombinedBookingActivity` and `CombinedAdminBookings` (ACC-12, ACC-17) | Member 1 swaps his hotel stubs for these. `list` ignores `type` and leaves the user and hotel names empty for Member 1's adapter. |
+
+**What Member 5 uses**: Member 4's `HotelsService` and `RoomsService` (through `HOTEL_CATALOG`), Member 6's `REFUNDS`, `NOTIFIER`, `assertTransition` and `ReferenceDataService` (city and country names), Member 1's `ProviderStatusService`, `assertProviderModeratorOrThrow` and `toPublicAuthor`.
+
+**Member 5 decisions**
+
+Decided by Member 5, where the workbook does not say. The decisions recorded earlier in this section (Pending Payment in Upcoming, Cairo dates, min price above max, deactivated hotel details, `{ "confirm": true }`, HTL-22 guest email) are not repeated here.
+
+| Decision | Requirement | Affected modules |
+|---|---|---|
+| Children (ages 0-17) count toward a room's maximum occupancy. Every room needs at least one guest, and a reservation at least one adult. | HTL-16 | |
+| A Confirmed stay stays in Upcoming while it is in progress, including on the check-out day. | HTL-20 | |
+| A stay becomes Completed from the day after its check-out date. | HTL-23 | |
+| The refund uses the tiers copied at hold time, on the full total, rounded down to a whole cent. | HTL-21 | Member 6 |
+| If creating the refund fails, the reservation stays Cancelled and a repeated cancel only retries the refund. | HTL-21 | Member 6 |
+| The average rating is rounded to 1 decimal place. Hidden and admin-deleted reviews are not counted (agreed with Member 8). | HTL-24 | Member 8 |
+| A review hidden by an admin can't be edited. After an admin deletes a review, the user can't post a new one for that stay; after the user deletes their own, they can. | HTL-23 | Member 8 |
+| Search takes exactly one of `cityId` and `countryCode`; an unknown one returns 400. It does not check guests >= rooms. | HTL-11 | Member 7 |
+| A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
+| Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
+| ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
 
 ## 8. Updated project-description clarifications (2026-11-04)
 
