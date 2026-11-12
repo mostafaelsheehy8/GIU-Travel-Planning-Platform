@@ -559,12 +559,6 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   ): Promise<{ rows: AdminBookingRow[]; total: number }> {
     const filter: Record<string, unknown> = {};
     if (query.status) filter.status = query.status;
-    if (query.from || query.to) {
-      filter.datesStart = {
-        ...(query.from ? { $gte: query.from } : {}),
-        ...(query.to ? { $lte: query.to } : {}),
-      };
-    }
 
     const bookings = await this.bookings
       .find(filter)
@@ -576,7 +570,17 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       group.push(booking);
       grouped.set(key, group);
     }
-    const rows = [...grouped.values()]
+    const groups = [...grouped.values()].filter((group) => {
+      if (!query.from && !query.to) return true;
+      const outbound = group.reduce((earliest, booking) =>
+        booking.datesStart < earliest.datesStart ? booking : earliest,
+      );
+      return (
+        (!query.from || outbound.datesStart >= query.from) &&
+        (!query.to || outbound.datesStart <= query.to)
+      );
+    });
+    const rows = groups
       .map((group) => {
         const ordered = [...group].sort(
           (left, right) =>
