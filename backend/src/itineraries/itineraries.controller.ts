@@ -53,10 +53,13 @@ import {
   SearchPublicItinerariesDto,
   ViewPublicItineraryQueryDto,
 } from './dto/public.dto';
-import { ItineraryFlightsQueryDto } from './dto/lookups.dto';
+import {
+  ItineraryFlightsQueryDto,
+  ItineraryHotelsQueryDto,
+} from './dto/lookups.dto';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryLookupsService } from './itinerary-lookups.service';
-import { ItineraryFlightsView } from './lookups.views';
+import { ItineraryFlightsView, ItineraryHotelsView } from './lookups.views';
 import {
   ItineraryDetail,
   ItineraryListItem,
@@ -481,5 +484,27 @@ export class ItinerariesController {
     @Query() query: ItineraryFlightsQueryDto,
   ): Promise<ItineraryFlightsView> {
     return this.lookups.flights(user, id, query);
+  }
+
+  @Get(':id/hotels')
+  @ApiOperation({
+    summary: 'Search hotels for one city group of the itinerary (ITN-25)',
+    description:
+      'Pick a city group by its number (1 is the first run of consecutive days in one city; see ITN-09). The stay is worked out from the group: check-in is its first day’s date and check-out the day after its last day. The hotel search (HTL-11) is reused as it is, with its default order (cheapest first). `search` shows the group and the dates used; `data` and the page fields are the hotel search page as it is.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiOkResponse({ type: ItineraryHotelsView })
+  @ApiErrors({
+    400: 'Invalid id, a query parameter failed validation, the itinerary has no days, there is no city group with that number, or the group starts before today',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+  })
+  hotels(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ItineraryHotelsQueryDto,
+  ): Promise<ItineraryHotelsView> {
+    return this.lookups.hotels(user, id, query);
   }
 }

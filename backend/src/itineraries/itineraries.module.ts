@@ -5,6 +5,7 @@ import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module'
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { FlightsModule } from '../flights/flights.module';
 import { FlightsService } from '../flights/flights.service';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { UsersModule } from '../users/users.module';
@@ -41,7 +42,8 @@ import { TransportCostsController } from './transport-costs.controller';
  * ITN (Member 7). UsersModule provides the User model, read only for the
  * author's `name status` (toPublicAuthor), and ReferenceDataModule provides
  * Member 6's ReferenceDataService. FlightsModule (Member 2) and
- * FlightBookingsModule (Member 3) provide the flight search reused by ITN-26.
+ * FlightBookingsModule (Member 3) provide the flight search reused by ITN-26,
+ * and HotelBookingsModule (Member 5) the hotel search reused by ITN-25.
  * This module registers none of their schemas.
  */
 @Module({
@@ -59,6 +61,7 @@ import { TransportCostsController } from './transport-costs.controller';
     ReferenceDataModule,
     FlightsModule,
     FlightBookingsModule,
+    HotelBookingsModule,
   ],
   controllers: [
     ItinerariesController,
