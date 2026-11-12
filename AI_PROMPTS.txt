@@ -536,3 +536,28 @@ How the output was used:
   payments e2e test so his fakes still replace the real bindings.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-11-12
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-12, ACC-17
+
+Prompt:
+After Member 5's hotel booking sources were merged, asked Claude Code
+to replace my two hotel stubs with his sources, update the admin e2e
+tests, record my ACC-12 rule for hotel stays, and update the
+traceability table.
+
+How the output was used:
+- Bound HotelBookingActivitySource and HotelAdminBookingsSource in
+  IntegrationModule, next to Member 3's flight sources, and removed the
+  501 stubs.
+- Replaced the e2e test that expected 501 for hotels with tests on the
+  real modules: hotel reservations listed with user and hotel names,
+  flights and hotels merged latest start first, deactivation blocked
+  during a Confirmed stay that ends today, and allowed when the only
+  stays are past or not Confirmed.
+- Recorded the ACC-12 rule (Confirmed with check-out today or later,
+  the same as HTL-20 Upcoming) in API-CONTRACTS.md section 7, and
+  marked ACC-12 and ACC-17 Done in the traceability table.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
