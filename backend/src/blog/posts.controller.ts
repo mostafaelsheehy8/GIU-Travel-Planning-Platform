@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFiles,
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
@@ -27,6 +28,8 @@ import {
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { PageQueryDto } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
+import { ImageUpload } from '../uploads/image-upload';
+import { UploadedImageFile } from '../uploads/uploads.constants';
 import { Role } from '../users/user.enums';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ListPostsQueryDto } from './dto/list-posts-query.dto';
@@ -137,6 +140,49 @@ export class PostsController {
     @Body() dto: UpdatePostDto,
   ): Promise<PostDto> {
     return this.posts.update(user, id, dto);
+  }
+
+  @Post(':id/images')
+  @Roles(Role.USER)
+  @ApiCookieAuth()
+  @ImageUpload('post')
+  @ApiOperation({
+    summary: 'Attach images to my post (BLG-10, GEN-08)',
+    description:
+      'Send one or more files in the multipart field "images". JPG or PNG, up to 5 MB each, at most 5 images per post in total. If any file is rejected, none is saved. Returns the updated post.',
+  })
+  @ApiCreatedResponse({ type: PostDto })
+  @ApiErrors({
+    401: NOT_LOGGED_IN,
+    403: 'Not a registered user, or the post belongs to someone else',
+    404: 'Post not found',
+  })
+  addImages(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @UploadedFiles() files: UploadedImageFile[],
+  ): Promise<PostDto> {
+    return this.posts.addImages(user, id, files);
+  }
+
+  @Delete(':id/images/:imageId')
+  @Roles(Role.USER)
+  @HttpCode(204)
+  @ApiCookieAuth()
+  @ApiOperation({ summary: 'Remove an image from my post (BLG-10)' })
+  @ApiNoContentResponse({ description: 'The image and its file were removed' })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: 'Not a registered user, or the post belongs to someone else',
+    404: 'Post or image not found',
+  })
+  removeImage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('imageId', ParseObjectIdStringPipe) imageId: string,
+  ): Promise<void> {
+    return this.posts.removeImage(user, id, imageId);
   }
 
   @Delete(':id')
