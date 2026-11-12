@@ -137,6 +137,12 @@ describe('Payments and policies (e2e)', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule, FakeBookingsModule],
     })
+      // IntegrationModule binds the real booking modules (Member 1), so the
+      // fakes replace those bindings.
+      .overrideProvider(FLIGHT_PAYMENT_TARGET)
+      .useValue(flights)
+      .overrideProvider(HOTEL_PAYMENT_TARGET)
+      .useValue(hotels)
       .overrideProvider(STRIPE_GATEWAY)
       .useValue(stripe)
       .overrideProvider(PROVIDER_DIRECTORY)
