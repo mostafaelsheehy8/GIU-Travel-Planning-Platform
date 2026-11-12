@@ -43,7 +43,12 @@ import {
 import { HotelReviewsPageDto } from '../hotel-bookings/dto/hotel-review.dto';
 import { HotelDetailsService } from '../hotel-bookings/hotel-details.service';
 import { HotelModeratorViewService } from '../hotel-bookings/hotel-moderator-view.service';
+import {
+  HotelSearchPageDto,
+  SearchHotelsDto,
+} from '../hotel-bookings/dto/search-hotels.dto';
 import { HotelReviewsService } from '../hotel-bookings/hotel-reviews.service';
+import { HotelSearchService } from '../hotel-bookings/hotel-search.service';
 import { ImageUpload } from '../uploads/image-upload';
 import { UploadedImageFile } from '../uploads/uploads.constants';
 import { Role } from '../users/user.enums';
@@ -94,6 +99,7 @@ export class HotelsController {
     private readonly details: HotelDetailsService,
     private readonly moderatorView: HotelModeratorViewService,
     private readonly reviewsService: HotelReviewsService,
+    private readonly search: HotelSearchService,
   ) {}
 
   @Post()
@@ -134,9 +140,24 @@ export class HotelsController {
     return toHotelResponse(await this.hotels.update(user, id, dto));
   }
 
-  // Member 5's GET routes (HTL-02, HTL-22, HTL-24). His services check access
-  // and that the hotel exists (404 before 403). GET /hotels/search goes above
-  // every :id route when it is added.
+  // Member 5's GET routes (HTL-02, HTL-11, HTL-12, HTL-22, HTL-24). His
+  // services check access and that the hotel exists (404 before 403).
+  // GET /hotels/search is a static route, so it stays above every :id route.
+
+  @Get('search')
+  @Public()
+  @ApiOperation({
+    summary: 'Search hotels (HTL-11, HTL-12)',
+    description:
+      'Open to guests. Give cityId or countryCode (exactly one), checkIn, checkOut and guests; rooms defaults to 1. Lists active hotels with at least that many rooms free for the whole stay whose largest maximum occupancies together hold the guests. Price is the cheapest free room per night (USD cents); minPrice and maxPrice are inclusive. minRating leaves unrated hotels out. Sort by price (default) or rating, asc (default) or desc; unrated hotels are always last when sorting by rating. 10 per page.',
+  })
+  @ApiOkResponse({ type: HotelSearchPageDto })
+  @ApiErrors({
+    400: 'Invalid search: a field failed validation, neither or both of cityId and countryCode, an unknown city or country, check-in in the past, checkOut not after checkIn, or minPrice above maxPrice',
+  })
+  searchHotels(@Query() query: SearchHotelsDto): Promise<HotelSearchPageDto> {
+    return this.search.search(query);
+  }
 
   @Get(':id')
   @OptionalAuth()

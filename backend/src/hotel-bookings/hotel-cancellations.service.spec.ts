@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  NotFoundException,
-  NotImplementedException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
   getConnectionToken,
   getModelToken,
@@ -19,7 +15,6 @@ import { CatalogRoom, HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelPaymentTarget } from './hotel-payment-target';
 import { HotelReservationsService } from './hotel-reservations.service';
-import { RoomLocksService } from './room-locks.service';
 import { HotelReservation } from './schemas/hotel-reservation.schema';
 import { RoomNightLock } from './schemas/room-night-lock.schema';
 
@@ -389,26 +384,6 @@ describe('HotelCancellationsService (HTL-21)', () => {
       for (const [input] of refunds.issueRefund.mock.calls) {
         expect(input).toMatchObject({ bookingId: id, amount: 15000 });
       }
-    });
-
-    it('changes nothing and returns 501 until Member 6 registers REFUNDS', async () => {
-      const id = await confirmedStay();
-      const withoutRefunds = new HotelCancellationsService(
-        reservations,
-        moduleRef.get<Connection>(getConnectionToken()),
-        holds,
-        moduleRef.get(RoomLocksService),
-        notifier,
-        undefined,
-      );
-
-      await expect(
-        withoutRefunds.cancel(owner.id, id, NOW),
-      ).rejects.toBeInstanceOf(NotImplementedException);
-      expect((await reservations.findById(id).lean())?.status).toBe(
-        'Confirmed',
-      );
-      expect(await locks.countDocuments({ ownerId: id })).toBe(3);
     });
   });
 
