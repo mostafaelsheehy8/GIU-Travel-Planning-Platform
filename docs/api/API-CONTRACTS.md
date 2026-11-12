@@ -239,6 +239,60 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 | Deleting an activity, its day or its itinerary also deletes its image files. | Member 7 | Members 6, 8 |
 | Known limitation for Milestone 1: `/uploads/...` files are served without login, so anyone with an image's exact URL can open it, including an image of a private itinerary. URLs contain a random UUID and only reach users through the API, which already hides private itineraries. A link seen while an itinerary was public keeps working after it becomes private. Protecting `/uploads` is not planned for Milestone 1. | Member 6 | Members 4, 7, 8 |
 
+### Team decisions (2026-11-12)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and the past-date rule. These are team decisions, not workbook rules.
+
+**Public itinerary search (ITN-21)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/public/search`: the keyword matches anywhere in the title, a country name or a city name, ignoring case. | Member 7 |  |
+| A country matches the countries selected on the itinerary; a city matches the cities of its days. | Member 7 |  |
+| When several inputs are given (keyword, min/max days, country, city), all of them must match. | Member 7 |  |
+| Results are listed most recently updated first, the same as ITN-03. | Member 7 |  |
+| An itinerary with no days is included, with a duration of 0. | Member 7 |  |
+| Results keep `countryCodes` and add `countries` and `cities`, each with `id` and `name`. Only fields are added, so `findPublicByOwner` keeps working. | Member 7 | Member 8 |
+| A well-formed `countryCode` or `cityId` that is not in the reference data gives an empty list. A malformed one (for example a `cityId` that is not an ObjectId) returns 400. | Member 7 | Member 6 |
+
+**Public itinerary view (ITN-21)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/public/:id` shows each day's budget entries and transport costs, with the per-currency and converted totals in the same response, since there is no public budget-summary route. | Member 7 |  |
+| If no exchange rates are available, the public view still returns everything else, with the converted totals empty. The owner's budget summary still returns 503 (ITN-18). | Member 7 |  |
+| A private itinerary opened through the public route returns 404, the same as one that does not exist. | Member 7 |  |
+| A hidden itinerary (GEN-10) can be opened through the public route by its author and by admins, marked as hidden; everyone else gets 404. | Member 7 | Member 8 |
+| An itinerary whose author is deactivated returns 404 on the public view for everyone, admins included. | Member 7 | Member 1 |
+
+**Clone (ITN-21)**
+
+Already agreed: only USER accounts clone, the clone is private and independent, and the credit uses `toPublicAuthor`. Guests see totals in USD.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/itineraries/:id/clone` works only on itineraries visible to the public; anything else returns 404. A user may clone their own public itinerary. | Member 7 |  |
+| The clone keeps the original's title and start date. | Member 7 |  |
+| When a clone is cloned, the credit goes to the owner of the itinerary that was cloned, not the first author in the chain. The workbook's "the original" is the itinerary being cloned. | Member 7 | Member 1 |
+| If an image file is missing during a clone, the clone is created without that image and the server logs it. Images are copied with `UploadsService.copy`. | Member 7 | Member 6 |
+| If a clone fails for any other reason, the request fails and everything already copied is removed. | Member 7 | Member 6 |
+
+**Flights from an itinerary (ITN-26)**
+
+Already agreed: the destination is every airport in the first day's city, the outbound date defaults to the start date and the return date to the last day's date, adults default to 1, and an itinerary with no days returns 400.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `tripType` is required: `one_way` or `round_trip`. The return date has a default, so it cannot be the signal, and the workbook gives no default trip type. | Member 7 |  |
+| `tripType=one_way` with a `returnDate` returns 400. | Member 7 |  |
+| A return date before the outbound date returns 400. The same day is allowed, because a one-day itinerary defaults both to the same date. | Member 7 |  |
+| When the itinerary's start date is already past, the default outbound date is past too, and the request returns the same error as FLT-11 search for a past date, not an empty result. | Member 7 | Member 2 |
+| A first-day city with no airport gives an empty result, not an error, the same as FLT-11 search with no airports. | Member 7 | Members 2, 6 |
+| The inputs are only those FLT-11 and FLT-12 cover: origin airport, dates, passengers, cabin class and page. No price filter or sorting (FLT-15). | Member 7 | Member 2 |
+| The response is FLT-11's `{ outbound, return? }` unchanged, plus a `search` block with the destination city, its airports and the dates used. | Member 7 | Member 2 |
+| Only the itinerary's owner can search flights from it. | Member 7 |  |
+| It uses the real services: `searchFlights(dto, seatsNeeded, { toAirports })` (Member 2), `FlightBookingsService.seatsNeeded` (Member 3) and `findAirportsByCity` (Member 6). | Member 7 | Members 2, 3, 6 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
