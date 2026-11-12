@@ -293,6 +293,14 @@ Already agreed: the destination is every airport in the first day's city, the ou
 | Only the itinerary's owner can search flights from it. | Member 7 |  |
 | It uses the real services: `searchFlights(dto, seatsNeeded, { toAirports })` (Member 2), `FlightBookingsService.seatsNeeded` (Member 3) and `findAirportsByCity` (Member 6). | Member 7 | Members 2, 3, 6 |
 
+**Account deactivation (ACC-12)**
+
+Decided by Mostafa Elsheehy (Member 1).
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A hotel stay blocks deactivation while it is Confirmed with a check-out date today or later (Cairo), so a stay in progress counts. This is the same rule as the HTL-20 Upcoming group. | Member 1 | Member 5 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
