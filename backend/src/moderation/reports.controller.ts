@@ -32,7 +32,6 @@ export class ReportsController {
     403: 'Not a registered user (USER role required)',
     404: 'The content does not exist or is not visible',
     409: 'You already reported this item',
-    501: 'Reviews or itineraries are not connected yet',
   })
   create(
     @CurrentUser() user: AuthenticatedUser,
