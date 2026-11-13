@@ -88,12 +88,26 @@ describe('Flight bookings', () => {
         passengers: [PASSENGER],
       })
       .expect(201);
-    const ids = Array.isArray(response.body)
-      ? response.body.map(
-          (booking: { _id?: string; id?: string }) => booking.id ?? booking._id,
-        )
-      : [response.body.id ?? response.body._id];
-    return ids as string[];
+    if (segments.length === 1) {
+      expect(Array.isArray(response.body)).toBe(false);
+      expect(response.body).toMatchObject({
+        _id: expect.any(String),
+        status: 'Pending Payment',
+      });
+      return [response.body._id as string];
+    }
+
+    expect(Array.isArray(response.body)).toBe(true);
+    expect(response.body).toHaveLength(2);
+    expect(response.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: expect.any(String),
+          status: 'Pending Payment',
+        }),
+      ]),
+    );
+    return (response.body as { _id: string }[]).map((booking) => booking._id);
   }
 
   async function confirmBooking(bookingId: string) {

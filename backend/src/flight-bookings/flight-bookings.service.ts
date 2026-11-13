@@ -614,7 +614,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       .map(({ sortDate: _sortDate, ...row }) => row);
     return {
       rows,
-      total: grouped.size,
+      total: groups.length,
     };
   }
 
