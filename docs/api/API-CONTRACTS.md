@@ -610,10 +610,12 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 | A post has a title, body, tags, status and images. The status is Draft or Published, and a new post is a Draft unless the author publishes it (BLG-01). Title is at most 150 characters and body at most 20,000 characters **(default)**. | Member 8 | |
 | Only the author can edit or delete their own post (BLG-04). Another user gets 403 for a published post and 404 for a draft or hidden post, so a draft's existence is never revealed. | Member 8 | |
 | Drafts are never public. They do not appear in browsing, search, tag lists or the author page, and only their author can open them. | Member 8 | |
+| The author can change a post's status with `PATCH /api/posts/:id`. A Published post can go back to Draft, and a Draft can be published again (BLG-04, BLG-08). Going back to Draft clears `publishedAt`, so the post leaves browsing, search, tag lists and the author page. Publishing sets `publishedAt` to that moment, so a republished post is listed as the newest one. | Member 8 | |
 | `GET /api/posts/mine` lists the author's own posts, drafts included, newest first, with title, status, dates, like count and comment count (BLG-03). | Member 8 | |
 | `GET /api/posts` is open to guests and lists published posts newest first, 10 per page, with an optional `tag` filter (BLG-02, BLG-08). Drafts, hidden posts and posts of deactivated authors are never listed. | Member 8 | |
 | `GET /api/posts/:id` returns the post with its author, tags, images, like count, comment count and the first page of comments, oldest first. Guests can open published posts. A draft is visible only to its author, and a hidden post only to its author and admins. Anyone else gets 404. | Member 8 | |
 | `GET /api/authors/:id` (BLG-12) returns the author's id, name and join date (`joinedAt`), never their email, together with their published posts, newest first, and their public itineraries from Member 7, most recently updated first, 10 per page each. | Member 8 | Member 7 |
+| `GET /api/authors/:id` gives 404 for an unknown id, for a deactivated user, and for any account that is not a regular user (admin and moderator accounts), so the page shows nothing about them (BLG-12). | Member 8 | |
 
 **Search (GPS-43: BLG-09)**
 
