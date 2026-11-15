@@ -96,10 +96,10 @@ describe('Post images (BLG-10, GEN-08)', () => {
       expect(res.body.images[0]).toEqual({
         id: expect.stringMatching(/^[0-9a-f]{24}$/),
         url: expect.stringMatching(/^\/uploads\/posts\/[0-9a-f-]{36}\.jpg$/),
-        mimeType: 'image/jpeg',
+        contentType: 'image/jpeg',
         size: JPG.length,
       });
-      expect(res.body.images[1].mimeType).toBe('image/png');
+      expect(res.body.images[1].contentType).toBe('image/png');
 
       const served = await ctx.http().get(res.body.images[1].url).expect(200);
       expect(Buffer.from(served.body)).toEqual(PNG);

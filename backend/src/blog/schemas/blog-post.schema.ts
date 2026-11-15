@@ -12,10 +12,7 @@ export class PostImage {
   url!: string;
 
   @Prop({ required: true })
-  filename!: string;
-
-  @Prop({ required: true })
-  mimeType!: string;
+  contentType!: string;
 
   @Prop({ required: true })
   size!: number;

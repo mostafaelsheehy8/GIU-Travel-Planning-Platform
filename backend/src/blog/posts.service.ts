@@ -232,7 +232,6 @@ export class PostsService {
       kind: 'post',
       existingCount: post.images.length,
     });
-    const uploaded = files ?? [];
     const max = IMAGE_RULES.post.max;
     const updated = await this.posts.findOneAndUpdate(
       // No image at index (max - saved.length) means room for all new ones.
@@ -240,10 +239,9 @@ export class PostsService {
       {
         $push: {
           images: {
-            $each: saved.map((image, index) => ({
+            $each: saved.map((image) => ({
               url: image.url,
-              filename: uploaded[index].originalname,
-              mimeType: image.contentType,
+              contentType: image.contentType,
               size: image.size,
             })),
           },
