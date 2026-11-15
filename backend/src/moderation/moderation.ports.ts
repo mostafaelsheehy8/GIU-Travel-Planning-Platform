@@ -1,5 +1,3 @@
-import { NotImplementedException } from '@nestjs/common';
-
 /** The kinds of content that can be reported, hidden or deleted (GEN-09, GEN-10). */
 export const CONTENT_TYPES = {
   POST: 'post',
@@ -44,30 +42,7 @@ export function toModerationTarget(
   };
 }
 
-/** Member 5: reviews (HTL-23). */
+/** Member 5: reviews (HTL-23). ModerationModule provides it from HotelReviewsService. */
 export const REVIEW_MODERATION = Symbol('REVIEW_MODERATION');
-/** Member 7: itineraries (ITN-01). */
+/** Member 7: itineraries (ITN-01). ModerationModule provides it from ItinerariesService. */
 export const ITINERARY_MODERATION = Symbol('ITINERARY_MODERATION');
-
-const notIntegrated = (what: string, owner: string) => () => {
-  throw new NotImplementedException(`${what} is not integrated yet (${owner})`);
-};
-
-/*
- * Temporary defaults until the owners' modules are on develop. Moderation of
- * their content fails with 501 rather than guessing. To connect one, provide
- * the token with:
- *   { provide: ITINERARY_MODERATION,
- *     useFactory: (s: ItinerariesService) => toModerationTarget(s),
- *     inject: [ItinerariesService] }
- */
-export const reviewModerationNotConnected: ModerationTarget = {
-  isReportable: notIntegrated('Review moderation', 'Member 5'),
-  hide: notIntegrated('Review moderation', 'Member 5'),
-  delete: notIntegrated('Review moderation', 'Member 5'),
-};
-export const itineraryModerationNotConnected: ModerationTarget = {
-  isReportable: notIntegrated('Itinerary moderation', 'Member 7'),
-  hide: notIntegrated('Itinerary moderation', 'Member 7'),
-  delete: notIntegrated('Itinerary moderation', 'Member 7'),
-};

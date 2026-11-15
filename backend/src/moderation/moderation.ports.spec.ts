@@ -1,21 +1,4 @@
-import { NotImplementedException } from '@nestjs/common';
-import {
-  ModeratableSource,
-  itineraryModerationNotConnected,
-  reviewModerationNotConnected,
-  toModerationTarget,
-} from './moderation.ports';
-
-describe('the default review and itinerary targets', () => {
-  it.each([
-    ['reviews', reviewModerationNotConnected],
-    ['itineraries', itineraryModerationNotConnected],
-  ])('fail with 501 for %s', (_name, target) => {
-    expect(() => target.isReportable('id')).toThrow(NotImplementedException);
-    expect(() => target.hide('id', 'admin')).toThrow(NotImplementedException);
-    expect(() => target.delete('id')).toThrow(NotImplementedException);
-  });
-});
+import { ModeratableSource, toModerationTarget } from './moderation.ports';
 
 describe('toModerationTarget', () => {
   function source(overrides: Partial<ModeratableSource> = {}) {
