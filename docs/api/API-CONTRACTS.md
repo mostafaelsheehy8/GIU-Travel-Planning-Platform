@@ -613,6 +613,62 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 | Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
 | ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
 
+### Contract for other modules (Member 7)
+
+Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
+
+**Endpoints** (login required and owner only, unless the table says otherwise; another user's itinerary returns 403 and an unknown one 404). Swagger at `/api/docs` lists every response shape and error.
+
+| Method | Endpoint | Requirement |
+|---|---|---|
+| GET | `/api/itineraries/public/search?q=&minDays=&maxDays=&countryCode=&cityId=&page=` (guests allowed) | ITN-21 |
+| GET | `/api/itineraries/public/:id?currency=` (guests allowed) | ITN-21, ITN-18 |
+| POST | `/api/itineraries/:id/clone` (role USER; any public itinerary) | ITN-21 |
+| POST | `/api/itineraries` (role USER) | ITN-01 |
+| GET | `/api/itineraries?page=` | ITN-03 |
+| GET | `/api/itineraries/:id` | ITN-03 |
+| PATCH | `/api/itineraries/:id` | ITN-01, ITN-20 |
+| DELETE | `/api/itineraries/:id` with `{ "confirm": true }` (204) | ITN-01 |
+| POST | `/api/itineraries/:id/days` | ITN-05 |
+| PATCH | `/api/itineraries/:id/days/reorder` | ITN-08 |
+| PATCH | `/api/itineraries/:id/days/:dayId` | ITN-05 |
+| DELETE | `/api/itineraries/:id/days/:dayId` with `{ "confirm": true }` | ITN-07 |
+| POST | `/api/itineraries/:id/days/:dayId/activities` | ITN-10 |
+| PATCH, DELETE | `/api/activities/:id` | ITN-10 |
+| POST | `/api/activities/:id/images` (multipart, JPG or PNG) | ITN-12, GEN-08 |
+| DELETE | `/api/activities/:id/images/:imageId` | ITN-12 |
+| POST | `/api/itineraries/:id/days/:dayId/budgets` | ITN-14 |
+| PATCH, DELETE | `/api/budgets/:id` | ITN-14 |
+| POST | `/api/itineraries/:id/transport-costs` | ITN-16 |
+| PATCH, DELETE | `/api/transport-costs/:id` | ITN-16 |
+| GET | `/api/itineraries/:id/budget-summary?currency=` | ITN-14, ITN-09, ITN-18 |
+| GET | `/api/itineraries/:id/flights?from=&tripType=&departureDate=&returnDate=&adults=&children=&infants=&cabinClass=&page=` | ITN-26 |
+| GET | `/api/itineraries/:id/hotels?group=&guests=&rooms=&page=` | ITN-25 |
+
+**How itineraries behave**
+
+1. Day numbers, dates and city groups are never stored. Day n is the n-th day in the list, dated start date + (n - 1), and a city group is a run of consecutive days in the same city. They are computed on every read, so adding, deleting or reordering a day cannot leave them wrong.
+2. Activities, budget entries and transport costs are separate collections. Deleting a day or an itinerary deletes theirs with it, including the activities' image files.
+3. Money is stored as integer minor units in the currency entered. The budget summary gives one total per currency and the same totals converted to one display currency (ITN-18).
+4. Exchange rates come from FXRatesAPI once per Cairo day and are cached. If the API is down, the last cached rates are used; with nothing cached, the owner's budget summary returns 503.
+5. A clone is a separate, private itinerary with its own copies of the image files.
+
+**What Member 7 provides** (`ItinerariesService`, the only export of `ItinerariesModule`)
+
+| Provides | For | Notes |
+|---|---|---|
+| `exists(id)` | Member 8 (GEN-09, GEN-10) | `boolean`. True for any itinerary, including hidden and private ones. |
+| `isPublic(id)` | Member 8 (GEN-09) | `boolean`. True only if it is public, not hidden and its owner is not deactivated. |
+| `hide(id)` / `unhide(id)` | Member 8 (GEN-10) | `'changed' \| 'unchanged' \| 'not_found'`. |
+| `delete(id)` | Member 8 (GEN-10) | `boolean`; false if it did not exist. Deletes its activities, budget entries, transport costs and image files too. |
+| `findPublicByOwner(userId, page)` | Member 8 (BLG-12 author page) | A page of public summaries, most recently updated first. Empty for a deactivated or unknown owner. |
+
+None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
+
+**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded`; Member 5's `HotelSearchService.search`; Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
+
+**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows.
+
 ## 8. Updated project-description clarifications (2026-11-04)
 
 The updated highlighted project description is stored at `docs/Official_Project_Specification.pdf`. Apply these clarifications during implementation and integration:

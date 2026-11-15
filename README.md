@@ -47,6 +47,8 @@ The initial scaffold is intentionally minimal. Review `docs/SPECIFICATION_CHANGE
 
 See [`backend/.env.example`](backend/.env.example). Never commit `.env`, database credentials, Stripe secrets, API keys, or other secrets.
 
+`FXRATES_API_KEY` is optional. It is the key for [FXRatesAPI](https://fxratesapi.com), which converts itinerary budget totals to one currency (ITN-18). Without it, or with the `replace_me` placeholder, the API is called without a key, which it allows. The key is only read by the backend and is never sent to the frontend.
+
 ### If MongoDB fails with `querySrv ECONNREFUSED`
 
 Node.js could not look up the `mongodb+srv://` address. This can happen when Node sees a local DNS server such as `127.0.0.1`, even though other programs reach Atlas normally. To fix it, use the standard connection string in `MONGODB_URI`:
