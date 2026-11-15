@@ -241,7 +241,7 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 
 ### Team decisions (2026-11-12)
 
-Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. These are team decisions, not workbook rules.
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. The ITN-25 decisions were accepted after Member 5's hotel search was merged. These are team decisions, not workbook rules.
 
 **Public itinerary search (ITN-21)**
 
@@ -292,6 +292,20 @@ Already agreed: the destination is every airport in the first day's city, the ou
 | The response is FLT-11's `{ outbound, return? }` unchanged, plus a `search` block with the destination city, its airports and the dates used. | Member 7 | Member 2 |
 | Only the itinerary's owner can search flights from it. | Member 7 |  |
 | It uses the real services: `searchFlights(dto, seatsNeeded, { toAirports })` (Member 2), `FlightBookingsService.seatsNeeded` (Member 3) and `findAirportsByCity` (Member 6). | Member 7 | Members 2, 3, 6 |
+
+**Hotels from an itinerary (ITN-25)**
+
+Already agreed: check-in is the group's first day and check-out the day after its last day, only the base inputs of HTL-11 are passed (no price, rating or sort filters), results are cheapest first with 10 per page, and only the itinerary's owner can search hotels from it.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/:id/hotels` picks the city group with `group`, the group's number in the itinerary detail (`groupNumber`). | Member 7 |  |
+| `guests` is required and at least 1. `rooms` defaults to 1, the same as HTL-11 search. | Member 7 | Member 5 |
+| A group number that does not exist returns 400 on `group`, saying how many groups there are. | Member 7 |  |
+| An itinerary with no days returns 400, the same as ITN-26. | Member 7 |  |
+| A group whose check-in date is in the past returns 400 on `group`. It is checked before the hotel search, so the error points at what the user sent, not at the search's `checkIn`. Today counts as not past, by the Cairo date, the same rule as HTL-11 search. | Member 7 | Member 5 |
+| The response is HTL-11's search page unchanged, plus a `search` block with the group, city, check-in, check-out, nights, guests and rooms. | Member 7 | Member 5 |
+| It uses the real service: `HotelSearchService.search(query)` (Member 5), called directly. | Member 7 | Member 5 |
 
 **Account deactivation (ACC-12)**
 
