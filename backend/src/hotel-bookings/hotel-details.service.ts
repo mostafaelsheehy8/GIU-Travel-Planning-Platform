@@ -16,11 +16,11 @@ import {
   HotelDetailsDto,
   HotelDetailsQueryDto,
 } from './dto/hotel-details.dto';
-import { PLATFORM_CURRENCY } from './dto/hotel-reservation.dto';
+import { PLATFORM_CURRENCY } from '../common/currency';
 import { CatalogRoom, HOTEL_CATALOG, HotelCatalog } from './hotel-catalog.port';
 import { HotelReviewsService } from './hotel-reviews.service';
 import { RoomLocksService } from './room-locks.service';
-import { nightsInside, nightsOutside } from './rules/coverage';
+import { coversStay } from './rules/coverage';
 import { listNights, stayDateErrors } from './rules/dates';
 
 function validationFailed(details: ValidationErrorDetail[]) {
@@ -121,10 +121,8 @@ export class HotelDetailsService {
     now: Date = new Date(),
   ): Promise<CatalogRoom[]> {
     const nights = listNights(checkIn, checkOut);
-    const bookable = (await this.catalog.findRooms(hotelId)).filter(
-      (room) =>
-        nightsOutside(room.availability, nights).length === 0 &&
-        nightsInside(room.blocks, nights).length === 0,
+    const bookable = (await this.catalog.findRooms(hotelId)).filter((room) =>
+      coversStay(room, nights),
     );
     const taken = await this.locks.findTakenRoomIds(
       bookable.map((room) => new Types.ObjectId(room.id)),

@@ -11,7 +11,7 @@ import {
   PaymentTarget,
   ProviderPolicy,
 } from '../integration/payment.ports';
-import { PLATFORM_CURRENCY } from './dto/hotel-reservation.dto';
+import { PLATFORM_CURRENCY } from '../common/currency';
 import { isDuplicateKeyError, RoomLocksService } from './room-locks.service';
 import { listNights } from './rules/dates';
 import { newReservationReference } from './rules/reference';

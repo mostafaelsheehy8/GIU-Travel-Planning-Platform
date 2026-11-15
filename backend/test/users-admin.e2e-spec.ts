@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { todayInPlatformZone } from '../src/common/time';
 import { ProviderType } from '../src/users/user.enums';
 import { UsersService } from '../src/users/users.service';
 import {
@@ -549,7 +550,7 @@ describe('Users and administration', () => {
   });
 });
 
-describe('Integration defaults before other modules exist', () => {
+describe('Real integration with the other modules (no fakes)', () => {
   let ctx: TestContext;
   let adminCookie: string;
 
@@ -558,26 +559,6 @@ describe('Integration defaults before other modules exist', () => {
     adminCookie = await loginAdmin(ctx);
   });
   afterAll(() => ctx.close());
-
-  it('fails closed with 501 while hotel bookings are not integrated', async () => {
-    for (const query of ['', '?type=hotel']) {
-      await ctx
-        .http()
-        .get(`/api/admin/bookings${query}`)
-        .set('Cookie', adminCookie)
-        .expect(501);
-    }
-
-    const { email } = await registerUser(ctx);
-    const cookie = await login(ctx, email);
-    await ctx
-      .http()
-      .delete('/api/users/me')
-      .set('Cookie', cookie)
-      .send({ confirm: true })
-      .expect(501);
-    await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
-  });
 
   describe("Member 3's flight bookings (ACC-12, ACC-17)", () => {
     const DAY = 24 * 60 * 60 * 1000;
@@ -707,6 +688,190 @@ describe('Integration defaults before other modules exist', () => {
         .send({ confirm: true })
         .expect(409);
       await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+    });
+  });
+
+  describe("Member 5's hotel reservations (ACC-12, ACC-17)", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    /** A Cairo calendar date `days` from today, as Member 5 stores it. */
+    const cairoDate = (days: number) =>
+      todayInPlatformZone(new Date(Date.now() + days * DAY));
+
+    /** A hotel document with only what the name lookup reads. */
+    const insertHotel = async (name: string) => {
+      const { insertedId } = await ctx.connection
+        .collection('hotels')
+        .insertOne({ name, isActive: true });
+      return insertedId.toString();
+    };
+
+    /**
+     * Inserts a reservation straight into Member 5's collection. These tests
+     * check Member 1's adapter, not the reservation flow, which Member 5 tests.
+     */
+    const insertReservation = (fields: {
+      userId: string;
+      hotelId: string;
+      status: string;
+      checkIn: string;
+      checkOut: string;
+      totalAmount: number;
+      reference?: string | null;
+    }) =>
+      ctx.connection.collection('hotelreservations').insertOne({
+        userId: new Types.ObjectId(fields.userId),
+        hotelId: new Types.ObjectId(fields.hotelId),
+        hotelName: 'Name When Booked',
+        status: fields.status,
+        reference: fields.reference ?? null,
+        checkIn: fields.checkIn,
+        checkOut: fields.checkOut,
+        totalAmount: fields.totalAmount,
+        holdExpiresAt: new Date(Date.now() + DAY),
+        rooms: [],
+      });
+
+    it('lists hotel reservations with user and hotel names, every status', async () => {
+      const user = await registerUser(ctx);
+      const hotelId = await insertHotel('Nile View Hotel');
+      await insertReservation({
+        userId: user.id,
+        hotelId,
+        status: 'Confirmed',
+        reference: 'HTL-LEDGER1',
+        checkIn: cairoDate(300),
+        checkOut: cairoDate(303),
+        totalAmount: 900,
+      });
+      await insertReservation({
+        userId: user.id,
+        hotelId,
+        status: 'Pending Payment',
+        checkIn: cairoDate(310),
+        checkOut: cairoDate(311),
+        totalAmount: 150,
+      });
+
+      const res = await ctx
+        .http()
+        .get(`/api/admin/bookings?type=hotel&from=${cairoDate(299)}`)
+        .set('Cookie', adminCookie)
+        .expect(200);
+
+      expect(res.body).toMatchObject({ page: 1, pageSize: 10, total: 2 });
+      expect(res.body.data).toMatchObject([
+        {
+          type: 'hotel',
+          status: 'Pending Payment',
+          reference: null,
+          user: { id: user.id, name: 'Test User' },
+          provider: { id: hotelId, name: 'Nile View Hotel' },
+          amount: { value: 150, currency: 'USD' },
+        },
+        {
+          type: 'hotel',
+          status: 'Confirmed',
+          reference: 'HTL-LEDGER1',
+          user: { id: user.id, name: 'Test User' },
+          provider: { id: hotelId, name: 'Nile View Hotel' },
+          amount: { value: 900, currency: 'USD' },
+        },
+      ]);
+    });
+
+    it('merges flights and hotels into one list, latest start first', async () => {
+      const user = await registerUser(ctx);
+      const hotelId = await insertHotel('Merge Hotel');
+      await insertReservation({
+        userId: user.id,
+        hotelId,
+        status: 'Cancelled',
+        checkIn: cairoDate(500),
+        checkOut: cairoDate(502),
+        totalAmount: 400,
+      });
+      const flightStart = new Date(Date.now() + 501.5 * DAY);
+      await ctx.connection.collection('flightbookings').insertOne({
+        userId: new Types.ObjectId(user.id),
+        providerId: objectId(),
+        status: 'Cancelled',
+        reference: null,
+        totalAmount: 250,
+        currency: 'USD',
+        holdExpiresAt: new Date(Date.now() + DAY),
+        passengers: [],
+        segments: [],
+        datesStart: flightStart,
+        datesEnd: new Date(flightStart.getTime() + DAY / 10),
+        roundTripGroupId: null,
+        policySnapshots: [],
+      });
+
+      const res = await ctx
+        .http()
+        .get(
+          `/api/admin/bookings?status=Cancelled&from=${cairoDate(499)}&to=${cairoDate(510)}`,
+        )
+        .set('Cookie', adminCookie)
+        .expect(200);
+
+      expect(res.body.total).toBe(2);
+      expect(res.body.data.map((row: { type: string }) => row.type)).toEqual([
+        'flight',
+        'hotel',
+      ]);
+    });
+
+    it('blocks deactivation during a Confirmed stay that ends today (HTL-20 Upcoming rule)', async () => {
+      const { id, email } = await registerUser(ctx);
+      await insertReservation({
+        userId: id,
+        hotelId: await insertHotel('In Progress Hotel'),
+        status: 'Confirmed',
+        reference: 'HTL-INSTAY1',
+        checkIn: cairoDate(-2),
+        checkOut: cairoDate(0),
+        totalAmount: 300,
+      });
+      const cookie = await login(ctx, email);
+
+      await ctx
+        .http()
+        .delete('/api/users/me')
+        .set('Cookie', cookie)
+        .send({ confirm: true })
+        .expect(409);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('allows deactivation when the only stays are past or not Confirmed', async () => {
+      const { id, email } = await registerUser(ctx);
+      const hotelId = await insertHotel('Past Hotel');
+      await insertReservation({
+        userId: id,
+        hotelId,
+        status: 'Confirmed',
+        reference: 'HTL-PAST001',
+        checkIn: cairoDate(-5),
+        checkOut: cairoDate(-1),
+        totalAmount: 300,
+      });
+      await insertReservation({
+        userId: id,
+        hotelId,
+        status: 'Cancelled',
+        checkIn: cairoDate(20),
+        checkOut: cairoDate(22),
+        totalAmount: 300,
+      });
+      const cookie = await login(ctx, email);
+
+      await ctx
+        .http()
+        .delete('/api/users/me')
+        .set('Cookie', cookie)
+        .send({ confirm: true })
+        .expect(204);
     });
   });
 

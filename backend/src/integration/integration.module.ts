@@ -1,4 +1,4 @@
-import { Global, Module, NotImplementedException } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -9,6 +9,11 @@ import {
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { FlightsModule } from '../flights/flights.module';
+import {
+  HotelAdminBookingsSource,
+  HotelBookingActivitySource,
+} from '../hotel-bookings/booking-sources';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelPaymentTarget } from '../hotel-bookings/hotel-payment-target';
 import { HotelsModule } from '../hotels/hotels.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -45,24 +50,6 @@ import { LazyPaymentTarget } from './payment-targets.adapter';
 import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
-const notIntegrated = (what: string, owner: string) => () => {
-  throw new NotImplementedException(`${what} is not integrated yet (${owner})`);
-};
-
-/*
- * Temporary hotel defaults until Member 5's sources land. Anything an access or
- * business decision depends on fails with 501 rather than guessing an answer.
- */
-const hotelBookingActivity: BookingActivity = {
-  hasUpcomingConfirmedBookings: notIntegrated(
-    'Hotel booking check',
-    'Member 5',
-  ),
-};
-const hotelAdminBookings: AdminBookingsSource = {
-  list: notIntegrated('Hotel booking list', 'Member 5'),
-};
-
 const providers = [
   // Member 6: GEN-12 currencies, GEN-01 notifications, GEN-07 audit log,
   // PAY-03 refunds.
@@ -95,15 +82,20 @@ const providers = [
   // Members 3 and 5: bookings for ACC-12 and ACC-17, combined by Member 1.
   {
     provide: BOOKING_ACTIVITY,
-    inject: [FlightBookingActivitySource],
-    useFactory: (flights: FlightBookingActivitySource): BookingActivity =>
-      new CombinedBookingActivity([flights, hotelBookingActivity]),
+    inject: [FlightBookingActivitySource, HotelBookingActivitySource],
+    useFactory: (
+      flights: FlightBookingActivitySource,
+      hotels: HotelBookingActivitySource,
+    ): BookingActivity => new CombinedBookingActivity([flights, hotels]),
   },
   {
     provide: ADMIN_BOOKINGS,
-    inject: [FlightAdminBookingsSource],
-    useFactory: (flights: FlightAdminBookingsSource): AdminBookingsSource =>
-      new CombinedAdminBookings({ flight: flights, hotel: hotelAdminBookings }),
+    inject: [FlightAdminBookingsSource, HotelAdminBookingsSource],
+    useFactory: (
+      flights: FlightAdminBookingsSource,
+      hotels: HotelAdminBookingsSource,
+    ): AdminBookingsSource =>
+      new CombinedAdminBookings({ flight: flights, hotel: hotels }),
   },
   // Members 2 and 4: airlines and hotels (ACC-13, ACC-15).
   ProviderDirectoryAdapter,
@@ -124,6 +116,7 @@ const providers = [
     FlightsModule,
     FlightBookingsModule,
     HotelsModule,
+    HotelBookingsModule,
   ],
   providers,
   // UploadsModule is re-exported so every module can inject UploadsService

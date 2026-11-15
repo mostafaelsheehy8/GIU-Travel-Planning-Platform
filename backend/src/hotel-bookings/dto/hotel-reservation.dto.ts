@@ -11,8 +11,7 @@ import {
 import { nightsBetween } from '../rules/dates';
 import { HotelReservationDocument } from '../schemas/hotel-reservation.schema';
 
-/** The platform's single currency (PAY-04); amounts are in its cents. */
-export const PLATFORM_CURRENCY = 'USD';
+import { PLATFORM_CURRENCY } from '../../common/currency';
 
 export class ReservedRoomDto {
   @ApiProperty()

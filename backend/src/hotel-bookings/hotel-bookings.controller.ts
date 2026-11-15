@@ -19,7 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
 import {
@@ -246,7 +246,6 @@ export class HotelBookingsController {
     403: 'Only registered users have reservations',
     404: "Not found, another user's, or an expired hold",
     409: 'Not Confirmed, or the check-in date has been reached',
-    501: NOT_INTEGRATED,
   })
   cancel(
     @CurrentUser() user: AuthenticatedUser,
