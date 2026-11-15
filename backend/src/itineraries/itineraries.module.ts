@@ -13,6 +13,7 @@ import { FxRatesService } from './fx/fx-rates.service';
 import { ItinerariesController } from './itineraries.controller';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
+import { PublicItinerariesService } from './public-itineraries.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import {
@@ -55,6 +56,7 @@ import { TransportCostsController } from './transport-costs.controller';
     ItinerariesService,
     ActivitiesService,
     BudgetsService,
+    PublicItinerariesService,
     FxRatesService,
     // ITN-18: exchange rates come from FXRatesAPI; tests replace this client.
     { provide: FX_RATES_CLIENT, useClass: FxRatesApiClient },
@@ -71,6 +73,8 @@ import { TransportCostsController } from './transport-costs.controller';
           const countries = await reference.listCountries();
           return [...new Set(countries.map((c) => c.currency))].sort();
         },
+        listCountries: () => reference.listCountries(),
+        listCities: () => reference.listCities(),
       }),
     },
   ],

@@ -156,4 +156,37 @@ describe('Itineraries: real reference data (ITN-01, ITN-05, ITN-14, ITN-16, GEN-
       expect(res.body.details[0].field).toBe('toCityId');
     });
   });
+
+  describe('public search and view by real names (ITN-21)', () => {
+    it('finds an itinerary by a country name and by a city name from the CSVs, and shows the names', async () => {
+      const id = (await createItinerary(['AE'])).body.id as string;
+      await ctx
+        .http()
+        .post(`${BASE}/${id}/days`)
+        .set('Cookie', cookie)
+        .send({ cityId: 'tokyo' })
+        .expect(201);
+      await ctx
+        .http()
+        .patch(`${BASE}/${id}`)
+        .set('Cookie', cookie)
+        .send({ visibility: 'PUBLIC' })
+        .expect(200);
+      const idsFor = async (q: string) =>
+        (
+          (await ctx.http().get(`${BASE}/public/search?q=${q}`).expect(200))
+            .body.data as { id: string }[]
+        ).map((item) => item.id);
+
+      expect(await idsFor('emirates')).toEqual([id]);
+      expect(await idsFor('TOKYO')).toEqual([id]);
+      expect(await idsFor('atlantis')).toEqual([]);
+
+      const view = await ctx.http().get(`${BASE}/public/${id}`).expect(200);
+      expect(view.body.countries).toEqual([
+        { code: 'AE', name: 'United Arab Emirates' },
+      ]);
+      expect(view.body.cities).toEqual([{ cityId: 'tokyo', name: 'Tokyo' }]);
+    });
+  });
 });

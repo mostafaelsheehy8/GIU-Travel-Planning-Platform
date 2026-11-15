@@ -23,4 +23,7 @@ export interface ReferenceLookup {
   findCity(cityId: string): Promise<CityRef | null>;
   /** ITN-18: the supported currency codes, the currencies in Countries.csv. */
   listCurrencies(): Promise<string[]>;
+  /** ITN-21: every country and city, to search by name and to show names. */
+  listCountries(): Promise<CountryRef[]>;
+  listCities(): Promise<CityRef[]>;
 }

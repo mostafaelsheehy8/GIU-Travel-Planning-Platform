@@ -6,7 +6,12 @@ import {
   SummaryConversion,
   totalsByCurrency,
 } from './budget-summary';
-import { BudgetEntryView, TransportCostView } from './budget.views';
+import {
+  BudgetEntryView,
+  ConvertedSummaryView,
+  ConvertedTotalsView,
+  TransportCostView,
+} from './budget.views';
 import { convertMinorUnits } from './fx/money-conversion';
 import { groupByCity, numberDays } from './itinerary-days';
 import { BudgetCategory } from './schemas/budget-entry.schema';
@@ -87,8 +92,22 @@ const inputWith = (input: Partial<Input> = {}): Input => ({
   transportCosts: [],
   ...input,
 });
+/**
+ * A summary built with a conversion: every `converted` block is present.
+ * They are null only when no conversion is given (see the last test of the
+ * conversion group).
+ */
+type Summary = ReturnType<typeof buildBudgetSummary>;
+type ConvertedSummary = Omit<Summary, 'days' | 'groups' | 'converted'> & {
+  days: (Summary['days'][number] & { converted: ConvertedTotalsView })[];
+  groups: (Summary['groups'][number] & { converted: { total: number } })[];
+  converted: ConvertedSummaryView;
+};
 const summarize = (input: Partial<Input> = {}, currency = 'USD') =>
-  buildBudgetSummary(inputWith(input), conversionTo(currency));
+  buildBudgetSummary(
+    inputWith(input),
+    conversionTo(currency),
+  ) as ConvertedSummary;
 
 const NO_CATEGORIES = {
   food: 0,
@@ -419,6 +438,28 @@ describe('budget summary (ITN-14, ITN-09, ITN-18)', () => {
           total: 0,
         },
       });
+    });
+
+    it('leaves every converted total out when no conversion is possible, and keeps the totals as entered (ITN-21)', () => {
+      // The public view of an itinerary, when no exchange rates are available.
+      const summary = buildBudgetSummary(inputWith(MIXED), null);
+
+      expect(summary.converted).toBeNull();
+      expect(summary.days.map((day) => day.converted)).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      expect(summary.groups.map((group) => group.converted)).toEqual([
+        null,
+        null,
+      ]);
+      expect(summary.totals.map((t) => [t.currency, t.total])).toEqual([
+        ['EGP', 500],
+        ['USD', 45000],
+      ]);
+      expect(summary.days[0].totals[0].total).toBe(14000);
+      expect(summary.days[0].budgetEntries).toHaveLength(3);
     });
   });
 

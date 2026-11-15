@@ -35,11 +35,14 @@ import { FxRatesService, RatesSnapshot } from './fx/fx-rates.service';
 import { convertMinorUnits, RateUnavailableError } from './fx/money-conversion';
 import { REFERENCE_LOOKUP, ReferenceLookup } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
-import { NumberedDay } from './itinerary-days';
+import { CityGroup, NumberedDay } from './itinerary-days';
 import { fieldError } from './itinerary-errors';
 import { Activity } from './schemas/activity.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
 import { TransportCost } from './schemas/transport-cost.schema';
+
+/** An itinerary's numbered days and its city groups. */
+type Schedule = { days: NumberedDay[]; groups: CityGroup[] };
 
 /** ITN-18 (team decision): the display currency when the user has set none. */
 export const DEFAULT_DISPLAY_CURRENCY = 'USD';
@@ -217,11 +220,34 @@ export class BudgetsService {
     itineraryId: string,
     requestedCurrency?: string,
   ): Promise<BudgetSummaryView> {
-    const { days, groups } = await this.itineraries.getOwnedSchedule(
-      user,
-      itineraryId,
-    );
+    const schedule = await this.itineraries.getOwnedSchedule(user, itineraryId);
     const currency = await this.displayCurrency(user, requestedCurrency);
+    return this.buildSummary(itineraryId, schedule, currency, 'required');
+  }
+
+  /**
+   * ITN-21: the budget of a public itinerary for a reader who is not its
+   * owner. The caller has already checked that the reader may see it. The
+   * display currency follows the same rule, with USD for guests. If a
+   * conversion is needed and no rates are available, the totals as entered
+   * are still returned and the converted ones are left out (team decision).
+   */
+  async summaryForReader(
+    itineraryId: string,
+    schedule: Schedule,
+    reader: AuthenticatedUser | undefined,
+    requestedCurrency?: string,
+  ): Promise<BudgetSummaryView> {
+    const currency = await this.displayCurrency(reader, requestedCurrency);
+    return this.buildSummary(itineraryId, schedule, currency, 'optional');
+  }
+
+  private async buildSummary(
+    itineraryId: string,
+    { days, groups }: Schedule,
+    currency: string,
+    conversion: 'required' | 'optional',
+  ): Promise<BudgetSummaryView> {
     const [activities, entries, transport] = await Promise.all([
       this.activities.find({ itineraryId }).lean(),
       this.entries.find({ itineraryId }).lean(),
@@ -235,11 +261,15 @@ export class BudgetsService {
       budgetEntries: entries.map(toBudgetEntryView),
       transportCosts: transport.map(toTransportCostView),
     };
+    const unavailable = () => {
+      if (conversion === 'required') throw ratesUnavailable();
+      return buildBudgetSummary(input, null);
+    };
 
     let rates: RatesSnapshot | null = null;
     if (needsConversion(collectBudgetLines(input), currency)) {
       rates = await this.fx.getRates();
-      if (!rates) throw ratesUnavailable();
+      if (!rates) return unavailable();
     }
     const snapshot = rates;
     try {
@@ -251,21 +281,22 @@ export class BudgetsService {
       });
     } catch (error) {
       // The cached rates lack a currency that is needed.
-      if (error instanceof RateUnavailableError) throw ratesUnavailable();
+      if (error instanceof RateUnavailableError) return unavailable();
       throw error;
     }
   }
 
   /**
    * ITN-18 (team decision): `?currency=` if given, which must be a supported
-   * currency; otherwise the user's preferred currency (ACC-09); otherwise USD.
+   * currency; otherwise the user's preferred currency (ACC-09); otherwise
+   * USD, which is also what guests get.
    */
   private async displayCurrency(
-    user: AuthenticatedUser,
+    user: AuthenticatedUser | undefined,
     requested?: string,
   ): Promise<string> {
     if (requested === undefined) {
-      return user.preferredCurrency ?? DEFAULT_DISPLAY_CURRENCY;
+      return user?.preferredCurrency ?? DEFAULT_DISPLAY_CURRENCY;
     }
     await this.requireSupportedCurrency(requested);
     return requested;

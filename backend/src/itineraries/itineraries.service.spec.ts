@@ -16,6 +16,7 @@ import { DELETED_USER_NAME } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
 import { ItinerariesModule } from './itineraries.module';
+import { REFERENCE_LOOKUP } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { Activity } from './schemas/activity.schema';
 import {
@@ -23,6 +24,9 @@ import {
   ItineraryVisibility,
   MAX_ITINERARY_DAYS,
 } from './schemas/itinerary.schema';
+
+const EGYPT = { code: 'EG', name: 'Egypt' };
+const CAIRO = { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' };
 
 /**
  * UsersService needs these global tokens, and the itinerary services need
@@ -60,7 +64,17 @@ describe('ItinerariesService', () => {
         FakeIntegrationModule,
         ItinerariesModule,
       ],
-    }).compile();
+    })
+      // The reference data is Member 6's; these tests supply the two rows used.
+      .overrideProvider(REFERENCE_LOOKUP)
+      .useValue({
+        findCountry: async () => EGYPT,
+        findCity: async () => CAIRO,
+        listCurrencies: async () => ['EGP', 'USD'],
+        listCountries: async () => [EGYPT],
+        listCities: async () => [CAIRO],
+      })
+      .compile();
     service = moduleRef.get(ItinerariesService);
     itineraries = moduleRef.get(getModelToken(Itinerary.name));
     users = moduleRef.get(getModelToken(User.name));
@@ -386,11 +400,16 @@ describe('ItinerariesService', () => {
         id: older.id,
         title: 'Older',
         countryCodes: ['EG'],
+        // ITN-21: names for readers; two days in Cairo are one city.
+        countries: [{ code: 'EG', name: 'Egypt' }],
+        cities: [{ cityId: 'cairo', name: 'Cairo' }],
         startDate: '2026-12-20',
         dayCount: 2,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         author: { id: owner.id, name: 'Baraa' },
       });
+      // An itinerary with no days has no cities.
+      expect(result.data[0].cities).toEqual([]);
     });
 
     it('never returns the author email', async () => {
