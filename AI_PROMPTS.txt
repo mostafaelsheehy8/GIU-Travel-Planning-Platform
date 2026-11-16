@@ -685,3 +685,20 @@ How the output was used:
 - Wrote these entries from my commit history, one per working day.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-11-16
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Fable 5.2)
+Related Requirement: ACC-09, ACC-12, ACC-13, ACC-15, ACC-17
+
+Prompt:
+Asked Claude Code to check which Member 1 routes still list a 501 error
+in Swagger now that every integration is bound to the real modules, and
+to remove the ones that can no longer happen.
+
+How the output was used:
+- Removed the 501 entry from six routes in the admin and users
+  controllers, after checking that none of their ports can throw 501.
+- Updated one line in MEMBER_1_TRACEABILITY.md to match.
+- Claude Code ran the tests; I reviewed the changes and the results
+  before the commit.
+================================================
