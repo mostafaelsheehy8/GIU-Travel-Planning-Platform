@@ -599,6 +599,61 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 | Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
 | ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
 
+### Member 8: blog, community, reports and content moderation (2026-11-12)
+
+Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR #42 implements. Limits marked **(default)** are not given by the official workbook; they are repeated under "Open questions" for the team to confirm.
+
+**Posts and public browsing (GPS-41: BLG-01 to BLG-04, BLG-12)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A post has a title, body, tags, status and images. The status is Draft or Published, and a new post is a Draft unless the author publishes it (BLG-01). Title is at most 150 characters and body at most 20,000 characters **(default)**. | Member 8 | |
+| Only the author can edit or delete their own post (BLG-04). Another user gets 403 for a published post and 404 for a draft or hidden post, so a draft's existence is never revealed. | Member 8 | |
+| Drafts are never public. They do not appear in browsing, search, tag lists or the author page, and only their author can open them. | Member 8 | |
+| The author can change a post's status with `PATCH /api/posts/:id`. A Published post can go back to Draft, and a Draft can be published again (BLG-04, BLG-08). Going back to Draft clears `publishedAt`, so the post leaves browsing, search, tag lists and the author page. Publishing sets `publishedAt` to that moment, so a republished post is listed as the newest one. | Member 8 | |
+| `GET /api/posts/mine` lists the author's own posts, drafts included, newest first, with title, status, dates, like count and comment count (BLG-03). | Member 8 | |
+| `GET /api/posts` is open to guests and lists published posts newest first, 10 per page, with an optional `tag` filter (BLG-02, BLG-08). Drafts, hidden posts and posts of deactivated authors are never listed. | Member 8 | |
+| `GET /api/posts/:id` returns the post with its author, tags, images, like count, comment count and the first page of comments, oldest first. Guests can open published posts. A draft is visible only to its author, and a hidden post only to its author and admins. Anyone else gets 404. | Member 8 | |
+| `GET /api/authors/:id` (BLG-12) returns the author's id, name and join date (`joinedAt`), never their email, together with their published posts, newest first, and their public itineraries from Member 7, most recently updated first, 10 per page each. | Member 8 | Member 7 |
+| `GET /api/authors/:id` gives 404 for an unknown id, for a deactivated user, and for any account that is not a regular user (admin and moderator accounts), so the page shows nothing about them (BLG-12). | Member 8 | |
+
+**Search (GPS-43: BLG-09)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/posts?q=` searches the title, the tags and the author's name, ignoring case. The keyword is at most 100 characters **(default)**. Only published posts that are not hidden and whose author is not deactivated can be found. | Member 8 | |
+| Each result shows the title, author, date and an excerpt: the first 150 characters **(default)** of the body, with whitespace collapsed and a final "…" when it was cut. No match gives an empty list, which is the "no results" case. | Member 8 | Frontend |
+| With `q`, results are ranked by likes plus comments, highest first, and newest first on a tie. Without `q` the newest posts come first. | Member 8 | |
+| Lists use the shared pagination (`page` query, 10 per page) and return `data`, `page`, `pageSize`, `total` and `totalPages`. | Member 8 | All list endpoints |
+
+**Comments, likes and tags (GPS-42: BLG-05 to BLG-08)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Commenting, liking and unliking need a logged-in registered user. A comment is trimmed, not empty and at most 500 characters. Comments are listed oldest first. Drafts, hidden posts and posts of deactivated authors cannot be commented on or liked (404). | Member 8 | |
+| A user can edit or delete only their own comment (403 for someone else's, 404 if it does not exist) (BLG-07). | Member 8 | |
+| A user can like a post once. Liking again gives 409. Unliking a post the user did not like gives 404. Both return the new like count (BLG-06). | Member 8 | |
+| A post has at most 5 tags of at most 30 characters each. Tags are trimmed, lower-cased and de-duplicated, so "Cairo" and " cairo " are the same tag (BLG-08). `GET /api/tags/:tag/posts` lists the published posts with that tag. | Member 8 | |
+| The like count and comment count stored on a post always match the likes and comments. Hiding a comment lowers the count, and deleting a post deletes its comments and likes. | Member 8 | |
+
+**Reports and content moderation (GPS-44: GEN-09, GEN-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A registered user can report a post, comment, review or itinerary that they can open (`POST /api/reports`), with a required reason of 1 to 500 characters **(default)**. Each user can report an item once; a second report gives 409. An item the user cannot open, or that does not exist, gives 404, so a draft or private itinerary is never revealed. | Member 8 | Members 5, 7 |
+| Reporting a review uses `HotelReviewsService.exists`, because it has no `isPublic`. A hidden review can therefore still be reported. Open question for Member 5. | Member 8 | Member 5 |
+| Only admins use the moderation routes (`/api/admin/reports` and `/api/admin/content`). Everyone else gets 403 and guests get 401. | Member 8 | Member 1 |
+| The admin report list shows open reports by default, oldest first, and can be filtered by status and by type. It uses the shared pagination. | Member 8 | |
+| An admin resolves a report with `dismiss`, `hide` or `delete`. Hide and delete also close every other open report about the same item. Resolving a report that is already resolved gives 409. | Member 8 | |
+| `PATCH /api/admin/content/:type/:id/hide` hides content directly and gives 204, or 409 if it is already hidden. `DELETE /api/admin/content/:type/:id` deletes it. The type is post, comment, review or itinerary. | Member 8 | Members 5, 7 |
+| Hidden posts and comments stay visible to their author and to admins, and to nobody else. | Member 8 | |
+| Hide and delete are written to the audit log as `POST_HIDDEN`, `POST_DELETED`, `COMMENT_HIDDEN`, `COMMENT_DELETED`, `REVIEW_HIDDEN`, `REVIEW_DELETED`, `ITINERARY_HIDDEN` and `ITINERARY_DELETED`. A hide that changes nothing is not recorded. | Member 8 | Members 1, 6 |
+
+**Open questions for the team**
+
+- The workbook gives no limit for the post title (150 characters), the post body (20,000), the excerpt (150), the search keyword (100) or the report reason (500). Member 8 used these defaults. Confirm or change them.
+- Member 5: can `HotelReviewsService` provide `isPublic`, so that a hidden review can no longer be reported?
+
 ## 8. Updated project-description clarifications (2026-11-04)
 
 The updated highlighted project description is stored at `docs/Official_Project_Specification.pdf`. Apply these clarifications during implementation and integration:
