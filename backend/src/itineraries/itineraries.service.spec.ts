@@ -7,6 +7,10 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
+import { FlightsModule } from '../flights/flights.module';
+import { FlightsService } from '../flights/flights.service';
 import {
   BOOKING_ACTIVITY,
   CURRENCY_CATALOG,
@@ -46,6 +50,23 @@ const CAIRO = { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' };
 })
 class FakeIntegrationModule {}
 
+/**
+ * ItinerariesModule imports Member 2's and Member 3's modules for the flight
+ * lookup (ITN-26). Nothing here searches flights, and their real modules need
+ * the whole app around them, so these empty stand-ins take their place.
+ */
+@Module({
+  providers: [{ provide: FlightsService, useValue: {} }],
+  exports: [FlightsService],
+})
+class StubFlightsModule {}
+
+@Module({
+  providers: [{ provide: FlightBookingsService, useValue: {} }],
+  exports: [FlightBookingsService],
+})
+class StubFlightBookingsModule {}
+
 // A real database, because hide/unhide depend on how MongoDB counts matches and
 // the schema rules run in Mongoose validation (same approach as HotelsService).
 describe('ItinerariesService', () => {
@@ -73,7 +94,12 @@ describe('ItinerariesService', () => {
         listCurrencies: async () => ['EGP', 'USD'],
         listCountries: async () => [EGYPT],
         listCities: async () => [CAIRO],
+        findAirportsByCity: async () => [],
       })
+      .overrideModule(FlightsModule)
+      .useModule(StubFlightsModule)
+      .overrideModule(FlightBookingsModule)
+      .useModule(StubFlightBookingsModule)
       .compile();
     service = moduleRef.get(ItinerariesService);
     itineraries = moduleRef.get(getModelToken(Itinerary.name));
