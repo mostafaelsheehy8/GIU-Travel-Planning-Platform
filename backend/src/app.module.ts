@@ -4,6 +4,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
+import { BlogModule } from './blog/blog.module';
+import { ModerationModule } from './moderation/moderation.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
@@ -41,6 +43,8 @@ import { UsersModule } from './users/users.module';
     HotelBookingsModule,
     ItinerariesModule,
     PaymentsModule,
+    BlogModule,
+    ModerationModule,
   ],
 })
 export class AppModule {}
