@@ -562,6 +562,147 @@ How the output was used:
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
 Date: 2026-11-08
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-01 to BLG-09
+
+Prompt:
+Asked Claude Code to turn my Member 8 requirements into a traceability
+plan, then build the blog module step by step: posts (Draft and
+Published), ownership rules, public browsing with a tag filter,
+comments, likes, tags and keyword search, with unit and e2e tests.
+
+How the output was used:
+- Built the posts, comments, likes, tags and search API in the blog
+  module, with the Draft/Published lifecycle, edit and delete by the
+  author only, and counts kept consistent.
+- Visibility rules: drafts are only for their author, hidden posts for
+  the author and admins, posts of deactivated authors are hidden
+  (their comments show "Deleted user"), suspended authors stay visible.
+- Limits that the workbook does not give (title 150, body 20,000,
+  excerpt 150, keyword 100) were kept as named constants and recorded
+  as open questions for the team, not as agreed rules.
+- Wrote end-to-end tests for posts, browsing, search, comments and
+  likes (like twice gives 409, unlike without a like gives 404).
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-10
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-12, GEN-09, GEN-10, GEN-05
+
+Prompt:
+Asked Claude Code to move the blog lists to the shared pagination
+helpers, then build the public author page, and then reports and admin
+content moderation without waiting for the other members' code.
+
+How the output was used:
+- Replaced my own paging code with the shared pagination helpers.
+- Built the public author page (name, join date, published posts and
+  public itineraries). Itineraries came through a port, because
+  Member 7's code was not on develop yet.
+- Built reports (a reason, once per user per item), the admin report
+  list, dismiss, hide and delete, and direct hide and delete routes.
+  Hide and delete write an audit entry through the shared audit port.
+- Reviews and itineraries were reached through ports with temporary
+  stubs that answered 501, so nothing was guessed.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-11
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-12, GEN-09, GEN-10
+
+Prompt:
+After Members 5 and 7 pushed their services, asked Claude Code to
+connect their real services to my ports and replace the stubs, and to
+update the tests.
+
+How the output was used:
+- Connected ItinerariesService for the author page and for itinerary
+  moderation, and HotelReviewsService for review moderation, with a
+  small adapter that turns their service into a moderation target.
+- Replaced the two e2e tests that expected 501 with tests that give 404
+  for a review or itinerary that does not exist.
+- Noted that a hidden review can still be reported, because the
+  reviews service has no isPublic check; recorded it as a question for
+  Member 5.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-12
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-01 to BLG-09, BLG-12, GEN-09, GEN-10
+
+Prompt:
+Asked Claude Code to guide me through merging develop into my branch,
+opening the pull request, and writing my decisions for the Jira
+planning subtasks GPS-41 to GPS-44 in API-CONTRACTS.md.
+
+How the output was used:
+- Merged develop into my branch and resolved the conflict in the shared
+  app.module.ts by keeping every member's module once.
+- Pushed the branch and opened PR #42. Added the connection string only
+  to my local .env, which is ignored by git.
+- Added a "Member 8" section to API-CONTRACTS.md (PR #43): posts and
+  public browsing, search, comments, likes and tags, reports and
+  content moderation, and the open questions.
+- Checked the limits and messages in the section against the code.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-13
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-01 to BLG-09, BLG-12, GEN-09, GEN-10
+
+Prompt:
+Asked Claude Code to close two gaps before review: check what Swagger
+shows for my routes, and test moderation of a real itinerary end to
+end.
+
+How the output was used:
+- Added a Swagger test for every blog and moderation route (21 tests).
+  It found that four moderation routes still documented a 501
+  response, so I removed it from the decorators.
+- Added an e2e test that reports, hides and deletes a real itinerary
+  through Member 7's service, with the audit entries and the owner
+  still seeing a hidden itinerary.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-15
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-12, GEN-09, GEN-10
+
+Prompt:
+After Mostafa's review of PR #42, asked Claude Code to remove the
+temporary "not connected" stubs and to write my AI_PROMPTS.txt entries.
+
+How the output was used:
+- Removed itinerariesNotConnected, reviewModerationNotConnected and
+  itineraryModerationNotConnected, their comments and the tests that
+  only covered them. Checked that nothing else used them.
+- Wrote these entries from my commit history, one per working day.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-16
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Fable 5.2)
+Related Requirement: ACC-09, ACC-12, ACC-13, ACC-15, ACC-17
+
+Prompt:
+Asked Claude Code to check which Member 1 routes still list a 501 error
+in Swagger now that every integration is bound to the real modules, and
+to remove the ones that can no longer happen.
+
+How the output was used:
+- Removed the 501 entry from six routes in the admin and users
+  controllers, after checking that none of their ports can throw 501.
+- Updated one line in MEMBER_1_TRACEABILITY.md to match.
+- Claude Code ran the tests; I reviewed the changes and the results
+  before the commit.
+================================================
+Date: 2026-11-08
 Student: Baraa Tantawy (Member 7)
 Tool: Claude Code (Claude Fable 5.2 and Opus 5.5)
 Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-20; isPublic and the moderation methods for Member 8 (GEN-09, GEN-10)

@@ -184,3 +184,80 @@ describe('FlightBookingsService cancellation', () => {
     );
   });
 });
+
+describe('FlightBookingsService admin date filtering', () => {
+  it('filters round trips by outbound date and returns one row with both legs', async () => {
+    const userId = new Types.ObjectId();
+    const providerId = new Types.ObjectId().toString();
+    const groupOutsideRange = 'outside-range';
+    const groupInsideRange = 'inside-range';
+    const bookingDocument = (
+      groupId: string,
+      outboundDate: string,
+    ): Record<string, unknown> =>
+      ({
+        _id: new Types.ObjectId(),
+        roundTripGroupId: groupId,
+        reference: `REF-${groupId}`,
+        userId,
+        providerId,
+        status: 'Confirmed',
+        totalAmount: 100,
+        currency: 'USD',
+        datesStart: new Date(`${outboundDate}T10:00:00.000Z`),
+        datesEnd: new Date(`${outboundDate}T12:00:00.000Z`),
+      }) as Record<string, unknown>;
+    const outsideOutbound = bookingDocument(groupOutsideRange, '2026-12-01');
+    const outsideReturn = {
+      ...bookingDocument(groupOutsideRange, '2026-12-10'),
+      datesStart: new Date('2026-12-10T10:00:00.000Z'),
+      datesEnd: new Date('2026-12-10T12:00:00.000Z'),
+    };
+    const insideOutbound = bookingDocument(groupInsideRange, '2026-12-05');
+    const insideReturn = {
+      ...bookingDocument(groupInsideRange, '2026-12-10'),
+      datesStart: new Date('2026-12-10T10:00:00.000Z'),
+      datesEnd: new Date('2026-12-10T12:00:00.000Z'),
+    };
+    const model = {
+      find: jest.fn().mockReturnValue({
+        sort: jest
+          .fn()
+          .mockResolvedValue([
+            outsideReturn,
+            insideReturn,
+            insideOutbound,
+            outsideOutbound,
+          ]),
+      }),
+    };
+    const service = new FlightBookingsService(
+      model as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await service.listAdmin({
+      page: 1,
+      pageSize: 10,
+      from: new Date('2026-12-04T00:00:00.000Z'),
+      to: new Date('2026-12-11T00:00:00.000Z'),
+    });
+
+    expect(result.total).toBe(1);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      reference: `REF-${groupInsideRange}`,
+      amount: { value: 200, currency: 'USD' },
+      dates: {
+        start: new Date('2026-12-05T10:00:00.000Z'),
+        end: new Date('2026-12-10T12:00:00.000Z'),
+      },
+    });
+  });
+});

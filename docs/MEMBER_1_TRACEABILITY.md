@@ -29,4 +29,4 @@ Test files: `backend/test/auth.e2e-spec.ts` (auth), `backend/test/users-admin.e2
 
 ## Until other modules integrate
 
-Every Member 1 integration point is now bound to the real modules. The ACC-12 check and the ACC-17 list combine Member 3's flight sources and Member 5's hotel sources in `backend/src/integration/booking-sources.adapter.ts`, wired in `integration.module.ts`. If a source fails, the ACC-12 check returns 501 instead of answering "no bookings", unless another source already found an upcoming booking.
+Every Member 1 integration point is now bound to the real modules. The ACC-12 check and the ACC-17 list combine Member 3's flight sources and Member 5's hotel sources in `backend/src/integration/booking-sources.adapter.ts`, wired in `integration.module.ts`. No Member 1 route returns 501 any more, so 501 is no longer listed in their Swagger errors. If a source fails, the ACC-12 check fails with that error instead of answering "no bookings", unless another source already found an upcoming booking.
