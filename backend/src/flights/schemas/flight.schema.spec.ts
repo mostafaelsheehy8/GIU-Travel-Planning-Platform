@@ -8,6 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { CabinClass, FlightStatus } from '../flight.enums';
 import { FlightsModule } from '../flights.module';
+import { FlightBookingsService } from '../../flight-bookings/flight-bookings.service';
 import { NotifierTestModule } from '../../../test/flights/notifier-test.module';
 import { cabinData, flightData } from '../../../test/flights/fixtures';
 import { Flight } from './flight.schema';
@@ -27,7 +28,10 @@ describe('Flight and Cabin schemas (FLT-03, FLT-04, FLT-30)', () => {
         NotifierTestModule,
         FlightsModule,
       ],
-    }).compile();
+    })
+      .overrideProvider(FlightBookingsService)
+      .useValue({})
+      .compile();
     flights = moduleRef.get(getModelToken(Flight.name));
     await flights.init();
   }, 120_000);

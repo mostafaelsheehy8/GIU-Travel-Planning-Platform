@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { HotelsService } from '../hotels/hotels.service';
 import { RoomsService } from '../hotels/rooms.service';
+import { RoomDocument } from '../hotels/schemas/room.schema';
 import {
   CatalogHotel,
   CatalogHotelProfile,
   CatalogPolicy,
   CatalogRoom,
+  CatalogSearchHotel,
   HotelCatalog,
 } from './hotel-catalog.port';
 
@@ -61,26 +63,29 @@ export class HotelCatalogAdapter implements HotelCatalog {
     };
   }
 
+  /** HTL-11: active hotels in one city or one country. */
+  async findSearchableHotels(filter: {
+    cityId?: string;
+    countryCode?: string;
+  }): Promise<CatalogSearchHotel[]> {
+    const hotels = await this.hotels.findSearchableHotels(filter);
+    return hotels.map((hotel) => ({
+      id: hotel.id,
+      name: hotel.name,
+      starClass: hotel.starClass,
+      cityId: hotel.cityId,
+      countryCode: hotel.countryCode,
+    }));
+  }
+
   /** The hotel's active rooms (Member 4 leaves inactive rooms out). */
   async findRooms(hotelId: string): Promise<CatalogRoom[]> {
-    const rooms = await this.rooms.findRooms(hotelId);
-    return rooms.map((room) => ({
-      id: room.id,
-      hotelId: room.hotelId.toString(),
-      name: room.name,
-      type: room.type,
-      beds: room.beds,
-      maxOccupancy: room.maxOccupancy,
-      pricePerNight: room.pricePerNight,
-      availability: room.availability.map(({ startDate, endDate }) => ({
-        startDate,
-        endDate,
-      })),
-      blocks: room.blocks.map(({ startDate, endDate }) => ({
-        startDate,
-        endDate,
-      })),
-    }));
+    return toCatalogRooms(await this.rooms.findRooms(hotelId));
+  }
+
+  /** HTL-11: the active rooms of many hotels, in one query. */
+  async findRoomsForHotels(hotelIds: string[]): Promise<CatalogRoom[]> {
+    return toCatalogRooms(await this.rooms.findRoomsForHotels(hotelIds));
   }
 
   /**
@@ -98,4 +103,24 @@ export class HotelCatalogAdapter implements HotelCatalog {
       })),
     };
   }
+}
+
+function toCatalogRooms(rooms: RoomDocument[]): CatalogRoom[] {
+  return rooms.map((room) => ({
+    id: room.id,
+    hotelId: room.hotelId.toString(),
+    name: room.name,
+    type: room.type,
+    beds: room.beds,
+    maxOccupancy: room.maxOccupancy,
+    pricePerNight: room.pricePerNight,
+    availability: room.availability.map(({ startDate, endDate }) => ({
+      startDate,
+      endDate,
+    })),
+    blocks: room.blocks.map(({ startDate, endDate }) => ({
+      startDate,
+      endDate,
+    })),
+  }));
 }

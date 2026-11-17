@@ -4,7 +4,6 @@ import {
   Inject,
   Injectable,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
@@ -62,8 +61,8 @@ export class HotelReservationsService {
     private readonly locks: RoomLocksService,
     private readonly providerStatus: ProviderStatusService,
     @Inject(HOTEL_CATALOG) private readonly catalog: HotelCatalog,
-    // Member 6 registers REFUNDS; until then details show no refund.
-    @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
+    // Member 6's refunds (PAY-03), registered in IntegrationModule.
+    @Inject(REFUNDS) private readonly refunds: Refunds,
   ) {}
 
   /**
@@ -177,7 +176,7 @@ export class HotelReservationsService {
     const reservation = await this.findOwned(userId, reservationId, now);
     // PAY-03: a cancelled reservation shows its refund (Member 6's REFUNDS).
     const refund =
-      reservation.status === 'Cancelled' && this.refunds
+      reservation.status === 'Cancelled'
         ? await this.refunds.findForBooking('hotel', reservation.id)
         : null;
     return toHotelReservationDto(reservation, refund);

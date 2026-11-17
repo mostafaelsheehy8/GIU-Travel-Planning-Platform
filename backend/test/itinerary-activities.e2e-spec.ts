@@ -117,6 +117,7 @@ describe('Itineraries: activities (ITN-10)', () => {
         description: 'Guided tour',
         time: null,
         cost: null,
+        images: [],
       });
     });
 

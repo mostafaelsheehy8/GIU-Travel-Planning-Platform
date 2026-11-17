@@ -54,7 +54,6 @@ export class AdminReportsController {
     403: NOT_ADMIN,
     404: 'Report not found, or its content no longer exists',
     409: 'The report was already resolved',
-    501: 'Reviews or itineraries are not connected yet',
   })
   resolve(
     @CurrentUser() admin: AuthenticatedUser,

@@ -46,7 +46,23 @@ export interface CatalogHotelProfile extends CatalogHotel {
   policy: CatalogPolicy;
 }
 
+/** HTL-11: an active hotel as search needs it. */
+export interface CatalogSearchHotel {
+  id: string;
+  name: string;
+  starClass: number;
+  cityId: string;
+  countryCode: string;
+}
+
 export interface HotelCatalog {
+  /** HTL-11: active hotels in one city or one country. */
+  findSearchableHotels(filter: {
+    cityId?: string;
+    countryCode?: string;
+  }): Promise<CatalogSearchHotel[]>;
+  /** HTL-11: the active rooms of many hotels, in one query. */
+  findRoomsForHotels(hotelIds: string[]): Promise<CatalogRoom[]>;
   /** The hotel, including deactivated ones, or null. */
   findById(hotelId: string): Promise<CatalogHotel | null>;
   /** The full profile, including a deactivated hotel's, or null. */

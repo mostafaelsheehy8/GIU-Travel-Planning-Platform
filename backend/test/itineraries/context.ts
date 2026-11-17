@@ -14,8 +14,19 @@ import {
   PROVIDER_DIRECTORY,
 } from '../../src/integration/integration.ports';
 import {
+  FX_RATES_CLIENT,
+  LatestRates,
+} from '../../src/itineraries/fx/fx-rates.client';
+import {
+  FlightSearchPageDto,
+  FlightSearchResponseDto,
+} from '../../src/flights/dto/flight-search-response.dto';
+import {
+  AirportRef,
   CityRef,
   CountryRef,
+  FLIGHT_SEARCH,
+  ItineraryFlightQuery,
   REFERENCE_LOOKUP,
 } from '../../src/itineraries/itineraries.ports';
 import { UsersService } from '../../src/users/users.service';
@@ -40,6 +51,44 @@ export const CITIES: Record<string, CityRef> = {
   paris: { cityId: 'paris', name: 'Paris', countryCode: 'FR' },
 };
 
+/**
+ * Airports per city for tests (ITN-26). Cairo and Dubai have their one
+ * official airport. London is given two, to test "any airport in the city";
+ * Paris is given none, to test a city with no airport.
+ */
+export const AIRPORTS: Record<string, AirportRef[]> = {
+  cairo: [{ iataCode: 'CAI', name: 'Cairo International Airport' }],
+  dubai: [{ iataCode: 'DXB', name: 'Dubai International Airport' }],
+  london: [
+    { iataCode: 'LGW', name: 'Gatwick Airport' },
+    { iataCode: 'LHR', name: 'Heathrow Airport' },
+  ],
+  paris: [],
+};
+
+/** One empty page of flight search results, in Member 2's shape. */
+export const emptyFlightPage = (page = 1): FlightSearchPageDto => ({
+  data: [],
+  page,
+  pageSize: 10,
+  total: 0,
+  totalPages: 0,
+});
+
+/**
+ * Fixed exchange rates for tests, as units per 1 USD. Round numbers, so the
+ * expected results can be worked out by hand: 1 USD = 50 EGP = 0.8 EUR.
+ */
+export const TEST_RATES: Record<string, number> = {
+  USD: 1,
+  EGP: 50,
+  EUR: 0.8,
+  GBP: 0.75,
+  JPY: 150,
+  AED: 3.6725,
+  SAR: 3.75,
+};
+
 export function createItineraryFakes() {
   return {
     reference: {
@@ -49,6 +98,37 @@ export function createItineraryFakes() {
       ),
       findCity: jest.fn(
         async (id: string): Promise<CityRef | null> => CITIES[id] ?? null,
+      ),
+      listCurrencies: jest.fn(async () => Object.keys(TEST_RATES).sort()),
+      listCountries: jest.fn(async () => Object.values(COUNTRIES)),
+      listCities: jest.fn(async () => Object.values(CITIES)),
+      findAirportsByCity: jest.fn(
+        async (cityId: string): Promise<AirportRef[]> => AIRPORTS[cityId] ?? [],
+      ),
+    },
+    /**
+     * Stands in for Member 2's flight search (ITN-26). By default it finds no
+     * flights: an empty outbound page, and an empty return page for a round
+     * trip. A test that needs flights sets its own result.
+     */
+    flights: {
+      search: jest.fn(
+        async (
+          query: ItineraryFlightQuery,
+        ): Promise<FlightSearchResponseDto> => ({
+          outbound: emptyFlightPage(query.page),
+          ...(query.returnDate !== undefined && {
+            return: emptyFlightPage(query.page),
+          }),
+        }),
+      ),
+    },
+    /** Stands in for FXRatesAPI, so no test calls the network (ITN-18). */
+    fx: {
+      fetchLatest: jest.fn(
+        async (_base: string, _currencies: string[]): Promise<LatestRates> => ({
+          rates: { ...TEST_RATES },
+        }),
       ),
     },
   };
@@ -80,6 +160,10 @@ export async function createItinerariesTestContext(): Promise<ItinerariesTestCon
     .useValue(fakes.audit)
     .overrideProvider(REFERENCE_LOOKUP)
     .useValue(itineraryFakes.reference)
+    .overrideProvider(FX_RATES_CLIENT)
+    .useValue(itineraryFakes.fx)
+    .overrideProvider(FLIGHT_SEARCH)
+    .useValue(itineraryFakes.flights)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: false, rawBody: true });

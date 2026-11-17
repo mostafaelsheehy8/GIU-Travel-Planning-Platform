@@ -22,7 +22,7 @@ import {
 } from '../schemas/itinerary.schema';
 
 /** "YYYY-MM-DD", a real calendar date. Past dates are allowed (team decision). */
-function IsCalendarDate(options?: ValidationOptions) {
+export function IsCalendarDate(options?: ValidationOptions) {
   return ValidateBy(
     {
       name: 'isCalendarDate',

@@ -19,12 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import {
-  ApiErrors,
-  NOT_ADMIN,
-  NOT_INTEGRATED,
-  NOT_LOGGED_IN,
-} from '../common/api-errors';
+import { ApiErrors, NOT_ADMIN, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { CurrentUserDto, toCurrentUser } from '../users/dto/current-user.dto';
 import { ProviderType, Role } from '../users/user.enums';
@@ -54,7 +49,6 @@ export class AdminController {
     403: NOT_ADMIN,
     404: 'The hotel or airline does not exist',
     409: 'Email is already registered',
-    501: NOT_INTEGRATED,
   })
   async createModerator(
     @Body() dto: CreateModeratorDto,
@@ -139,7 +133,6 @@ export class AdminController {
     403: NOT_ADMIN,
     404: 'The hotel or airline does not exist',
     409: 'Already deactivated',
-    501: NOT_INTEGRATED,
   })
   deactivateProvider(
     @CurrentUser() actor: AuthenticatedUser,
@@ -160,7 +153,6 @@ export class AdminController {
     403: NOT_ADMIN,
     404: 'The hotel or airline does not exist',
     409: 'Already active',
-    501: NOT_INTEGRATED,
   })
   reactivateProvider(
     @CurrentUser() actor: AuthenticatedUser,
@@ -177,7 +169,6 @@ export class AdminController {
     400: 'Invalid filter or date range',
     401: NOT_LOGGED_IN,
     403: NOT_ADMIN,
-    501: NOT_INTEGRATED,
   })
   listBookings(
     @Query() query: ListBookingsQueryDto,

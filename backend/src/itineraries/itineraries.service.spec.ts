@@ -7,14 +7,20 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
+import { FlightsModule } from '../flights/flights.module';
+import { FlightsService } from '../flights/flights.service';
 import {
   BOOKING_ACTIVITY,
   CURRENCY_CATALOG,
 } from '../integration/integration.ports';
+import { UploadsService } from '../uploads/uploads.service';
 import { DELETED_USER_NAME } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
 import { ItinerariesModule } from './itineraries.module';
+import { REFERENCE_LOOKUP } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { Activity } from './schemas/activity.schema';
 import {
@@ -23,7 +29,13 @@ import {
   MAX_ITINERARY_DAYS,
 } from './schemas/itinerary.schema';
 
-/** UsersService needs these global tokens; the app gets them from IntegrationModule. */
+const EGYPT = { code: 'EG', name: 'Egypt' };
+const CAIRO = { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' };
+
+/**
+ * UsersService needs these global tokens, and the itinerary services need
+ * UploadsService; the app gets them all from the global IntegrationModule.
+ */
 @Global()
 @Module({
   providers: [
@@ -32,10 +44,28 @@ import {
       provide: BOOKING_ACTIVITY,
       useValue: { hasUpcomingConfirmedBookings: async () => false },
     },
+    UploadsService,
   ],
-  exports: [CURRENCY_CATALOG, BOOKING_ACTIVITY],
+  exports: [CURRENCY_CATALOG, BOOKING_ACTIVITY, UploadsService],
 })
 class FakeIntegrationModule {}
+
+/**
+ * ItinerariesModule imports Member 2's and Member 3's modules for the flight
+ * lookup (ITN-26). Nothing here searches flights, and their real modules need
+ * the whole app around them, so these empty stand-ins take their place.
+ */
+@Module({
+  providers: [{ provide: FlightsService, useValue: {} }],
+  exports: [FlightsService],
+})
+class StubFlightsModule {}
+
+@Module({
+  providers: [{ provide: FlightBookingsService, useValue: {} }],
+  exports: [FlightBookingsService],
+})
+class StubFlightBookingsModule {}
 
 // A real database, because hide/unhide depend on how MongoDB counts matches and
 // the schema rules run in Mongoose validation (same approach as HotelsService).
@@ -55,7 +85,22 @@ describe('ItinerariesService', () => {
         FakeIntegrationModule,
         ItinerariesModule,
       ],
-    }).compile();
+    })
+      // The reference data is Member 6's; these tests supply the two rows used.
+      .overrideProvider(REFERENCE_LOOKUP)
+      .useValue({
+        findCountry: async () => EGYPT,
+        findCity: async () => CAIRO,
+        listCurrencies: async () => ['EGP', 'USD'],
+        listCountries: async () => [EGYPT],
+        listCities: async () => [CAIRO],
+        findAirportsByCity: async () => [],
+      })
+      .overrideModule(FlightsModule)
+      .useModule(StubFlightsModule)
+      .overrideModule(FlightBookingsModule)
+      .useModule(StubFlightBookingsModule)
+      .compile();
     service = moduleRef.get(ItinerariesService);
     itineraries = moduleRef.get(getModelToken(Itinerary.name));
     users = moduleRef.get(getModelToken(User.name));
@@ -381,11 +426,16 @@ describe('ItinerariesService', () => {
         id: older.id,
         title: 'Older',
         countryCodes: ['EG'],
+        // ITN-21: names for readers; two days in Cairo are one city.
+        countries: [{ code: 'EG', name: 'Egypt' }],
+        cities: [{ cityId: 'cairo', name: 'Cairo' }],
         startDate: '2026-12-20',
         dayCount: 2,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         author: { id: owner.id, name: 'Baraa' },
       });
+      // An itinerary with no days has no cities.
+      expect(result.data[0].cities).toEqual([]);
     });
 
     it('never returns the author email', async () => {

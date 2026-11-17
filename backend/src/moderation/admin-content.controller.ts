@@ -43,7 +43,6 @@ export class AdminContentController {
     403: NOT_ADMIN,
     404: 'The content does not exist',
     409: 'The content is already hidden',
-    501: 'Reviews or itineraries are not connected yet',
   })
   async hide(
     @CurrentUser() admin: AuthenticatedUser,
@@ -70,7 +69,6 @@ export class AdminContentController {
     401: NOT_LOGGED_IN,
     403: NOT_ADMIN,
     404: 'The content does not exist',
-    501: 'Reviews or itineraries are not connected yet',
   })
   delete(
     @CurrentUser() admin: AuthenticatedUser,

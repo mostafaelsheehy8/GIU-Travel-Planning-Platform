@@ -8,6 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { AirlinesService } from './airlines.service';
 import { FlightsModule } from './flights.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { NotifierTestModule } from '../../test/flights/notifier-test.module';
 import { Airline } from './schemas/airline.schema';
 
@@ -27,7 +28,10 @@ describe('AirlinesService', () => {
         NotifierTestModule,
         FlightsModule,
       ],
-    }).compile();
+    })
+      .overrideProvider(FlightBookingsService)
+      .useValue({})
+      .compile();
     service = moduleRef.get(AirlinesService);
     airlines = moduleRef.get(getModelToken(Airline.name));
     await airlines.init();
