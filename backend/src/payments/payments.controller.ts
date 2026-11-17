@@ -25,7 +25,7 @@ import {
   Public,
   Roles,
 } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
 import {
@@ -69,7 +69,6 @@ export class PaymentsController {
     409:
       'Not awaiting payment, hold expired, policies not accepted, provider ' +
       'deactivated, or a payment already started',
-    501: NOT_INTEGRATED,
     503: 'Stripe is not configured',
   })
   create(
@@ -119,7 +118,6 @@ export class PaymentsController {
     403: NOT_YOURS,
     404: 'Payment not found, or the airline or hotel does not exist',
     409: 'Already paid, hold expired, cancelled, or provider deactivated',
-    501: NOT_INTEGRATED,
     503: 'Stripe is not configured',
   })
   retry(
