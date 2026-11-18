@@ -6,7 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { Role } from '../users/user.enums';
 import {
   AcceptPoliciesDto,
@@ -35,7 +35,6 @@ export class PoliciesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Booking not found',
-    501: NOT_INTEGRATED,
   })
   getPolicies(
     @CurrentUser() user: AuthenticatedUser,
@@ -59,7 +58,6 @@ export class PoliciesController {
     403: NOT_OWNER,
     404: 'Booking not found',
     409: 'The booking is not awaiting payment, or its hold has expired',
-    501: NOT_INTEGRATED,
   })
   acceptPolicies(
     @CurrentUser() user: AuthenticatedUser,

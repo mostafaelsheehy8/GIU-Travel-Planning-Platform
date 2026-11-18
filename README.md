@@ -92,7 +92,7 @@ Other modules should follow the authentication contract in [`docs/api/API-CONTRA
 | `uploads/` | GEN-08 | JPG/PNG images, 5 MB each, served at `/uploads` |
 | `common/`, `integration/` | GEN-05 and shared | Pagination, error docs, currency (USD, integer cents), ports between modules |
 
-The endpoints, payment flow and how other modules use these services are in the Member 6 section of [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md). Routes that need a flight booking or hotel reservation return 501 until Members 3 and 5 connect their modules.
+The endpoints, payment flow and how other modules use these services are in the Member 6 section of [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
 
 Environment variables used: `STRIPE_SECRET_KEY` (test mode `sk_test_...`), `STRIPE_WEBHOOK_SECRET` and `UPLOAD_DIR`. Uploaded images go in `backend/uploads/` by default, which git ignores.
 

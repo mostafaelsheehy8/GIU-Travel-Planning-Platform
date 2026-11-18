@@ -427,17 +427,17 @@ The photo routes use Member 6's upload service (field `images`, at most 5 per ho
 
 ### Contract for other modules (Member 6)
 
-Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audit log, reference data, uploads and the shared helpers below. Until Members 3 and 5 connect their booking modules, routes that need a booking return **501**.
+Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audit log, reference data, uploads and the shared helpers below.
 
 **Endpoints**
 
 | Method | Endpoint | Who | Requirement | Main errors |
 |---|---|---|---|---|
-| GET | `/api/bookings/:type/:id/policies` | USER, owner | PAY-02 | 400, 401, 403, 404, 501 |
-| POST | `/api/bookings/:type/:id/accept-policies` | USER, owner | PAY-02 | 400 (`accepted` not `true`), 401, 403, 404, 409, 501 |
-| POST | `/api/payments` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 501, 503 |
+| GET | `/api/bookings/:type/:id/policies` | USER, owner | PAY-02 | 400, 401, 403, 404 |
+| POST | `/api/bookings/:type/:id/accept-policies` | USER, owner | PAY-02 | 400 (`accepted` not `true`), 401, 403, 404, 409 |
+| POST | `/api/payments` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 503 |
 | POST | `/api/payments/webhook` | Stripe only (public) | PAY-01 | 400 (bad signature), 503 |
-| POST | `/api/payments/:id/retry` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 501, 503 |
+| POST | `/api/payments/:id/retry` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 503 |
 | GET | `/api/payments/:id` | USER, owner | PAY-01 | 400, 401, 403, 404 |
 | GET | `/api/refunds/:id` | USER, owner | PAY-03 | 400, 401, 403, 404 |
 | GET | `/api/notifications?page=` | Logged in | GEN-01 | 400, 401 |
