@@ -78,7 +78,6 @@ export class FlightBookingsController {
     401: NOT_LOGGED_IN,
     404: 'Flight booking not found',
     409: 'The booking cannot be cancelled',
-    501: 'Refund or notification integration is not available',
   })
   async cancel(
     @Param('id') id: string,

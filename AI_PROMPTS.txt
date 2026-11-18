@@ -321,6 +321,25 @@ How the output was used:
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
 
+Date: 2026-11-18
+Student: Ali Issa
+Tool: Copilot SDK in VS Code
+Related Requirement: FLT-29
+
+Prompt:
+Implement FLT-29 airline-moderator booking listing and passenger CSV export
+in FlightBookingsService, remove the stale refund Swagger 501, add tests,
+and validate against the latest develop.
+
+How the output was used:
+- Added service-level airline booking rows, seat availability by cabin,
+  ownership enforcement, and escaped passenger CSV output.
+- Added focused unit tests for booking mapping and CSV escaping.
+- Removed the obsolete 501 Swagger error and ran lint, typecheck, Prettier,
+  and the focused service test suite.
+- The /api/flights controller routes remain with Kareem as the owning member.
+================================================
+
 ================================================
 Date: 2026-11-10
 Student: Mostafa Ayman (Member 4)

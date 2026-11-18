@@ -25,7 +25,8 @@ import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { ProviderStatusService } from '../integration/provider-status.service';
 import { ProviderType } from '../users/user.enums';
 import { FlightsService } from '../flights/flights.service';
-import { AirlinesService } from '../flights/airlines.service';
+import { AirlineActor, AirlinesService } from '../flights/airlines.service';
+import { assertProviderModeratorOrThrow } from '../auth/ownership';
 import { daysRemaining, refundPercent } from '../flights/flight-policy';
 import { SeatInventoryService } from './seat-inventory.service';
 import { FlightBooking, FlightBookingDocument } from './flight-booking.schema';
@@ -56,6 +57,19 @@ export interface CreateFlightBookingInput {
 }
 
 export type BookingGroup = 'Upcoming' | 'Past' | 'Cancelled';
+
+export interface AirlineFlightBookingRow {
+  reference: string | null;
+  passengerNames: string[];
+  cabin: string;
+  seats: number;
+  status: 'Confirmed' | 'Cancelled';
+}
+
+export interface AirlineFlightBookingsView {
+  bookings: AirlineFlightBookingRow[];
+  seatsRemainingByCabin: Record<string, number>;
+}
 
 @Injectable()
 export class FlightBookingsService implements PaymentTarget, BookingsPort {
@@ -92,6 +106,73 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
 
   seatsNeeded(passengers: PassengerCounts): number {
     return passengers.adults + (passengers.children ?? 0);
+  }
+
+  async listForAirline(
+    actor: AirlineActor,
+    flightId: string,
+  ): Promise<AirlineFlightBookingsView> {
+    const flight = await this.flights.findDetails(flightId);
+    assertProviderModeratorOrThrow(
+      actor,
+      ProviderType.AIRLINE,
+      flight.airline.id,
+    );
+
+    const bookings = await this.bookings.find({
+      'segments.flightId': new Types.ObjectId(flightId),
+      status: { $in: ['Confirmed', 'Cancelled'] },
+    });
+    const cabins = new Map(flight.cabins.map((cabin) => [cabin.id, cabin]));
+    const rows = bookings.map((booking) => {
+      const segment = booking.segments.find(
+        (candidate) => candidate.flightId.toString() === flightId,
+      );
+      const cabin = segment
+        ? cabins.get(segment.cabinId.toString())
+        : undefined;
+      return {
+        reference: booking.reference,
+        passengerNames: booking.passengers.map(
+          (passenger) => passenger.fullName,
+        ),
+        cabin: cabin?.class ?? segment?.cabinId.toString() ?? 'Unknown',
+        seats: segment?.seatsBooked ?? 0,
+        status: booking.status as 'Confirmed' | 'Cancelled',
+      };
+    });
+
+    return {
+      bookings: rows,
+      seatsRemainingByCabin: Object.fromEntries(
+        flight.cabins.map((cabin) => [cabin.class, cabin.seatsAvailable]),
+      ),
+    };
+  }
+
+  async exportPassengersForAirline(
+    actor: AirlineActor,
+    flightId: string,
+  ): Promise<string> {
+    const view = await this.listForAirline(actor, flightId);
+    const rows = [['reference', 'passengerName', 'cabin', 'status']];
+    for (const booking of view.bookings) {
+      for (const passengerName of booking.passengerNames) {
+        rows.push([
+          booking.reference ?? '',
+          passengerName,
+          booking.cabin,
+          booking.status,
+        ]);
+      }
+    }
+    return rows
+      .map((row) => row.map((value) => this.escapeCsv(value)).join(','))
+      .join('\r\n');
+  }
+
+  private escapeCsv(value: string): string {
+    return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
   }
 
   async createPendingForUser(
