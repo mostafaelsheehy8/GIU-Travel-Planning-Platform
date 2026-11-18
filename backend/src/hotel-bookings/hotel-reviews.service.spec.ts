@@ -496,6 +496,38 @@ describe('HotelReviewsService (HTL-23, HTL-24, GEN-10)', () => {
     };
     const unknownId = new Types.ObjectId().toHexString();
 
+    it('isPublic: true only while a user can see it (GEN-09: hidden ones cannot be reported)', async () => {
+      const id = await posted();
+
+      expect(await service.isPublic(id)).toBe(true);
+      await service.hide(id);
+      expect(await service.isPublic(id)).toBe(false);
+      // exists() stays true, so moderation can still unhide or delete it.
+      expect(await service.exists(id)).toBe(true);
+      await service.unhide(id);
+      expect(await service.isPublic(id)).toBe(true);
+      await service.delete(id);
+      expect(await service.isPublic(id)).toBe(false);
+      expect(await service.isPublic(unknownId)).toBe(false);
+      expect(await service.isPublic('not-an-id')).toBe(false);
+    });
+
+    it('isPublic agrees with the public list for every review', async () => {
+      const shown = await posted();
+      const hidden = await posted();
+      const deleted = await posted();
+      await service.hide(hidden);
+      await service.delete(deleted);
+
+      const listed = (await service.listForHotel(hotelId, 1)).data.map(
+        (r) => r.id,
+      );
+
+      for (const id of [shown, hidden, deleted]) {
+        expect(await service.isPublic(id)).toBe(listed.includes(id));
+      }
+    });
+
     it('exists: true even when hidden, false once deleted or unknown', async () => {
       const id = await posted();
 

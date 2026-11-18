@@ -576,7 +576,7 @@ The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `
 | `ReservationInventoryService` | Member 4, bound to `RESERVATION_INVENTORY` | `lockNights`, `unlockNights`, `findOverlapping`, `hasEverBeenReserved`. |
 | `HotelSearchService.search(query)` | Member 4's `GET /hotels/search`, Member 7's ITN-25 | Async, one plain object. `rooms` defaults to 1, `sortBy` to `price`, `order` to `asc`, `page` to 1. |
 | `HotelDetailsService`, `HotelModeratorViewService`, `HotelReviewsService.listForHotel` | Member 4's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews` | Each checks the hotel exists (404 before 403). |
-| `HotelReviewsService.exists / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean`; `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
+| `HotelReviewsService.exists / isPublic / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean` (true even when hidden); `boolean` (true only if not hidden and not deleted, so a hidden review can't be reported); `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
 | `HotelBookingActivitySource`, `HotelAdminBookingsSource` | Member 1's `CombinedBookingActivity` and `CombinedAdminBookings` (ACC-12, ACC-17) | Member 1 swaps his hotel stubs for these. `list` ignores `type` and leaves the user and hotel names empty for Member 1's adapter. |
 
 **What Member 5 uses**: Member 4's `HotelsService` and `RoomsService` (through `HOTEL_CATALOG`), Member 6's `REFUNDS`, `NOTIFIER`, `assertTransition` and `ReferenceDataService` (city and country names), Member 1's `ProviderStatusService`, `assertProviderModeratorOrThrow` and `toPublicAuthor`.
@@ -641,7 +641,7 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 | Decision | Owner | Affected modules |
 |---|---|---|
 | A registered user can report a post, comment, review or itinerary that they can open (`POST /api/reports`), with a required reason of 1 to 500 characters **(default)**. Each user can report an item once; a second report gives 409. An item the user cannot open, or that does not exist, gives 404, so a draft or private itinerary is never revealed. | Member 8 | Members 5, 7 |
-| Reporting a review uses `HotelReviewsService.exists`, because it has no `isPublic`. A hidden review can therefore still be reported. Open question for Member 5. | Member 8 | Member 5 |
+| Reporting a review uses `HotelReviewsService.isPublic`: true only while the review is neither hidden nor deleted by an admin (the same filter as the public list and the average). A hidden review therefore can't be reported and gives 404, like any item the user can't open. Hide, unhide and delete still find it through `exists`. Added by Member 5. | Member 8 | Member 5 |
 | Only admins use the moderation routes (`/api/admin/reports` and `/api/admin/content`). Everyone else gets 403 and guests get 401. | Member 8 | Member 1 |
 | The admin report list shows open reports by default, oldest first, and can be filtered by status and by type. It uses the shared pagination. | Member 8 | |
 | An admin resolves a report with `dismiss`, `hide` or `delete`. Hide and delete also close every other open report about the same item. Resolving a report that is already resolved gives 409. | Member 8 | |
@@ -652,7 +652,6 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 **Open questions for the team**
 
 - The workbook gives no limit for the post title (150 characters), the post body (20,000), the excerpt (150), the search keyword (100) or the report reason (500). Member 8 used these defaults. Confirm or change them.
-- Member 5: can `HotelReviewsService` provide `isPublic`, so that a hidden review can no longer be reported?
 
 ## 8. Updated project-description clarifications (2026-11-04)
 
