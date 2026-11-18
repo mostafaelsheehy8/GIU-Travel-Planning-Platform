@@ -56,9 +56,50 @@ export interface PassengerCounts {
   infants?: number;
 }
 
+/**
+ * FLT-29: the statuses an airline moderator sees. Only bookings that were
+ * paid (they have a reference) are shown; Pending Payment and Expired never
+ * held booked seats (team decision, 2026-11-18).
+ */
+export type FlightBookingViewStatus = 'Confirmed' | 'Completed' | 'Cancelled';
+
+/** FLT-29: one booking on a flight, as its airline moderator sees it. */
+export interface FlightBookingView {
+  id: string;
+  reference: string;
+  status: FlightBookingViewStatus;
+  /** The cabin of this flight's segment (a round trip has one per flight). */
+  cabinId: string;
+  /** Seats this booking has on this flight. */
+  seats: number;
+  passengerNames: string[];
+}
+
+/** FLT-29: one passenger row of the CSV export. */
+export interface FlightPassengerView {
+  reference: string;
+  status: FlightBookingViewStatus;
+  cabinId: string;
+  fullName: string;
+  type: 'adult' | 'child' | 'infant';
+}
+
 export interface BookingsPort {
   /** Any booking in any status: FLT-05 locks the airports once one exists. */
   hasAnyBooking(flightId: string): Promise<boolean>;
+  /**
+   * FLT-29: Confirmed, Completed and Cancelled bookings on the flight, in the
+   * order they were confirmed, with the shared pagination.
+   */
+  listForFlight(
+    flightId: string,
+    page: number,
+  ): Promise<Page<FlightBookingView>>;
+  /**
+   * FLT-29: passengers of the Confirmed and Completed bookings on the flight
+   * (the people who fly), for the CSV export. Same order as listForFlight.
+   */
+  listPassengersForFlight(flightId: string): Promise<FlightPassengerView[]>;
   /** Users with Confirmed bookings, for the FLT-05 schedule-change notice. */
   getConfirmedPassengerUserIds(flightId: string): Promise<string[]>;
   /** FLT-06: cancels bookings, refunds, releases holds, notifies. Idempotent. */

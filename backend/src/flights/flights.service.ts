@@ -34,7 +34,9 @@ import {
   UpdateCabinDto,
   UpdateFlightDto,
 } from './dto/flight.dto';
+import { FlightBookingsResponseDto } from './dto/flight-bookings-view.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
+import { toPassengerCsv } from './passenger-csv';
 import {
   CabinClass,
   FlightSortBy,
@@ -503,6 +505,70 @@ export class FlightsService {
     return toFlightDetails(flight, airline);
   }
 
+  /**
+   * FLT-29: the bookings on the moderator's own flight, with the seats of
+   * each cabin. Any status of the flight can be viewed (a Cancelled or
+   * Departed flight still has its bookings). The bookings come from Member 3.
+   */
+  async bookingsForFlight(
+    actor: AirlineActor,
+    flightId: string,
+    page: number,
+  ): Promise<FlightBookingsResponseDto> {
+    const flight = await this.loadOwn(actor, flightId);
+    const cabinClass = cabinClassById(flight);
+    const bookings = await this.bookings.listForFlight(flight.id, page);
+    return {
+      flight: {
+        id: flight.id as string,
+        flightNumber: flight.flightNumber,
+        departureAirport: flight.departureAirport,
+        arrivalAirport: flight.arrivalAirport,
+        departureLocalDate: flight.departureLocalDate,
+        status: flight.status,
+      },
+      cabins: flight.cabins.map((cabin) => ({
+        id: cabin._id.toString(),
+        class: cabin.class,
+        totalSeats: cabin.totalSeats,
+        seatsBooked: cabin.seatsBooked,
+        seatsHeld: cabin.seatsHeld,
+        seatsRemaining: cabin.seatsAvailable,
+      })),
+      ...bookings,
+      data: bookings.data.map(({ cabinId, ...booking }) => ({
+        ...booking,
+        cabin: cabinClass.get(cabinId) ?? null,
+      })),
+    };
+  }
+
+  /**
+   * FLT-29: the passenger list of the moderator's own flight as CSV, with a
+   * file name made of the flight number and local departure date.
+   */
+  async passengerListCsv(
+    actor: AirlineActor,
+    flightId: string,
+  ): Promise<{ filename: string; csv: string }> {
+    const flight = await this.loadOwn(actor, flightId);
+    const cabinClass = cabinClassById(flight);
+    const passengers = await this.bookings.listPassengersForFlight(flight.id);
+    const csv = toPassengerCsv(
+      passengers.map((p) => ({
+        reference: p.reference,
+        fullName: p.fullName,
+        passengerType: p.type,
+        cabin: cabinClass.get(p.cabinId) ?? '',
+        bookingStatus: p.status,
+      })),
+    );
+    return {
+      filename: `passengers-${flight.flightNumber}-${flight.departureLocalDate}.csv`,
+      csv,
+    };
+  }
+
   /** One leg as one aggregation, so filtering, sorting and paging stay in MongoDB. */
   private async searchLeg(query: LegQuery): Promise<Page<FlightSearchItemDto>> {
     const { seatsNeeded, cabinClass, minPrice, maxPrice } = query.cabins;
@@ -720,6 +786,21 @@ export class FlightsService {
     }
   }
 
+  /** FLT-29: existing (404) and the moderator's own (403), in any status. */
+  private async loadOwn(
+    actor: AirlineActor,
+    flightId: string,
+  ): Promise<FlightDocument> {
+    const flight = await this.flights.findById(flightId);
+    if (!flight) throw new NotFoundException('Flight not found');
+    assertProviderModeratorOrThrow(
+      actor,
+      ProviderType.AIRLINE,
+      flight.airlineId,
+    );
+    return flight;
+  }
+
   /** Own (403), existing (404), Scheduled and not yet departed (400). */
   private async loadEditable(
     actor: AirlineActor,
@@ -757,6 +838,13 @@ export class FlightsService {
 }
 
 /** FLT-03: the unique index on airline + flight number + local departure date. */
+/** FLT-29: cabin id → class, to show bookings by class instead of by id. */
+function cabinClassById(flight: FlightDocument): Map<string, CabinClass> {
+  return new Map(
+    flight.cabins.map((cabin) => [cabin._id.toString(), cabin.class]),
+  );
+}
+
 function duplicateFlight(): ConflictException {
   return new ConflictException(
     'This airline already has a flight with this number on that local departure date',

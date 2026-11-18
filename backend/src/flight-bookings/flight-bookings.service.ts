@@ -19,7 +19,13 @@ import {
   AdminBookingRow,
   AdminBookingsQuery,
 } from '../integration/integration.ports';
-import { BookingsPort, PassengerCounts } from '../flights/flights.ports';
+import {
+  BookingsPort,
+  FlightBookingView,
+  FlightBookingViewStatus,
+  FlightPassengerView,
+  PassengerCounts,
+} from '../flights/flights.ports';
 import { ProviderPolicy } from '../integration/payment.ports';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { ProviderStatusService } from '../integration/provider-status.service';
@@ -57,6 +63,18 @@ export interface CreateFlightBookingInput {
 
 export type BookingGroup = 'Upcoming' | 'Past' | 'Cancelled';
 
+/** FLT-29: what the airline moderator's booking list shows. */
+const VIEW_STATUSES: readonly FlightBookingViewStatus[] = [
+  'Confirmed',
+  'Completed',
+  'Cancelled',
+];
+/** FLT-29: the passengers who fly, for the CSV export. */
+const FLYING_STATUSES: readonly FlightBookingViewStatus[] = [
+  'Confirmed',
+  'Completed',
+];
+
 @Injectable()
 export class FlightBookingsService implements PaymentTarget, BookingsPort {
   constructor(
@@ -92,6 +110,82 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
 
   seatsNeeded(passengers: PassengerCounts): number {
     return passengers.adults + (passengers.children ?? 0);
+  }
+
+  /**
+   * FLT-29: the bookings an airline moderator sees on one flight. Only paid
+   * bookings (they have a reference) in Confirmed, Completed or Cancelled;
+   * oldest confirmation first. Member 2's FlightsService checks the
+   * moderator owns the flight before calling this.
+   */
+  async listForFlight(
+    flightId: string,
+    page: number,
+  ): Promise<Page<FlightBookingView>> {
+    const filter = this.flightViewFilter(flightId, VIEW_STATUSES);
+    const [rows, total] = await Promise.all([
+      this.bookings
+        .find(filter)
+        .sort({ confirmedAt: 1, _id: 1 })
+        .skip(pageOffset(page))
+        .limit(PAGE_SIZE),
+      this.bookings.countDocuments(filter),
+    ]);
+    const data = rows.map((booking) => {
+      const segment = this.segmentFor(booking, flightId);
+      return {
+        id: booking.id as string,
+        reference: booking.reference as string,
+        status: booking.status as FlightBookingViewStatus,
+        cabinId: segment.cabinId.toString(),
+        seats: segment.seatsBooked,
+        passengerNames: booking.passengers.map((p) => p.fullName),
+      };
+    });
+    return toPage(data, total, page);
+  }
+
+  /**
+   * FLT-29: one row per passenger of the Confirmed and Completed bookings on
+   * the flight (the people who fly), for the CSV export. Same order as
+   * listForFlight, passengers in the order they were entered.
+   */
+  async listPassengersForFlight(
+    flightId: string,
+  ): Promise<FlightPassengerView[]> {
+    const rows = await this.bookings
+      .find(this.flightViewFilter(flightId, FLYING_STATUSES))
+      .sort({ confirmedAt: 1, _id: 1 });
+    return rows.flatMap((booking) => {
+      const cabinId = this.segmentFor(booking, flightId).cabinId.toString();
+      return booking.passengers.map((passenger) => ({
+        reference: booking.reference as string,
+        status: booking.status as FlightBookingViewStatus,
+        cabinId,
+        fullName: passenger.fullName,
+        type: passenger.type,
+      }));
+    });
+  }
+
+  private flightViewFilter(
+    flightId: string,
+    statuses: readonly FlightBookingViewStatus[],
+  ): Record<string, unknown> {
+    return {
+      'segments.flightId': new Types.ObjectId(flightId),
+      status: { $in: statuses },
+      reference: { $ne: null },
+    };
+  }
+
+  /** The segment of a booking on this flight (a round trip stores one per leg). */
+  private segmentFor(booking: FlightBookingDocument, flightId: string) {
+    const segment = booking.segments.find(
+      (s) => s.flightId.toString() === flightId,
+    );
+    // The query matched on segments.flightId, so the segment is always there.
+    return segment!;
   }
 
   async createPendingForUser(

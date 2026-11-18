@@ -84,6 +84,14 @@ export function createFlightFakes() {
     notifier: { notify: jest.fn(async () => undefined) },
     bookings: {
       hasAnyBooking: jest.fn(async () => false),
+      listForFlight: jest.fn(async (_flightId: string, page: number) => ({
+        data: [],
+        page,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+      })),
+      listPassengersForFlight: jest.fn(async () => []),
       getConfirmedPassengerUserIds: jest.fn(async (): Promise<string[]> => []),
       cancelAllForFlight: jest.fn(async () => ({ cancelledCount: 0 })),
       seatsNeeded: jest.fn(

@@ -315,6 +315,22 @@ Decided by Mostafa Elsheehy (Member 1).
 |---|---|---|
 | A hotel stay blocks deactivation while it is Confirmed with a check-out date today or later (Cairo), so a stay in progress counts. This is the same rule as the HTL-20 Upcoming group. | Member 1 | Member 5 |
 
+### Team decisions (2026-11-18)
+
+**Airline moderator's bookings and passenger list (FLT-29)**
+
+FLT-29 was not built before the final check. Mostafa Elsheehy (Member 1) built it on 2026-11-18, with the agreement of Member 2 (Kareem Hany) and Member 3 (Ali Issa) as reported by Mostafa, and decided the open points below. The routes are in Member 2's `FlightsController` (the `/api/flights` prefix is his); the bookings come from Member 3's `FlightBookingsService` through the `BOOKINGS` port.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/flights/:id/bookings` and `GET /api/flights/:id/passengers/export` are for the moderator of the flight's airline only: guests get 401, anyone else 403, an unknown flight 404. A flight in any status can be viewed, including Cancelled and Departed. | Member 2 | Member 3 |
+| The list shows Confirmed, Completed and Cancelled bookings. Pending Payment and Expired bookings never had booked seats and are not shown (a pending booking the user cancels becomes Expired). Only bookings with a reference are listed. | Member 3 | Member 2 |
+| Each booking shows its id, reference, status, cabin class on this flight, seats on this flight and passenger names, oldest confirmation first, with the shared pagination (10 per page). A round trip shows only its leg on this flight. | Member 3 | Member 2 |
+| The response also has `flight` (number, airports, local date, status) and `cabins`, each with `totalSeats`, `seatsBooked`, `seatsHeld` and `seatsRemaining` (total - booked - held). | Member 2 | |
+| The export is a CSV download named `passengers-<flightNumber>-<localDate>.csv`, one row per passenger of the Confirmed and Completed bookings (the people who fly). Columns: `reference, fullName, passengerType, cabin, bookingStatus`. Date of birth and passport/ID number are not exported: the requirement does not ask for them and they are sensitive. With no passengers, only the header row is returned. | Member 2 | Member 3 |
+| CSV follows RFC 4180 (CRLF line ends, quoted fields when needed). A value starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running it. | Member 2 | |
+| `BookingsPort` gains `listForFlight(flightId, page)` and `listPassengersForFlight(flightId)`, implemented by Member 3's `FlightBookingsService`. | Member 3 | Member 2 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.

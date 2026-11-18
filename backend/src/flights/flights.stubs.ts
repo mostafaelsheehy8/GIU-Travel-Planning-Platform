@@ -10,6 +10,14 @@ import { BookingsPort } from './flights.ports';
 
 export const bookingsStub: BookingsPort = {
   hasAnyBooking: async () => false,
+  listForFlight: async (_flightId, page) => ({
+    data: [],
+    page,
+    pageSize: 10,
+    total: 0,
+    totalPages: 0,
+  }),
+  listPassengersForFlight: async () => [],
   getConfirmedPassengerUserIds: async () => [],
   cancelAllForFlight: async () => ({ cancelledCount: 0 }),
   seatsNeeded: ({ adults, children = 0 }) => adults + children,

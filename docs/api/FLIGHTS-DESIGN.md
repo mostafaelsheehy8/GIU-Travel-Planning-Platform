@@ -93,6 +93,8 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
 | PATCH | /airlines/:id | AIRLINE_MODERATOR, own; optional multipart field `logo` via Member 6's `ImageUploadInterceptor('airline-logo')` | FLT-01 |
 | PUT | /airlines/:id/baggage-policy | AIRLINE_MODERATOR, own | FLT-08 |
 | PUT | /airlines/:id/cancellation-policy | AIRLINE_MODERATOR, own | FLT-09 |
+| GET | /flights/:id/bookings | AIRLINE_MODERATOR, own; any flight status. Bookings from Member 3 through `BOOKINGS.listForFlight` | FLT-29 |
+| GET | /flights/:id/passengers/export | AIRLINE_MODERATOR, own; CSV download. Passengers from `BOOKINGS.listPassengersForFlight` | FLT-29 |
 | GET | /airports | @Public. Query: `q`, `page`. Returns `ReferenceDataService.listAirports` | FLT-02 |
 | POST | /flights | AIRLINE_MODERATOR; airline taken from `user.assignedProvider` | FLT-03 |
 | GET | /flights/search | @Public; one handler, owned by Member 2 | FLT-11, FLT-15, FLT-12 |

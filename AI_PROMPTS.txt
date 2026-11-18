@@ -895,3 +895,31 @@ How the output was used:
   rule that deleting a post deletes its image files.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-11-18
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-29
+
+Prompt:
+In the final check before submission, asked Claude Code to compare the
+endpoint list in the project specification with the code. It found
+that FLT-29 (an airline moderator's bookings per flight and the
+passenger list as CSV) was never built. With the agreement of Member 2
+and Member 3, asked Claude Code to plan it, then approved the plan and
+asked it to build it with tests.
+
+How the output was used:
+- Approved the open points: the list shows Confirmed, Completed and
+  Cancelled bookings; the CSV has the passengers who fly, without date
+  of birth or passport number.
+- Added GET /api/flights/:id/bookings and
+  GET /api/flights/:id/passengers/export to Member 2's FlightsController,
+  with the queries in Member 3's FlightBookingsService through the
+  BOOKINGS port, and Swagger for both routes.
+- Added a CSV unit test and an e2e test that creates real bookings
+  through the API (Confirmed, pending, cancelled, round trip) and checks
+  the list, the seats per cabin, pagination, the CSV and 401/403/404/400.
+  Breaking the status filter on purpose made the tests fail.
+- Recorded the decisions in API-CONTRACTS.md and FLIGHTS-DESIGN.md.
+- I reviewed the changes and ran the tests before the pull request.
+================================================
