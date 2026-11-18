@@ -1,4 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  CityNameView,
+  CountryNameView,
+} from '../../itineraries/itinerary.views';
 import { PostCardsPageDto } from './post-card.dto';
 
 export class AuthorProfileDto {
@@ -19,6 +23,19 @@ export class PublicItineraryDto {
     description: 'Official country codes, e.g. "EG".',
   })
   countryCodes!: string[];
+
+  @ApiProperty({
+    type: [CountryNameView],
+    description: 'The same countries as countryCodes, with their names.',
+  })
+  countries!: CountryNameView[];
+
+  @ApiProperty({
+    type: [CityNameView],
+    description:
+      'The different cities of the days, in the order first visited.',
+  })
+  cities!: CityNameView[];
 
   @ApiProperty({ type: String, description: 'Start date of the itinerary.' })
   startDate!: Date | string;

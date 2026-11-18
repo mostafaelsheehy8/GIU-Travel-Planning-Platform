@@ -241,7 +241,7 @@ Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's beha
 
 ### Team decisions (2026-11-12)
 
-Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. These are team decisions, not workbook rules.
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. The ITN-25 decisions were accepted after Member 5's hotel search was merged. These are team decisions, not workbook rules.
 
 **Public itinerary search (ITN-21)**
 
@@ -292,6 +292,20 @@ Already agreed: the destination is every airport in the first day's city, the ou
 | The response is FLT-11's `{ outbound, return? }` unchanged, plus a `search` block with the destination city, its airports and the dates used. | Member 7 | Member 2 |
 | Only the itinerary's owner can search flights from it. | Member 7 |  |
 | It uses the real services: `searchFlights(dto, seatsNeeded, { toAirports })` (Member 2), `FlightBookingsService.seatsNeeded` (Member 3) and `findAirportsByCity` (Member 6). | Member 7 | Members 2, 3, 6 |
+
+**Hotels from an itinerary (ITN-25)**
+
+Already agreed: check-in is the group's first day and check-out the day after its last day, only the base inputs of HTL-11 are passed (no price, rating or sort filters), results are cheapest first with 10 per page, and only the itinerary's owner can search hotels from it.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/:id/hotels` picks the city group with `group`, the group's number in the itinerary detail (`groupNumber`). | Member 7 |  |
+| `guests` is required and at least 1. `rooms` defaults to 1, the same as HTL-11 search. | Member 7 | Member 5 |
+| A group number that does not exist returns 400 on `group`, saying how many groups there are. | Member 7 |  |
+| An itinerary with no days returns 400, the same as ITN-26. | Member 7 |  |
+| A group whose check-in date is in the past returns 400 on `group`. It is checked before the hotel search, so the error points at what the user sent, not at the search's `checkIn`. Today counts as not past, by the Cairo date, the same rule as HTL-11 search. | Member 7 | Member 5 |
+| The response is HTL-11's search page unchanged, plus a `search` block with the group, city, check-in, check-out, nights, guests and rooms. | Member 7 | Member 5 |
+| It uses the real service: `HotelSearchService.search(query)` (Member 5), called directly. | Member 7 | Member 5 |
 
 **Account deactivation (ACC-12)**
 
@@ -584,7 +598,7 @@ The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `
 | `ReservationInventoryService` | Member 4, bound to `RESERVATION_INVENTORY` | `lockNights`, `unlockNights`, `findOverlapping`, `hasEverBeenReserved`. |
 | `HotelSearchService.search(query)` | Member 4's `GET /hotels/search`, Member 7's ITN-25 | Async, one plain object. `rooms` defaults to 1, `sortBy` to `price`, `order` to `asc`, `page` to 1. |
 | `HotelDetailsService`, `HotelModeratorViewService`, `HotelReviewsService.listForHotel` | Member 4's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews` | Each checks the hotel exists (404 before 403). |
-| `HotelReviewsService.exists / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean`; `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
+| `HotelReviewsService.exists / isPublic / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean` (true even when hidden); `boolean` (true only if not hidden and not deleted, so a hidden review can't be reported); `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
 | `HotelBookingActivitySource`, `HotelAdminBookingsSource` | Member 1's `CombinedBookingActivity` and `CombinedAdminBookings` (ACC-12, ACC-17) | Member 1 swaps his hotel stubs for these. `list` ignores `type` and leaves the user and hotel names empty for Member 1's adapter. |
 
 **What Member 5 uses**: Member 4's `HotelsService` and `RoomsService` (through `HOTEL_CATALOG`), Member 6's `REFUNDS`, `NOTIFIER`, `assertTransition` and `ReferenceDataService` (city and country names), Member 1's `ProviderStatusService`, `assertProviderModeratorOrThrow` and `toPublicAuthor`.
@@ -634,6 +648,14 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 | With `q`, results are ranked by likes plus comments, highest first, and newest first on a tie. Without `q` the newest posts come first. | Member 8 | |
 | Lists use the shared pagination (`page` query, 10 per page) and return `data`, `page`, `pageSize`, `total` and `totalPages`. | Member 8 | All list endpoints |
 
+**Post images (GPS-43: BLG-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/posts/:id/images` attaches images to the author's own post, drafts included (BLG-10, GEN-08). Send one or more files in the multipart field `images`. JPG or PNG only, up to 5 MB each, at most 5 images per post in total. If any file is rejected, none is saved. It returns the whole updated post (201). Errors: 400 (no file, more than 5 images in total, or a malformed id), 413 (file too large), 415 (not JPG or PNG), 401 (not logged in), 403 (not a registered user, or the post belongs to someone else, admins included), 404 (the post does not exist, or it is another user's draft). | Member 8 | Member 6 |
+| `DELETE /api/posts/:id/images/:imageId` removes one image from the author's own post and deletes its file (204, no confirmation body). A file that cannot be deleted is logged and does not fail the request. Errors: 400 (malformed id), 401, 403, 404 (the post or the image does not exist, including removing the same image twice). Removing an image makes room for a new one. | Member 8 | Member 6 |
+| Each image in a post is returned as `{ id, url, contentType, size }`, the same shape as Member 6's uploads. The original file name is not stored. Deleting a post, by its author or by an admin, also deletes its image files. | Member 8 | Member 6 |
+
 **Comments, likes and tags (GPS-42: BLG-05 to BLG-08)**
 
 | Decision | Owner | Affected modules |
@@ -649,7 +671,7 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 | Decision | Owner | Affected modules |
 |---|---|---|
 | A registered user can report a post, comment, review or itinerary that they can open (`POST /api/reports`), with a required reason of 1 to 500 characters **(default)**. Each user can report an item once; a second report gives 409. An item the user cannot open, or that does not exist, gives 404, so a draft or private itinerary is never revealed. | Member 8 | Members 5, 7 |
-| Reporting a review uses `HotelReviewsService.exists`, because it has no `isPublic`. A hidden review can therefore still be reported. Open question for Member 5. | Member 8 | Member 5 |
+| Reporting a review uses `HotelReviewsService.isPublic`: true only while the review is neither hidden nor deleted by an admin (the same filter as the public list and the average). A hidden review therefore can't be reported and gives 404, like any item the user can't open. Hide, unhide and delete still find it through `exists`. Added by Member 5. | Member 8 | Member 5 |
 | Only admins use the moderation routes (`/api/admin/reports` and `/api/admin/content`). Everyone else gets 403 and guests get 401. | Member 8 | Member 1 |
 | The admin report list shows open reports by default, oldest first, and can be filtered by status and by type. It uses the shared pagination. | Member 8 | |
 | An admin resolves a report with `dismiss`, `hide` or `delete`. Hide and delete also close every other open report about the same item. Resolving a report that is already resolved gives 409. | Member 8 | |
@@ -660,7 +682,62 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 **Open questions for the team**
 
 - The workbook gives no limit for the post title (150 characters), the post body (20,000), the excerpt (150), the search keyword (100) or the report reason (500). Member 8 used these defaults. Confirm or change them.
-- Member 5: can `HotelReviewsService` provide `isPublic`, so that a hidden review can no longer be reported?
+
+### Contract for other modules (Member 7)
+
+Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
+
+**Endpoints** (login required and owner only, unless the table says otherwise; another user's itinerary returns 403 and an unknown one 404). Swagger at `/api/docs` lists every response shape and error.
+
+| Method | Endpoint | Requirement |
+|---|---|---|
+| GET | `/api/itineraries/public/search?q=&minDays=&maxDays=&countryCode=&cityId=&page=` (guests allowed) | ITN-21 |
+| GET | `/api/itineraries/public/:id?currency=` (guests allowed) | ITN-21, ITN-18 |
+| POST | `/api/itineraries/:id/clone` (role USER; any public itinerary) | ITN-21 |
+| POST | `/api/itineraries` (role USER) | ITN-01 |
+| GET | `/api/itineraries?page=` | ITN-03 |
+| GET | `/api/itineraries/:id` | ITN-03 |
+| PATCH | `/api/itineraries/:id` | ITN-01, ITN-20 |
+| DELETE | `/api/itineraries/:id` with `{ "confirm": true }` (204) | ITN-01 |
+| POST | `/api/itineraries/:id/days` | ITN-05 |
+| PATCH | `/api/itineraries/:id/days/reorder` | ITN-08 |
+| PATCH | `/api/itineraries/:id/days/:dayId` | ITN-05 |
+| DELETE | `/api/itineraries/:id/days/:dayId` with `{ "confirm": true }` | ITN-07 |
+| POST | `/api/itineraries/:id/days/:dayId/activities` | ITN-10 |
+| PATCH, DELETE | `/api/activities/:id` | ITN-10 |
+| POST | `/api/activities/:id/images` (multipart, JPG or PNG) | ITN-12, GEN-08 |
+| DELETE | `/api/activities/:id/images/:imageId` | ITN-12 |
+| POST | `/api/itineraries/:id/days/:dayId/budgets` | ITN-14 |
+| PATCH, DELETE | `/api/budgets/:id` | ITN-14 |
+| POST | `/api/itineraries/:id/transport-costs` | ITN-16 |
+| PATCH, DELETE | `/api/transport-costs/:id` | ITN-16 |
+| GET | `/api/itineraries/:id/budget-summary?currency=` | ITN-14, ITN-09, ITN-18 |
+| GET | `/api/itineraries/:id/flights?from=&tripType=&departureDate=&returnDate=&adults=&children=&infants=&cabinClass=&page=` | ITN-26 |
+| GET | `/api/itineraries/:id/hotels?group=&guests=&rooms=&page=` | ITN-25 |
+
+**How itineraries behave**
+
+1. Day numbers, dates and city groups are never stored. Day n is the n-th day in the list, dated start date + (n - 1), and a city group is a run of consecutive days in the same city. They are computed on every read, so adding, deleting or reordering a day cannot leave them wrong.
+2. Activities, budget entries and transport costs are separate collections. Deleting a day or an itinerary deletes theirs with it, including the activities' image files.
+3. Money is stored as integer minor units in the currency entered. The budget summary gives one total per currency and the same totals converted to one display currency (ITN-18).
+4. Exchange rates come from FXRatesAPI once per Cairo day and are cached. If the API is down, the last cached rates are used; with nothing cached, the owner's budget summary returns 503.
+5. A clone is a separate, private itinerary with its own copies of the image files.
+
+**What Member 7 provides** (`ItinerariesService`, the only export of `ItinerariesModule`)
+
+| Provides | For | Notes |
+|---|---|---|
+| `exists(id)` | Member 8 (GEN-09, GEN-10) | `boolean`. True for any itinerary, including hidden and private ones. |
+| `isPublic(id)` | Member 8 (GEN-09) | `boolean`. True only if it is public, not hidden and its owner is not deactivated. |
+| `hide(id)` / `unhide(id)` | Member 8 (GEN-10) | `'changed' \| 'unchanged' \| 'not_found'`. |
+| `delete(id)` | Member 8 (GEN-10) | `boolean`; false if it did not exist. Deletes its activities, budget entries, transport costs and image files too. |
+| `findPublicByOwner(userId, page)` | Member 8 (BLG-12 author page) | A page of public summaries, most recently updated first. Empty for a deactivated or unknown owner. |
+
+None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
+
+**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded`; Member 5's `HotelSearchService.search`; Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
+
+**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows.
 
 ## 8. Updated project-description clarifications (2026-11-04)
 

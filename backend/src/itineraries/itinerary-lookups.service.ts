@@ -1,6 +1,11 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { AuthenticatedUser } from '../auth/decorators';
-import { ItineraryFlightsQueryDto } from './dto/lookups.dto';
+import { todayInPlatformZone } from '../common/time';
+import { HotelSearchService } from '../hotel-bookings/hotel-search.service';
+import {
+  ItineraryFlightsQueryDto,
+  ItineraryHotelsQueryDto,
+} from './dto/lookups.dto';
 import {
   FLIGHT_SEARCH,
   ItineraryFlightSearch,
@@ -8,13 +13,14 @@ import {
   ReferenceLookup,
 } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
+import { checkOutDate } from './itinerary-days';
 import { fieldError } from './itinerary-errors';
-import { ItineraryFlightsView } from './lookups.views';
+import { ItineraryFlightsView, ItineraryHotelsView } from './lookups.views';
 
 /**
- * ITN-26 (and ITN-25, added with it): looking up flights and hotels from an
- * itinerary. These only search; booking stays with Members 3 and 5. Only the
- * itinerary's owner may use them (team decision).
+ * ITN-25 and ITN-26: looking up hotels and flights from an itinerary. These
+ * only search; booking stays with Members 3 and 5. Only the itinerary's owner
+ * may use them (team decision).
  */
 @Injectable()
 export class ItineraryLookupsService {
@@ -22,7 +28,85 @@ export class ItineraryLookupsService {
     private readonly itineraries: ItinerariesService,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
     @Inject(FLIGHT_SEARCH) private readonly flightSearch: ItineraryFlightSearch,
+    private readonly hotelSearch: HotelSearchService,
   ) {}
+
+  /**
+   * ITN-25: hotels for one city group, reusing Member 5's hotel search
+   * (HTL-11) as it is. Check-in is the group's first day and check-out the
+   * day after its last day. Team decisions:
+   * - the group is picked by its number; an unknown one is a 400 on `group`;
+   * - a group whose check-in is before today (Cairo date, the same rule as
+   *   the hotel search) is a 400 on `group`, checked here so the error points
+   *   at what the user sent, not at the search's `checkIn`;
+   * - only the base inputs are passed: city, dates, guests, rooms and page.
+   */
+  async hotels(
+    user: AuthenticatedUser,
+    itineraryId: string,
+    query: ItineraryHotelsQueryDto,
+    now: Date = new Date(),
+  ): Promise<ItineraryHotelsView> {
+    const { groups } = await this.itineraries.getOwnedSchedule(
+      user,
+      itineraryId,
+    );
+    if (groups.length === 0) {
+      throw new BadRequestException(
+        'The itinerary has no days yet, so it has no city groups',
+      );
+    }
+    const group = groups.find((g) => g.groupNumber === query.group);
+    if (!group) {
+      throw fieldError(
+        'group',
+        `group must be between 1 and ${groups.length}, the number of city groups`,
+      );
+    }
+
+    const checkIn = group.startDate;
+    const checkOut = checkOutDate(group);
+    // YYYY-MM-DD dates compare correctly as text.
+    if (checkIn < todayInPlatformZone(now)) {
+      throw fieldError(
+        'group',
+        `group ${group.groupNumber} starts on ${checkIn}, which is in the past`,
+      );
+    }
+
+    const [city, page] = await Promise.all([
+      this.reference.findCity(group.cityId),
+      this.hotelSearch.search(
+        {
+          cityId: group.cityId,
+          checkIn,
+          checkOut,
+          guests: query.guests,
+          rooms: query.rooms,
+          page: query.page,
+        },
+        now,
+      ),
+    ]);
+
+    return {
+      search: {
+        group: {
+          groupNumber: group.groupNumber,
+          cityId: group.cityId,
+          cityName: city?.name ?? group.cityId,
+          firstDayNumber: group.firstDayNumber,
+          lastDayNumber: group.lastDayNumber,
+        },
+        checkIn,
+        checkOut,
+        nights: group.dayCount,
+        guests: query.guests,
+        rooms: query.rooms,
+      },
+      ...page,
+    };
+  }
 
   /**
    * ITN-26: one-way or round-trip flights from the chosen origin airport to

@@ -272,6 +272,17 @@ export class HotelReviewsService {
     return (await this.reviews.exists({ _id: id, deletedAt: null })) !== null;
   }
 
+  /**
+   * GEN-09: true when an ordinary user can see the review, so they may report
+   * it: not hidden and not deleted by an admin. The same VISIBLE filter as the
+   * public list and the average (HTL-24). False for an unknown or invalid id.
+   * Member 8's moderation uses this instead of exists() when it is present.
+   */
+  async isPublic(id: string): Promise<boolean> {
+    if (!isValidObjectId(id)) return false;
+    return (await this.reviews.exists({ _id: id, ...VISIBLE })) !== null;
+  }
+
   hide(id: string): Promise<ModerationResult> {
     return this.setHidden(id, true);
   }

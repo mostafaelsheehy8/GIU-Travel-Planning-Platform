@@ -725,4 +725,173 @@ How the output was used:
 - Updated API-CONTRACTS.md (new Member 2 section) and FLIGHTS-DESIGN.md.
 - Claude Code ran the tests; I reviewed the changes and the results and
   made the commit myself.
+Date: 2026-11-08
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Fable 5.2 and Opus 5.5)
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-20; isPublic and the moderation methods for Member 8 (GEN-09, GEN-10)
+
+Prompt:
+Gave Claude Code my Jira task (GPS-10), the project sources and the
+shared rules, and asked for a plan only: a traceability table for my
+IDs, the schemas and endpoints, what I need from other members and
+anything unclear. After I approved it, asked it to build the
+itineraries and days in small steps, to ask me before deciding
+anything the workbook leaves open, and to draft my messages to the
+other members about the contracts.
+
+How the output was used:
+- Itinerary schema with embedded days; day numbers, dates and city
+  groups are computed, never stored, so add, delete and reorder cannot
+  leave them wrong.
+- Create, list, view, edit and delete for itineraries, and add, edit,
+  delete and reorder for days, with Swagger and tests.
+- exists, isPublic, hide, unhide, delete and findPublicByOwner on
+  ItinerariesService for Member 8's moderation.
+- The open points went to the team as questions; the answers are in
+  API-CONTRACTS.md section 7.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-10
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Fable 5.2 and Opus 5.5)
+Related Requirement: ITN-10, ITN-14, ITN-16, ITN-09, GEN-12
+
+Prompt:
+Asked Claude Code to build activities, then budget entries, transport
+costs and the budget summary, listing the open points of each commit
+with a recommendation first and waiting for my answers. After Member
+6's reference data was merged, asked it to replace my placeholder
+country and city checks with his service.
+
+How the output was used:
+- Activities in their own collection, deleted with their day or
+  itinerary (ITN-10, ITN-07).
+- Budget entries and transport costs as integer minor units, and a
+  summary with totals by category, day and city group, one line per
+  currency (ITN-14, ITN-16, ITN-09).
+- Countries, cities and supported currencies now come from Member 6's
+  ReferenceDataService through one lookup that tests can replace.
+- I sent my decisions on the open points to Member 1 before each PR.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Fable 5.2 and Opus 5.5)
+Related Requirement: ITN-12, ITN-18, ITN-20, ITN-21, GEN-08
+
+Prompt:
+Asked Claude Code to add currency conversion to the budget summary
+with FXRatesAPI, activity images using Member 6's uploads, and public
+search, public view and clone, again with the open points as questions
+first. Asked for the best-practice reasoning where I had to choose,
+and told it never to open the .env file.
+
+How the output was used:
+- ITN-18: rates fetched from FXRatesAPI once per Cairo day and cached;
+  the key is read on the backend only and sent in a header. If the API
+  is down, the last cached rates are used. Totals are converted per
+  day, category and currency, then summed.
+- ITN-12: images attached with Member 6's UploadsService and deleted
+  with their activity, day or itinerary.
+- ITN-21: keyword, duration, country and city search, the public view
+  with hidden and deactivated-author rules, and clone with a credit to
+  the author and cleanup if it fails. After Member 1's review, a
+  malformed country or city filter returns 400.
+- The decisions are recorded in API-CONTRACTS.md section 7.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-12
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Fable 5.2 and Opus 5.5; Sonnet sub-agents for two test files)
+Related Requirement: ITN-25, ITN-26; API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to check Member 2's flight search and Member 5's
+hotel search in the code before relying on them, then build the flight
+and hotel lookups from an itinerary on their real services. Asked it
+to give routine test files to cheaper models and to review their
+output and run every check itself. Member 1 asked for a test of each
+lookup with no fakes.
+
+How the output was used:
+- ITN-26: GET /api/itineraries/:id/flights, one-way or round trip to
+  any airport in the first day's city, using Member 2's searchFlights
+  and Member 3's seatsNeeded.
+- ITN-25: GET /api/itineraries/:id/hotels for one city group, using
+  Member 5's HotelSearchService directly; check-in is the group's
+  first day and check-out the day after its last.
+- Checking the code first found two rows in the contract that did not
+  match it (city ids are not ObjectIds, and FLT-11 returns an empty
+  list for a past date); I told Member 1 and he corrected them.
+- Two e2e files were drafted by Sonnet sub-agents from a written brief
+  and reviewed before use. The no-fake tests create real flights and
+  hotels through the API and search them from an itinerary.
+- Recorded the ITN-25 decisions in API-CONTRACTS.md section 7.
+- I ran the tests, reviewed the changes and made every commit myself.
+Date: 2026-11-12
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-10, GEN-08
+
+Prompt:
+Asked Claude Code to build BLG-10 (post images) on its own branch,
+reusing Member 6's upload rules instead of writing my own file
+handling, and to test it end to end.
+
+How the output was used:
+- Added POST /api/posts/:id/images and DELETE /api/posts/:id/images/
+  :imageId, using Member 6's ImageUpload interceptor and UploadsService
+  (JPG or PNG, 5 MB each, at most 5 images per post).
+- The limit of 5 is checked in the same database update that adds the
+  images, so two uploads that arrive together cannot go past 5. If the
+  update is refused, the files that were just saved are removed.
+- Deleting an image, or a post (by its author or an admin), also
+  deletes the files. A file that cannot be deleted is logged and does
+  not fail the request.
+- Wrote 19 e2e tests: attach, the limit of 5 (including simultaneous
+  uploads), wrong type (415), too large (413), no file (400), mixed
+  batches, permissions, removing images and deleting posts.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-15
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-10
+
+Prompt:
+After Mostafa reviewed my BLG-10 decisions, asked Claude Code to apply
+his two changes to the image fields and re-run the tests.
+
+How the output was used:
+- Renamed the image field from mimeType to contentType in the schema,
+  the response DTO, the mapper and the tests, to match Member 6's
+  SavedImageDto and the contract.
+- Stopped storing the original file name; nothing needs it.
+- Used a script that stops if any replacement does not match exactly,
+  then checked the diff (6 files) and re-ran the mapper unit tests and
+  the 19 image e2e tests.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-17
+Student: Ali Sherif (Member 8)
+Tool: Claude Code (Claude Sonnet 5.5)
+Related Requirement: BLG-10, BLG-12
+
+Prompt:
+After PR #42 and #43 were merged, asked Claude Code to bring the BLG-10
+branch up to date with develop, add countries and cities to the author
+page as agreed, and record the BLG-10 decisions in API-CONTRACTS.md.
+
+How the output was used:
+- Merged the latest develop (Baraa's ITN-21 and ITN-26 included) into
+  the BLG-10 branch with no conflicts, and checked that it compiles.
+- Added countries and cities to PublicItineraryDto and to the blog
+  port, reusing Member 7's CountryNameView and CityNameView so Swagger
+  keeps one schema per class name.
+- Updated my fake itinerary in the author page e2e test, which also
+  checks that both fields reach the response.
+- Added the "Post images (BLG-10)" table to the Member 8 block of
+  API-CONTRACTS.md: routes, limits, errors, the response shape and the
+  rule that deleting a post deletes its image files.
+- I ran the tests, reviewed the changes and made the commit myself.
 ================================================

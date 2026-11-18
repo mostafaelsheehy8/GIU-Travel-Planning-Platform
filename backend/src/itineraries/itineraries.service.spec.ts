@@ -11,6 +11,8 @@ import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module'
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { FlightsModule } from '../flights/flights.module';
 import { FlightsService } from '../flights/flights.service';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import { HotelSearchService } from '../hotel-bookings/hotel-search.service';
 import {
   BOOKING_ACTIVITY,
   CURRENCY_CATALOG,
@@ -67,6 +69,12 @@ class StubFlightsModule {}
 })
 class StubFlightBookingsModule {}
 
+@Module({
+  providers: [{ provide: HotelSearchService, useValue: {} }],
+  exports: [HotelSearchService],
+})
+class StubHotelBookingsModule {}
+
 // A real database, because hide/unhide depend on how MongoDB counts matches and
 // the schema rules run in Mongoose validation (same approach as HotelsService).
 describe('ItinerariesService', () => {
@@ -100,6 +108,8 @@ describe('ItinerariesService', () => {
       .useModule(StubFlightsModule)
       .overrideModule(FlightBookingsModule)
       .useModule(StubFlightBookingsModule)
+      .overrideModule(HotelBookingsModule)
+      .useModule(StubHotelBookingsModule)
       .compile();
     service = moduleRef.get(ItinerariesService);
     itineraries = moduleRef.get(getModelToken(Itinerary.name));

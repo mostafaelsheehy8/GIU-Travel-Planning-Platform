@@ -6,7 +6,7 @@ function toPostImageDto(image: PostImage): PostImageDto {
   return {
     id: image._id.toString(),
     url: image.url,
-    mimeType: image.mimeType,
+    contentType: image.contentType,
     size: image.size,
   };
 }
