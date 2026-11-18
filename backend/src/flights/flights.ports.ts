@@ -1,9 +1,10 @@
 import { Page } from '../common/pagination';
+import type { UploadsService } from '../uploads/uploads.service';
 
 /**
  * What the flights module needs from other members' modules, with the
- * signatures agreed in writing. flights.stubs.ts binds a stub to each token
- * until the owner replaces it in flights.module.ts (one useExisting line).
+ * signatures agreed in writing. flights.module.ts binds each token to the
+ * owner's service (one useExisting line).
  * Notifications are not here: the module injects Member 6's NOTIFIER from
  * src/integration/payment.ports.ts, which the global IntegrationModule binds.
  */
@@ -31,25 +32,17 @@ export interface ReferenceDataPort {
 
 // ---------------------------------------------------------------------------
 // Member 6 (Ahmed): uploads (GEN-08). His service checks JPG/PNG, 5 MB and the
-// per-owner limit, so this module does not repeat those rules.
+// one-logo limit, so this module does not repeat those rules. Bound to his
+// UploadsService in flights.module.ts.
 // ---------------------------------------------------------------------------
 
 export const UPLOADS = Symbol('FLIGHTS_UPLOADS');
 
-/** The parts of a multer file this module passes on. */
-export interface UploadedImage {
-  originalname: string;
-  mimetype: string;
-  size: number;
-  buffer: Buffer;
-}
-
-export interface UploadsPort {
-  save(
-    file: UploadedImage,
-    options: { ownerType: 'airline'; ownerId: string; max: 1 },
-  ): Promise<{ id: string; url: string }>;
-}
+/**
+ * replaceLogo(files, currentUrl, persist): saves the new file, runs persist,
+ * then deletes the old file. If persist throws, the new file is deleted.
+ */
+export type UploadsPort = Pick<UploadsService, 'replaceLogo'>;
 
 // ---------------------------------------------------------------------------
 // Member 3 (Ali): flight bookings

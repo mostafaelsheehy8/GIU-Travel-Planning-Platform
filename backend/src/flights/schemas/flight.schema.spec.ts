@@ -9,7 +9,7 @@ import { Connection, Model, Types } from 'mongoose';
 import { CabinClass, FlightStatus } from '../flight.enums';
 import { FlightsModule } from '../flights.module';
 import { FlightBookingsService } from '../../flight-bookings/flight-bookings.service';
-import { NotifierTestModule } from '../../../test/flights/notifier-test.module';
+import { FlightsIntegrationTestModule } from '../../../test/flights/integration-test.module';
 import { cabinData, flightData } from '../../../test/flights/fixtures';
 import { Flight } from './flight.schema';
 
@@ -25,7 +25,7 @@ describe('Flight and Cabin schemas (FLT-03, FLT-04, FLT-30)', () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri()),
-        NotifierTestModule,
+        FlightsIntegrationTestModule,
         FlightsModule,
       ],
     })

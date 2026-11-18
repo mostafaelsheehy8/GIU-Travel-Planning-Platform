@@ -542,7 +542,7 @@ export class FlightsService {
                 isActive: true,
               },
             },
-            { $project: { name: 1, code: 1, logoUrl: 1 } },
+            { $project: { name: 1, code: 1, 'logo.url': 1 } },
           ],
           as: 'airline',
         },

@@ -541,6 +541,14 @@ Proposed by Member 6 for GEN-08, which does not specify them. Confirmed by Membe
 | The owner passes `existingCount` from its own document; there is no separate uploads collection. | Member 6 | Members 2, 4, 7, 8 |
 | Uploading a logo for an airline that already has one replaces it, keeping 1 logo. | Member 6 | Member 2 |
 
+### Contract for other modules (Member 2)
+
+Member 2 (Kareem Hany, Jira GPS-5) owns airlines, flights, airports and flight search. The code is in `backend/src/flights`; the full design is in `docs/api/FLIGHTS-DESIGN.md`.
+
+| Field | Shape | Used by |
+|---|---|---|
+| Airline logo (FLT-01, GEN-08) | Stored on the airline as `logo: { id, url, contentType, size }`, from Member 6's `uploads.replaceLogo`, set through `PATCH /api/airlines/:id` (multipart field `logo`). Responses return only the URL as `logoUrl` (`logo.url`, or `null` when there is no logo) in the airline response, `GET /api/flights/search` (FLT-11) and `GET /api/flights/:id` (FLT-17). Airlines saved with the older string `logoUrl` field show `logoUrl: null` until a new logo is uploaded. | Members 3, 7 |
+
 ### Contract for other modules (Member 5)
 
 Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.

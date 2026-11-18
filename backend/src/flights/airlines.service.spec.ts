@@ -9,7 +9,7 @@ import { Connection, Model, Types } from 'mongoose';
 import { AirlinesService } from './airlines.service';
 import { FlightsModule } from './flights.module';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
-import { NotifierTestModule } from '../../test/flights/notifier-test.module';
+import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
 import { Airline } from './schemas/airline.schema';
 
 // A real database, because setActive depends on how MongoDB counts matches and
@@ -25,7 +25,7 @@ describe('AirlinesService', () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri()),
-        NotifierTestModule,
+        FlightsIntegrationTestModule,
         FlightsModule,
       ],
     })

@@ -27,7 +27,7 @@ Airports come from Member 6's `ReferenceDataModule`. The flights module defines 
 Airline {                                   // FLT-01, FLT-08, FLT-09, ACC-15
   name: string                              // required
   code: string                              // /^[A-Z0-9]{2,3}$/, unique (approved by team)
-  logo?: { id, url, contentType, size }     // Member 6 SavedImage; set via uploads.replaceLogo (new logo replaces old)
+  logo?: { id, url, contentType, size }     // Member 6 SavedImage; set via uploads.replaceLogo (new logo replaces old); responses return logo.url as logoUrl
   isActive: boolean                         // default true; false = hidden from search, not bookable
   baggagePolicy?: {                         // optional; absent = no extra bags allowed (FLT-08)
     extraBagPrice: number                   // integer > 0, USD cents
@@ -90,7 +90,7 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
 | --- | --- | --- | --- |
 | POST | /airlines | @Roles(ADMIN) | FLT-01 |
 | GET | /airlines/:id | @Public | FLT-01 |
-| PATCH | /airlines/:id | AIRLINE_MODERATOR, own; optional multipart field `logo` via Member 6's `@ImageUpload('airline-logo')` | FLT-01 |
+| PATCH | /airlines/:id | AIRLINE_MODERATOR, own; optional multipart field `logo` via Member 6's `ImageUploadInterceptor('airline-logo')` | FLT-01 |
 | PUT | /airlines/:id/baggage-policy | AIRLINE_MODERATOR, own | FLT-08 |
 | PUT | /airlines/:id/cancellation-policy | AIRLINE_MODERATOR, own | FLT-09 |
 | GET | /airports | @Public. Query: `q`, `page`. Returns `ReferenceDataService.listAirports` | FLT-02 |
@@ -110,13 +110,16 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
 **Swagger:**
 
 - Every endpoint, DTO, response and important error is documented. Errors use `ApiErrors` from `common/api-errors.ts`.
-- The logo upload on `PATCH /airlines/:id` uses Member 6's `@ImageUpload('airline-logo')` (multipart field `logo`, max 1, documents 400/413/415). The logo in responses uses `SavedImageDto`, and every response that shows the airline (airline endpoints and FLT-17 flight details) keeps the logo URL (`logo.url`), because GEN-08 serves images by URL (Mostafa's review). Swagger and FLT-17 are updated in the same change.
+- The logo upload on `PATCH /airlines/:id` uses Member 6's `ImageUploadInterceptor('airline-logo')` with our own `ApiBody`, which reuses his `imageFieldSchema('airline-logo')`. We don't use `@ImageUpload`, because that decorator makes the file required and this route also takes `name` and `code` (uploads contract). The multipart field is `logo`, with at most 1 file. Swagger documents 400 (validation, or more than one file), 413 (over 5 MB) and 415 (not JPG or PNG). There is no 501 since Member 6's service is bound.
+- The service calls `uploads.replaceLogo(files, airline.logo?.url, persist)`, where `persist` saves `name`, `code` and `logo` in one update. If that update fails (for example 409 for a used code), Member 6 deletes the new file and the old logo stays.
+- The airline stores the whole `logo` object. Every response that shows the airline (the airline endpoints, FLT-11 search and FLT-17 flight details) returns only its URL, under the existing field name `logoUrl` (`logo.url`, or `null`), because GEN-08 serves images by URL (Mostafa's review). `SavedImageDto` is not used in responses.
+- Airlines saved with the older string `logoUrl` field are not migrated. That field is no longer in the schema, so it is ignored and the airline shows `logoUrl: null` until a new logo is uploaded. No real logo could be saved while uploads returned 501. Because `replaceLogo` gets no old URL for these airlines, it never tries to delete a file it did not create.
 - The search response `{ outbound, return? }` is documented with each leg in the agreed pagination shape: `{ data, page, pageSize, total, totalPages }`.
 
 ## 5. DTOs (class-validator, unknown fields rejected)
 
 - CreateAirlineDto: `name`, `code` (format above), `baggagePolicy?` (BaggagePolicyDto)
-- UpdateAirlineDto: `name?`, `code?`, and an optional `logo` file
+- UpdateAirlineDto: `name?`, `code?`, and an optional `logo` file (read by Member 6's interceptor, not part of the DTO)
 - BaggagePolicyDto: `extraBagPrice` (positive integer), `maxExtraBagsPerPassenger` (integer >= 0)
 - CancellationPolicyDto: `tiers[]` of `{ daysBeforeDeparture: integer >= 0, refundPercent: 0..100 }`, with no duplicate thresholds
 - CreateFlightDto: `flightNumber`, `departureAirport`, `arrivalAirport` (uppercase IATA), `departureLocal`, `arrivalLocal` (ISO local time with no offset), `cabins?`
