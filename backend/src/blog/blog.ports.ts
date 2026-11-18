@@ -8,6 +8,10 @@ export interface PublicItinerarySummary {
   title: string;
   /** Official country codes such as "EG". */
   countryCodes: string[];
+  /** The same countries, with their names (ITN-21). */
+  countries: { code: string; name: string }[];
+  /** The different cities of the days, in the order first visited. */
+  cities: { cityId: string; name: string }[];
   startDate: Date | string;
   dayCount: number;
   updatedAt: Date | string;

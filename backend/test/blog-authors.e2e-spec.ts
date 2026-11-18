@@ -130,6 +130,11 @@ describe('Author page (BLG-12)', () => {
           id: 'itinerary1',
           title: 'Cairo and Luxor',
           countryCodes: ['EG'],
+          countries: [{ code: 'EG', name: 'Egypt' }],
+          cities: [
+            { cityId: 'cairo', name: 'Cairo' },
+            { cityId: 'luxor', name: 'Luxor' },
+          ],
           startDate: '2026-12-01',
           dayCount: 3,
           updatedAt: '2026-11-01T00:00:00.000Z',

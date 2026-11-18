@@ -15,6 +15,12 @@ import {
   HotelBookingActivitySource,
 } from '../src/hotel-bookings/booking-sources';
 import { HotelDetailsService } from '../src/hotel-bookings/hotel-details.service';
+import { HotelReviewsService } from '../src/hotel-bookings/hotel-reviews.service';
+import { HotelReview } from '../src/hotel-bookings/schemas/hotel-review.schema';
+import {
+  ModerationTarget,
+  REVIEW_MODERATION,
+} from '../src/moderation/moderation.ports';
 import { HotelSearchService } from '../src/hotel-bookings/hotel-search.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
 import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
@@ -434,6 +440,25 @@ describe('Hotel bookings (e2e)', () => {
     await expect(
       ctx.app.get(HotelAdminBookingsSource).list({ page: 1, pageSize: 10 }),
     ).resolves.toEqual(expect.objectContaining({ total: expect.any(Number) }));
+  });
+
+  // GEN-09: Member 8's moderation asks REVIEW_MODERATION.isReportable, which
+  // uses HotelReviewsService.isPublic when it exists. A hidden review can't be
+  // reported, but moderation can still find it (exists) to unhide or delete.
+  it("makes a hidden review unreportable through Member 8's real moderation", async () => {
+    const review = await ctx.connection.model(HotelReview.name).create({
+      reservationId: new Types.ObjectId(),
+      hotelId: new Types.ObjectId(hotelId),
+      userId: new Types.ObjectId(),
+      rating: 4,
+    });
+    const target = ctx.app.get<ModerationTarget>(REVIEW_MODERATION);
+    const reviews = ctx.app.get(HotelReviewsService);
+
+    expect(await target.isReportable(review.id)).toBe(true);
+    await reviews.hide(review.id);
+    expect(await target.isReportable(review.id)).toBe(false);
+    expect(await reviews.exists(review.id)).toBe(true);
   });
 
   describe('search (HTL-11, HTL-12)', () => {
