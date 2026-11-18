@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { FlightSearchPageDto } from '../flights/dto/flight-search-response.dto';
+import { HotelSearchResultDto } from '../hotel-bookings/dto/search-hotels.dto';
 import { CabinClass } from '../flights/flight.enums';
 import { TRIP_TYPES, TripType } from './dto/lookups.dto';
 
@@ -97,4 +98,77 @@ export class ItineraryFlightsView {
       'Round trip only: flights from any airport of the destination city back to the origin',
   })
   return?: FlightSearchPageDto;
+}
+
+/** ITN-25: the city group the hotels are for. */
+export class HotelGroupView {
+  @ApiProperty({ example: 1 })
+  groupNumber!: number;
+
+  @ApiProperty({ example: 'cairo', description: 'Official city id' })
+  cityId!: string;
+
+  @ApiProperty({ example: 'Cairo' })
+  cityName!: string;
+
+  @ApiProperty({ example: 1 })
+  firstDayNumber!: number;
+
+  @ApiProperty({ example: 3 })
+  lastDayNumber!: number;
+}
+
+/**
+ * ITN-25: what was actually searched. The stay comes from the group: check-in
+ * is its first day and check-out the day after its last day (team decision:
+ * shown so the client sees the dates the server worked out).
+ */
+export class ItineraryHotelSearchView {
+  @ApiProperty({ type: HotelGroupView })
+  group!: HotelGroupView;
+
+  @ApiProperty({ example: '2026-12-20', description: "The group's first day" })
+  checkIn!: string;
+
+  @ApiProperty({
+    example: '2026-12-23',
+    description: "The day after the group's last day",
+  })
+  checkOut!: string;
+
+  @ApiProperty({ example: 3, description: 'Nights in the stay' })
+  nights!: number;
+
+  @ApiProperty({ example: 2 })
+  guests!: number;
+
+  @ApiProperty({ example: 1 })
+  rooms!: number;
+}
+
+/**
+ * ITN-25: Member 5's hotel search page as it is
+ * ({ data, page, pageSize, total, totalPages }), with what was searched.
+ */
+export class ItineraryHotelsView {
+  @ApiProperty({ type: ItineraryHotelSearchView })
+  search!: ItineraryHotelSearchView;
+
+  @ApiProperty({
+    type: [HotelSearchResultDto],
+    description: 'Hotels with enough free rooms for the stay, cheapest first',
+  })
+  data!: HotelSearchResultDto[];
+
+  @ApiProperty({ example: 1 })
+  page!: number;
+
+  @ApiProperty({ example: 10 })
+  pageSize!: number;
+
+  @ApiProperty()
+  total!: number;
+
+  @ApiProperty()
+  totalPages!: number;
 }

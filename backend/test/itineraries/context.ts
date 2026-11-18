@@ -22,6 +22,11 @@ import {
   FlightSearchResponseDto,
 } from '../../src/flights/dto/flight-search-response.dto';
 import {
+  HotelSearchPageDto,
+  HotelSearchQuery,
+} from '../../src/hotel-bookings/dto/search-hotels.dto';
+import { HotelSearchService } from '../../src/hotel-bookings/hotel-search.service';
+import {
   AirportRef,
   CityRef,
   CountryRef,
@@ -123,6 +128,25 @@ export function createItineraryFakes() {
         }),
       ),
     },
+    /**
+     * Stands in for Member 5's hotel search (ITN-25). By default it finds no
+     * hotels. A test that needs hotels sets its own result; the real search
+     * is tested in itinerary-hotels-real.e2e-spec.ts.
+     */
+    hotels: {
+      search: jest.fn(
+        async (
+          query: HotelSearchQuery,
+          _now?: Date,
+        ): Promise<HotelSearchPageDto> => ({
+          data: [],
+          page: query.page ?? 1,
+          pageSize: 10,
+          total: 0,
+          totalPages: 0,
+        }),
+      ),
+    },
     /** Stands in for FXRatesAPI, so no test calls the network (ITN-18). */
     fx: {
       fetchLatest: jest.fn(
@@ -164,6 +188,8 @@ export async function createItinerariesTestContext(): Promise<ItinerariesTestCon
     .useValue(itineraryFakes.fx)
     .overrideProvider(FLIGHT_SEARCH)
     .useValue(itineraryFakes.flights)
+    .overrideProvider(HotelSearchService)
+    .useValue(itineraryFakes.hotels)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: false, rawBody: true });

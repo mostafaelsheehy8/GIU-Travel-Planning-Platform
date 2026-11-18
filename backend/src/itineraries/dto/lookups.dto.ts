@@ -89,3 +89,33 @@ export class ItineraryFlightsQueryDto extends PageQueryDto {
   @IsEnum(CabinClass)
   cabinClass?: CabinClass;
 }
+
+/**
+ * ITN-25: hotels for one city group of the itinerary, reusing hotel search
+ * (HTL-11). The stay dates come from the group, so only the group, the guests
+ * and the rooms are entered. No price, rating or sort filters (team decision).
+ */
+export class ItineraryHotelsQueryDto extends PageQueryDto {
+  @ApiProperty({
+    example: 1,
+    minimum: 1,
+    description: 'The city group, by its groupNumber in the itinerary detail',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  group!: number;
+
+  @ApiProperty({ example: 2, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  guests!: number;
+
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  rooms: number = 1;
+}
