@@ -626,6 +626,14 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 | With `q`, results are ranked by likes plus comments, highest first, and newest first on a tie. Without `q` the newest posts come first. | Member 8 | |
 | Lists use the shared pagination (`page` query, 10 per page) and return `data`, `page`, `pageSize`, `total` and `totalPages`. | Member 8 | All list endpoints |
 
+**Post images (GPS-43: BLG-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/posts/:id/images` attaches images to the author's own post, drafts included (BLG-10, GEN-08). Send one or more files in the multipart field `images`. JPG or PNG only, up to 5 MB each, at most 5 images per post in total. If any file is rejected, none is saved. It returns the whole updated post (201). Errors: 400 (no file, more than 5 images in total, or a malformed id), 413 (file too large), 415 (not JPG or PNG), 401 (not logged in), 403 (not a registered user, or the post belongs to someone else, admins included), 404 (the post does not exist, or it is another user's draft). | Member 8 | Member 6 |
+| `DELETE /api/posts/:id/images/:imageId` removes one image from the author's own post and deletes its file (204, no confirmation body). A file that cannot be deleted is logged and does not fail the request. Errors: 400 (malformed id), 401, 403, 404 (the post or the image does not exist, including removing the same image twice). Removing an image makes room for a new one. | Member 8 | Member 6 |
+| Each image in a post is returned as `{ id, url, contentType, size }`, the same shape as Member 6's uploads. The original file name is not stored. Deleting a post, by its author or by an admin, also deletes its image files. | Member 8 | Member 6 |
+
 **Comments, likes and tags (GPS-42: BLG-05 to BLG-08)**
 
 | Decision | Owner | Affected modules |

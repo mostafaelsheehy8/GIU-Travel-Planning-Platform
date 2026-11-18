@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
@@ -10,6 +15,8 @@ import {
   toPage,
 } from '../common/pagination';
 import { ChangeResult } from '../moderation/moderation.ports';
+import { IMAGE_RULES, UploadedImageFile } from '../uploads/uploads.constants';
+import { UploadsService } from '../uploads/uploads.service';
 import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
@@ -30,6 +37,7 @@ import { BlogPost, BlogPostDocument } from './schemas/blog-post.schema';
 import { normalizeTagParam } from './tag-param.util';
 
 const POST_NOT_FOUND = 'Post not found';
+const IMAGE_NOT_FOUND = 'Image not found';
 
 function selfAuthor(user: AuthenticatedUser): PublicAuthor {
   return { id: user.id, name: user.name };
@@ -37,12 +45,15 @@ function selfAuthor(user: AuthenticatedUser): PublicAuthor {
 
 @Injectable()
 export class PostsService {
+  private readonly logger = new Logger(PostsService.name);
+
   constructor(
     @InjectModel(BlogPost.name) private readonly posts: Model<BlogPost>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     private readonly access: PostAccessService,
     private readonly comments: CommentsService,
     private readonly likes: LikesService,
+    private readonly uploads: UploadsService,
   ) {}
 
   /** BLG-01: a new post is a Draft unless the author publishes it. */
@@ -205,6 +216,66 @@ export class PostsService {
     await this.deleteWithChildren(post);
   }
 
+  /**
+   * BLG-10, GEN-08: attach images to the author's own post. UploadsService
+   * checks the files (JPG or PNG, 5 MB, at most 5 per post) and writes them;
+   * the conditional update below keeps two simultaneous uploads from going
+   * past the limit.
+   */
+  async addImages(
+    user: AuthenticatedUser,
+    id: string,
+    files: UploadedImageFile[] | undefined,
+  ): Promise<PostDto> {
+    const post = await this.findOwnedOrThrow(user, id);
+    const saved = await this.uploads.saveImages(files, {
+      kind: 'post',
+      existingCount: post.images.length,
+    });
+    const max = IMAGE_RULES.post.max;
+    const updated = await this.posts.findOneAndUpdate(
+      // No image at index (max - saved.length) means room for all new ones.
+      { _id: post._id, [`images.${max - saved.length}`]: { $exists: false } },
+      {
+        $push: {
+          images: {
+            $each: saved.map((image) => ({
+              url: image.url,
+              contentType: image.contentType,
+              size: image.size,
+            })),
+          },
+        },
+      },
+      { new: true },
+    );
+    if (!updated) {
+      await this.removeFiles(saved.map((image) => image.url));
+      if (!(await this.posts.exists({ _id: post._id }))) {
+        throw new NotFoundException(POST_NOT_FOUND);
+      }
+      throw new BadRequestException(`A post can have at most ${max} images`);
+    }
+    return toPostDto(updated, selfAuthor(user));
+  }
+
+  /** BLG-10: remove one image from the author's own post, and its file. */
+  async removeImage(
+    user: AuthenticatedUser,
+    id: string,
+    imageId: string,
+  ): Promise<void> {
+    const post = await this.findOwnedOrThrow(user, id);
+    const image = post.images.find((item) => item._id.toString() === imageId);
+    if (!image) throw new NotFoundException(IMAGE_NOT_FOUND);
+    const updated = await this.posts.findOneAndUpdate(
+      { _id: post._id, 'images._id': image._id },
+      { $pull: { images: { _id: image._id } } },
+    );
+    if (!updated) throw new NotFoundException(IMAGE_NOT_FOUND);
+    await this.removeFiles([image.url]);
+  }
+
   /** GEN-09: true when anybody can open the post, so it may be reported. */
   async isReportable(id: string): Promise<boolean> {
     const post = await this.posts.findById(id);
@@ -237,7 +308,20 @@ export class PostsService {
     await Promise.all([
       this.comments.removeAllForPost(post._id),
       this.likes.removeAllForPost(post._id),
+      this.removeFiles(post.images.map((image) => image.url)),
     ]);
+  }
+
+  /** Deletes image files; a file that cannot be deleted never fails the request. */
+  private async removeFiles(urls: string[]): Promise<void> {
+    if (urls.length === 0) return;
+    try {
+      await this.uploads.remove(urls);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete image files: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**

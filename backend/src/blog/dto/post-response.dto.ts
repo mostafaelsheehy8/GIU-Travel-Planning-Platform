@@ -15,7 +15,7 @@ export class PostAuthorDto {
 export class PostImageDto {
   id!: string;
   url!: string;
-  mimeType!: string;
+  contentType!: string;
   size!: number;
 }
 

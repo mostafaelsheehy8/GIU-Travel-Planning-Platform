@@ -13,8 +13,7 @@ function stubPost(overrides: Record<string, unknown> = {}): BlogPostDocument {
       {
         _id: { toString: () => 'img1' },
         url: '/uploads/a.png',
-        filename: 'a.png',
-        mimeType: 'image/png',
+        contentType: 'image/png',
         size: 1234,
       },
     ],
@@ -43,7 +42,7 @@ describe('toPostDto', () => {
         {
           id: 'img1',
           url: '/uploads/a.png',
-          mimeType: 'image/png',
+          contentType: 'image/png',
           size: 1234,
         },
       ],
