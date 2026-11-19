@@ -1,6 +1,6 @@
 # Member 7 Traceability: Itineraries
 
-Status as of 2026-11-18. **Done** means implemented and tested, and merged into `develop`. No Member 7 requirement is Partial: every integration it needs is bound to the real modules.
+Status as of 2026-11-19. **Done** means implemented and tested, and merged into `develop`. No Member 7 requirement is Partial: every integration it needs is bound to the real modules.
 
 Allocation source: Jira GPS-10 (planning subtasks GPS-37 to GPS-40). Where the workbook leaves a point open, the team decision is recorded in `docs/api/API-CONTRACTS.md` section 7, and the endpoints and what other modules use are in its "Contract for other modules (Member 7)" section.
 
