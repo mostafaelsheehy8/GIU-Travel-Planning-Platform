@@ -15,7 +15,8 @@ import {
   CreateAirlineDto,
   UpdateAirlineDto,
 } from './dto/airline.dto';
-import { UPLOADS, UploadedImage, UploadsPort } from './flights.ports';
+import type { UploadedImageFile } from '../uploads/uploads.constants';
+import { UPLOADS, UploadsPort } from './flights.ports';
 import { Airline, AirlineDocument } from './schemas/airline.schema';
 
 /** The user fields the ownership helper reads. */
@@ -79,31 +80,36 @@ export class AirlinesService {
   }
 
   /**
-   * FLT-01: name, code and logo of the moderator's own airline. The logo is
-   * stored first, so a rejected file (400 from the uploads service) changes
-   * nothing. A deactivated airline can still be edited (team decision D3).
+   * FLT-01, GEN-08: name, code and logo of the moderator's own airline. A
+   * deactivated airline can still be edited (team decision D3).
+   *
+   * With a logo, Member 6's replaceLogo checks the file (413, 415, 400),
+   * saves it, runs our one update (name, code and logo together), then
+   * deletes the old file. If our update fails (for example 409 for a used
+   * code), the new file is deleted and the old logo stays.
    */
   async update(
     actor: AirlineActor,
     id: string,
     dto: UpdateAirlineDto,
-    logo?: UploadedImage,
+    files?: UploadedImageFile[],
   ): Promise<AirlineDocument> {
     assertProviderModeratorOrThrow(actor, ProviderType.AIRLINE, id);
-    await this.getById(id);
+    const airline = await this.getById(id);
 
     const changes: Partial<Airline> = {};
     if (dto.name !== undefined) changes.name = dto.name;
     if (dto.code !== undefined) changes.code = dto.code;
-    if (logo) {
-      const { url } = await this.uploads.save(logo, {
-        ownerType: 'airline',
-        ownerId: id,
-        max: 1,
-      });
-      changes.logoUrl = url;
+    if (!files?.length) {
+      return this.updateOwn(id, { $set: changes });
     }
-    return this.updateOwn(id, { $set: changes });
+
+    let updated: AirlineDocument | undefined;
+    await this.uploads.replaceLogo(files, airline.logo?.url, async (logo) => {
+      updated = await this.updateOwn(id, { $set: { ...changes, logo } });
+    });
+    // replaceLogo only returns after persist has run without throwing.
+    return updated!;
   }
 
   /** FLT-08: replaces the extra-bag policy of the moderator's own airline. */

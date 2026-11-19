@@ -1,7 +1,10 @@
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
+import { mkdtempSync, rmSync } from 'fs';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection } from 'mongoose';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
@@ -10,7 +13,6 @@ import {
   BOOKINGS,
   PassengerCounts,
   REFERENCE_DATA,
-  UPLOADS,
 } from '../../src/flights/flights.ports';
 import { NOTIFIER } from '../../src/integration/payment.ports';
 import {
@@ -79,15 +81,17 @@ export function createFlightFakes() {
         totalPages: 1,
       })),
     },
-    uploads: {
-      save: jest.fn(async () => ({
-        id: 'upload-1',
-        url: '/uploads/airline-logo-1.png',
-      })),
-    },
     notifier: { notify: jest.fn(async () => undefined) },
     bookings: {
       hasAnyBooking: jest.fn(async () => false),
+      listForFlight: jest.fn(async (_flightId: string, page: number) => ({
+        data: [],
+        page,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+      })),
+      listPassengersForFlight: jest.fn(async () => []),
       getConfirmedPassengerUserIds: jest.fn(async (): Promise<string[]> => []),
       cancelAllForFlight: jest.fn(async () => ({ cancelledCount: 0 })),
       seatsNeeded: jest.fn(
@@ -99,13 +103,16 @@ export function createFlightFakes() {
 
 export interface FlightsTestContext extends TestContext {
   flightFakes: ReturnType<typeof createFlightFakes>;
+  /** The temporary UPLOAD_DIR, removed by close(). */
+  uploadDir: string;
 }
 
 /**
  * Like createTestContext in ../helpers.ts, plus the flights ports.
- * useFlightFakes: false runs Member 6's real ReferenceDataService (seed it
- * first) and NotificationsService (NOTIFIER), and the stubs from
- * flights.stubs.ts for the other ports.
+ * Uploads always use Member 6's real UploadsService (GEN-08), writing to a
+ * temporary UPLOAD_DIR. useFlightFakes: false also runs his real
+ * ReferenceDataService (seed it first) and NotificationsService (NOTIFIER),
+ * and Member 3's real FlightBookingsService (BOOKINGS).
  */
 export async function createFlightsTestContext(
   options: { useFlightFakes: boolean } = { useFlightFakes: true },
@@ -113,6 +120,10 @@ export async function createFlightsTestContext(
   const mongo = await MongoMemoryServer.create();
   process.env.MONGODB_URI = mongo.getUri();
   process.env.SESSION_SECRET = 'test-only-secret';
+  // Set before configureApp, which serves /uploads from this folder.
+  const previousUploadDir = process.env.UPLOAD_DIR;
+  const uploadDir = mkdtempSync(join(tmpdir(), 'flights-e2e-uploads-'));
+  process.env.UPLOAD_DIR = uploadDir;
 
   const fakes = createFakes();
   const flightFakes = createFlightFakes();
@@ -133,8 +144,6 @@ export async function createFlightsTestContext(
     builder = builder
       .overrideProvider(REFERENCE_DATA)
       .useValue(flightFakes.referenceData)
-      .overrideProvider(UPLOADS)
-      .useValue(flightFakes.uploads)
       .overrideProvider(NOTIFIER)
       .useValue(flightFakes.notifier)
       .overrideProvider(BOOKINGS)
@@ -156,10 +165,14 @@ export async function createFlightsTestContext(
     connection,
     fakes,
     flightFakes,
+    uploadDir,
     http: () => request(app.getHttpServer()),
     close: async () => {
       await app.close();
       await mongo.stop();
+      rmSync(uploadDir, { recursive: true, force: true });
+      if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
+      else process.env.UPLOAD_DIR = previousUploadDir;
     },
   };
 }

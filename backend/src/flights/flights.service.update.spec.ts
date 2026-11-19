@@ -26,7 +26,7 @@ import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
 import { Flight } from './schemas/flight.schema';
 import { flightData } from '../../test/flights/fixtures';
-import { NotifierTestModule } from '../../test/flights/notifier-test.module';
+import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
 
 function airport(iataCode: string, timeZone: string): AirportView {
   return {
@@ -99,7 +99,7 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri()),
-        NotifierTestModule,
+        FlightsIntegrationTestModule,
         FlightsModule,
       ],
     })

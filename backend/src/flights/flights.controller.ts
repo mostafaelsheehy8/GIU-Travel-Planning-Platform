@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
@@ -16,6 +17,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -25,8 +27,10 @@ import {
   Roles,
 } from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
+import { PageQueryDto } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
+import { FlightBookingsResponseDto } from './dto/flight-bookings-view.dto';
 import {
   FlightDetailsResponseDto,
   FlightSearchResponseDto,
@@ -104,6 +108,67 @@ export class FlightsController {
     @Param('id', ParseObjectIdStringPipe) id: string,
   ): Promise<FlightDetailsResponseDto> {
     return this.flights.findDetails(id);
+  }
+
+  @Get(':id/bookings')
+  @Roles(Role.AIRLINE_MODERATOR)
+  @ApiCookieAuth()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiOperation({
+    summary: 'Bookings on own flight, with seats per cabin (FLT-29)',
+    description: [
+      "For the moderator of the flight's airline, in any flight status. `cabins` shows each cabin's total, booked, held and remaining seats.",
+      '`data` lists the Confirmed, Completed and Cancelled bookings on this flight, oldest confirmation first, 10 per page: reference, status, cabin class, seats on this flight and passenger names. Pending Payment and Expired bookings never held booked seats and are not shown. A round trip shows only its segment on this flight.',
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: FlightBookingsResponseDto })
+  @ApiErrors({
+    400: 'Invalid id or page',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_FLIGHT,
+    404: 'Flight not found',
+  })
+  bookingsForFlight(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: PageQueryDto,
+  ): Promise<FlightBookingsResponseDto> {
+    return this.flights.bookingsForFlight(user, id, query.page);
+  }
+
+  @Get(':id/passengers/export')
+  @Roles(Role.AIRLINE_MODERATOR)
+  @ApiCookieAuth()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiProduces('text/csv')
+  @ApiOperation({
+    summary: 'Export the passenger list of own flight as CSV (FLT-29)',
+    description:
+      'A CSV file download (passengers-<flightNumber>-<localDate>.csv), one row per passenger of the Confirmed and Completed bookings on this flight. Columns: reference, fullName, passengerType (adult, child or infant), cabin, bookingStatus. With no passengers, only the header row is returned.',
+  })
+  @ApiOkResponse({
+    description: 'CSV file',
+    schema: {
+      type: 'string',
+      example:
+        'reference,fullName,passengerType,cabin,bookingStatus\r\nFLT-4E5F607200,Sara Ali,adult,ECONOMY,Confirmed\r\n',
+    },
+  })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_FLIGHT,
+    404: 'Flight not found',
+  })
+  async exportPassengers(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<StreamableFile> {
+    const { filename, csv } = await this.flights.passengerListCsv(user, id);
+    return new StreamableFile(Buffer.from(csv, 'utf8'), {
+      type: 'text/csv; charset=utf-8',
+      disposition: `attachment; filename="${filename}"`,
+    });
   }
 
   @Post()

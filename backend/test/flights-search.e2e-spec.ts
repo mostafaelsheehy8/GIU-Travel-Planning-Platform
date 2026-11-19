@@ -4,10 +4,12 @@ import { loginAdmin } from './helpers';
 import {
   createAirline,
   createFlightsTestContext,
+  createModeratorCookie,
   FlightsTestContext,
 } from './flights/context';
 import { cabinData, flightData } from './flights/fixtures';
 
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const DATE = '2026-12-01';
 const RETURN_DATE = '2026-12-08';
 
@@ -212,6 +214,45 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
       expect(
         res.body.details.map((d: { field: string }) => d.field).sort(),
       ).toEqual(['date', 'extra', 'infants', 'sortBy']);
+    });
+  });
+
+  describe('airline logo in search and details (GEN-08)', () => {
+    it("returns the uploaded logo's URL as logoUrl in search and FLT-17", async () => {
+      const airline = await createAirline(ctx, adminCookie);
+      const cookie = await createModeratorCookie(ctx, adminCookie, airline.id);
+      const upload = await ctx
+        .http()
+        .patch(`/api/airlines/${airline.id}`)
+        .set('Cookie', cookie)
+        .attach('logo', PNG, { filename: 'logo.png', contentType: 'image/png' })
+        .expect(200);
+      const logoUrl = upload.body.logoUrl as string;
+      expect(logoUrl).toMatch(/^\/uploads\/airline-logos\/[0-9a-f-]{36}\.png$/);
+      const flight = await newFlight(airline.id);
+
+      const found = await search(baseQuery).expect(200);
+      const details = await ctx
+        .http()
+        .get(`/api/flights/${flight.id}`)
+        .expect(200);
+
+      expect(found.body.outbound.data[0].airline).toEqual({
+        id: airline.id,
+        name: airline.name,
+        code: airline.code,
+        logoUrl,
+      });
+      expect(details.body.airline.logoUrl).toBe(logoUrl);
+    });
+
+    it('returns logoUrl null in search for an airline without a logo', async () => {
+      const airline = await createAirline(ctx, adminCookie);
+      await newFlight(airline.id);
+
+      const res = await search(baseQuery).expect(200);
+
+      expect(res.body.outbound.data[0].airline.logoUrl).toBeNull();
     });
   });
 

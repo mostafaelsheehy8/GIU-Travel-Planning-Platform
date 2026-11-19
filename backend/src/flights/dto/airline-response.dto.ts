@@ -22,7 +22,13 @@ export class AirlineResponseDto {
   name!: string;
   code!: string;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '/uploads/airline-logos/3f2c9a7e-1b4d-4c8e-9f60-2a7d5e8b1c03.png',
+    description:
+      "The logo's URL, relative to the server and outside /api (GEN-08). Null when no logo is set.",
+  })
   logoUrl!: string | null;
 
   /** False when an admin has deactivated the airline (ACC-15). */
@@ -48,7 +54,7 @@ export function toAirlineResponse(
     id: airline.id as string,
     name: airline.name,
     code: airline.code,
-    logoUrl: airline.logoUrl ?? null,
+    logoUrl: airline.logo?.url ?? null,
     isActive: airline.isActive,
     baggagePolicy: policy
       ? {
