@@ -17,12 +17,13 @@ import { ProviderType, Role } from '../users/user.enums';
 import { SearchFlightsDto } from './dto/search-flights.dto';
 import { FlightStatus } from './flight.enums';
 import { FlightsModule } from './flights.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { AirportView, BOOKINGS, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
 import { Flight } from './schemas/flight.schema';
 import { flightData } from '../../test/flights/fixtures';
-import { NotifierTestModule } from '../../test/flights/notifier-test.module';
+import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
 
 const AIRPORTS: Record<string, Partial<AirportView>> = {
   CAI: { iataCode: 'CAI', timeZone: 'Africa/Cairo' },
@@ -54,7 +55,7 @@ describe('FlightsService cancel (FLT-06)', () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri()),
-        NotifierTestModule,
+        FlightsIntegrationTestModule,
         FlightsModule,
       ],
     })
@@ -64,6 +65,8 @@ describe('FlightsService cancel (FLT-06)', () => {
         listAirports: jest.fn(),
       })
       .overrideProvider(BOOKINGS)
+      .useValue(bookings)
+      .overrideProvider(FlightBookingsService)
       .useValue(bookings)
       .overrideProvider(NOTIFIER)
       .useValue(notifier)

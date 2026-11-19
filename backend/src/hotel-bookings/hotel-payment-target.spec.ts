@@ -160,7 +160,7 @@ describe('HotelPaymentTarget (HTL-17, GEN-11, PAY-02, ACC-15)', () => {
         totalAmount: 30000,
         currency: 'USD',
         holdExpiresAt,
-        providerId: hotelId,
+        providerIds: [hotelId],
       });
     });
 

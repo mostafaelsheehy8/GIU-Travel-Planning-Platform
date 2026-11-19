@@ -34,6 +34,29 @@ export class CancellationTier {
 
 const CancellationTierSchema = SchemaFactory.createForClass(CancellationTier);
 
+/**
+ * FLT-01, GEN-08. The image Member 6's UploadsService.replaceLogo returns,
+ * stored as it is. Clients get only `url` (as logoUrl).
+ */
+@Schema({ _id: false })
+export class AirlineLogo {
+  @Prop({ required: true })
+  id!: string;
+
+  /** Relative to the server, e.g. /uploads/airline-logos/<id>.png */
+  @Prop({ required: true })
+  url!: string;
+
+  @Prop({ required: true, enum: ['image/jpeg', 'image/png'] })
+  contentType!: 'image/jpeg' | 'image/png';
+
+  /** Bytes. */
+  @Prop({ required: true })
+  size!: number;
+}
+
+const AirlineLogoSchema = SchemaFactory.createForClass(AirlineLogo);
+
 /** FLT-01. Policies are embedded because the airline owns them (FLT-08, FLT-09). */
 @Schema({ timestamps: true })
 export class Airline {
@@ -43,8 +66,13 @@ export class Airline {
   @Prop({ required: true, unique: true, match: AIRLINE_CODE_PATTERN })
   code!: string;
 
-  @Prop()
-  logoUrl?: string;
+  /**
+   * Absent until a logo is uploaded. An older string `logoUrl` field is not
+   * in the schema any more, so it is ignored (it could never be set while
+   * uploads returned 501).
+   */
+  @Prop({ type: AirlineLogoSchema })
+  logo?: AirlineLogo;
 
   /** ACC-15: false hides the airline from search and blocks new bookings. */
   @Prop({ default: true })

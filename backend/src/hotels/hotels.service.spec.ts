@@ -1,4 +1,3 @@
-import { NotImplementedException } from '@nestjs/common';
 import {
   getConnectionToken,
   getModelToken,
@@ -7,7 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
-import { CITY_LOOKUP, cityLookupNotIntegrated } from './hotels.ports';
+import { CITY_LOOKUP } from './hotels.ports';
 import { HotelsService } from './hotels.service';
 import { Hotel, HotelSchema } from './schemas/hotel.schema';
 
@@ -92,8 +91,9 @@ describe('HotelsService', () => {
       expect(await hotels.countDocuments()).toBe(0);
     });
 
-    it('fails with 501 and saves nothing while the city lookup is not integrated', async () => {
-      cities.findCity.mockImplementation(cityLookupNotIntegrated.findCity);
+    it('saves nothing when the city lookup fails', async () => {
+      const failure = new Error('reference data unavailable');
+      cities.findCity.mockRejectedValue(failure);
 
       await expect(
         service.create({
@@ -102,7 +102,7 @@ describe('HotelsService', () => {
           cityId: 'cairo',
           starClass: 4,
         }),
-      ).rejects.toBeInstanceOf(NotImplementedException);
+      ).rejects.toBe(failure);
       expect(await hotels.countDocuments()).toBe(0);
     });
   });

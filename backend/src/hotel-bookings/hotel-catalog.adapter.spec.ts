@@ -103,6 +103,46 @@ describe("HotelCatalogAdapter (Member 4's hotel data)", () => {
     );
   });
 
+  describe('search reads (HTL-11)', () => {
+    it('finds active hotels in a city or a country', async () => {
+      const cairo = await createHotel();
+      await createHotel({ name: 'Closed', isActive: false });
+      const alex = await createHotel({ name: 'Sea', cityId: 'alexandria' });
+
+      expect(
+        (await adapter.findSearchableHotels({ cityId: 'cairo' })).map(
+          (h) => h.id,
+        ),
+      ).toEqual([cairo.id]);
+      expect(
+        (await adapter.findSearchableHotels({ countryCode: 'EG' }))
+          .map((h) => h.id)
+          .sort(),
+      ).toEqual([cairo.id, alex.id].sort());
+      expect(
+        (await adapter.findSearchableHotels({ cityId: 'cairo' }))[0],
+      ).toEqual({
+        id: cairo.id,
+        name: 'Nile View',
+        starClass: 4,
+        cityId: 'cairo',
+        countryCode: 'EG',
+      });
+    });
+
+    it("reads many hotels' active rooms in one call", async () => {
+      const a = await createHotel();
+      const b = await createHotel({ name: 'Other' });
+      await createRoom(a._id);
+      await createRoom(b._id);
+      await createRoom(b._id, { name: '102', isActive: false });
+
+      const found = await adapter.findRoomsForHotels([a.id, b.id]);
+
+      expect(found.map((r) => r.hotelId).sort()).toEqual([a.id, b.id].sort());
+    });
+  });
+
   describe('getProfile (HTL-02)', () => {
     it('returns the profile, photos, amenities and policy', async () => {
       const hotel = await createHotel({

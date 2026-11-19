@@ -6,13 +6,13 @@ import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 function setup() {
   const airlines = {
     findById: jest.fn(async (id: string) =>
-      id === 'a1' ? { isActive: true } : null,
+      id === 'a1' ? { isActive: true, name: 'Nile Air' } : null,
     ),
     setActive: jest.fn(async () => 'changed' as const),
   };
   const hotels = {
     findById: jest.fn(async (id: string) =>
-      id === 'h1' ? { isActive: false } : null,
+      id === 'h1' ? { isActive: false, name: 'Cairo Inn' } : null,
     ),
     setActive: jest.fn(async () => 'unchanged' as const),
   };
@@ -55,6 +55,18 @@ describe('ProviderDirectoryAdapter (ACC-13, ACC-15)', () => {
     await expect(adapter.isActive(ProviderType.HOTEL, 'h1')).resolves.toBe(
       false,
     );
+  });
+
+  it('finds provider names and returns null for unknown ones (ACC-17)', async () => {
+    const { adapter } = setup();
+
+    await expect(adapter.findName(ProviderType.AIRLINE, 'a1')).resolves.toBe(
+      'Nile Air',
+    );
+    await expect(adapter.findName(ProviderType.HOTEL, 'h1')).resolves.toBe(
+      'Cairo Inn',
+    );
+    await expect(adapter.findName(ProviderType.HOTEL, 'x')).resolves.toBeNull();
   });
 
   it('passes setActive and its result through to the right service', async () => {

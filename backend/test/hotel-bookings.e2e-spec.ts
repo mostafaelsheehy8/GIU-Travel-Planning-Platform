@@ -9,7 +9,19 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { AuthenticatedUser } from '../src/auth/decorators';
 import { HotelModeratorViewService } from '../src/hotel-bookings/hotel-moderator-view.service';
+import { SearchHotelsDto } from '../src/hotel-bookings/dto/search-hotels.dto';
+import {
+  HotelAdminBookingsSource,
+  HotelBookingActivitySource,
+} from '../src/hotel-bookings/booking-sources';
 import { HotelDetailsService } from '../src/hotel-bookings/hotel-details.service';
+import { HotelReviewsService } from '../src/hotel-bookings/hotel-reviews.service';
+import { HotelReview } from '../src/hotel-bookings/schemas/hotel-review.schema';
+import {
+  ModerationTarget,
+  REVIEW_MODERATION,
+} from '../src/moderation/moderation.ports';
+import { HotelSearchService } from '../src/hotel-bookings/hotel-search.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
 import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
 import { ProviderType, Role } from '../src/users/user.enums';
@@ -175,7 +187,7 @@ describe('Hotel bookings (e2e)', () => {
       [
         '/api/hotel-bookings/{id}/cancel',
         'post',
-        ['200', '400', '401', '403', '404', '409', '501'],
+        ['200', '400', '401', '403', '404', '409'],
       ],
     ])('documents %s %s with every response', (path, method, statuses) => {
       const doc = SwaggerModule.createDocument(
@@ -241,23 +253,18 @@ describe('Hotel bookings (e2e)', () => {
       ]);
     });
 
-    it('returns 501 and changes nothing until Member 6 registers REFUNDS', async () => {
+    it('cancels a Confirmed reservation and frees its rooms (0% refund: no Stripe call)', async () => {
       const cookie = await asUser();
       const id = await confirmed(cookie, '10');
 
-      await ctx
+      const res = await ctx
         .http()
         .post(`/api/hotel-bookings/${id}/cancel`)
         .set('Cookie', cookie)
         .send({ confirm: true })
-        .expect(501);
-
-      const details = await ctx
-        .http()
-        .get(`/api/hotel-bookings/${id}`)
-        .set('Cookie', cookie)
         .expect(200);
-      expect(details.body.status).toBe('Confirmed');
+
+      expect(res.body).toMatchObject({ id, status: 'Cancelled', refund: null });
     });
 
     it("hides another user's reservation (404)", async () => {
@@ -416,6 +423,198 @@ describe('Hotel bookings (e2e)', () => {
         .set('Cookie', admin)
         .send({ rating: 4 })
         .expect(403);
+    });
+  });
+
+  // Member 1 swaps his hotel stubs for these after the merge (ACC-12, ACC-17),
+  // so they must resolve from the real app, exported by HotelBookingsModule.
+  it("provides Member 1's two hotel booking sources in the real app", async () => {
+    const { email } = await registerUser(ctx);
+    const user = await ctx.connection.collection('users').findOne({ email });
+
+    await expect(
+      ctx.app
+        .get(HotelBookingActivitySource)
+        .hasUpcomingConfirmedBookings(user!._id.toString()),
+    ).resolves.toBe(false);
+    await expect(
+      ctx.app.get(HotelAdminBookingsSource).list({ page: 1, pageSize: 10 }),
+    ).resolves.toEqual(expect.objectContaining({ total: expect.any(Number) }));
+  });
+
+  // GEN-09: Member 8's moderation asks REVIEW_MODERATION.isReportable, which
+  // uses HotelReviewsService.isPublic when it exists. A hidden review can't be
+  // reported, but moderation can still find it (exists) to unhide or delete.
+  it("makes a hidden review unreportable through Member 8's real moderation", async () => {
+    const review = await ctx.connection.model(HotelReview.name).create({
+      reservationId: new Types.ObjectId(),
+      hotelId: new Types.ObjectId(hotelId),
+      userId: new Types.ObjectId(),
+      rating: 4,
+    });
+    const target = ctx.app.get<ModerationTarget>(REVIEW_MODERATION);
+    const reviews = ctx.app.get(HotelReviewsService);
+
+    expect(await target.isReportable(review.id)).toBe(true);
+    await reviews.hide(review.id);
+    expect(await target.isReportable(review.id)).toBe(false);
+    expect(await reviews.exists(review.id)).toBe(true);
+  });
+
+  describe('search (HTL-11, HTL-12)', () => {
+    // The route goes in Member 4's HotelsController; until then the service is
+    // called inside the real app: Member 4's hotels, Member 6's real
+    // ReferenceDataService (the city and country are saved for this test).
+    it('finds the real hotel with real city and country names', async () => {
+      await ctx.connection
+        .collection('cities')
+        .updateOne(
+          { cityId: 'cairo' },
+          { $set: { cityId: 'cairo', name: 'Cairo', countryCode: 'EG' } },
+          { upsert: true },
+        );
+      await ctx.connection
+        .collection('countries')
+        .updateOne(
+          { code: 'EG' },
+          { $set: { code: 'EG', name: 'Egypt', currency: 'EGP' } },
+          { upsert: true },
+        );
+
+      const page = await ctx.app.get(HotelSearchService).search({
+        cityId: 'cairo',
+        checkIn: `${year}-08-24`,
+        checkOut: `${year}-08-26`,
+        guests: 2,
+        rooms: 1,
+        sortBy: 'price',
+        order: 'asc',
+        page: 1,
+      } as SearchHotelsDto);
+
+      expect(page.data).toEqual([
+        expect.objectContaining({
+          id: hotelId,
+          name: 'Nile View',
+          city: { id: 'cairo', name: 'Cairo' },
+          country: { code: 'EG', name: 'Egypt' },
+          cheapestPricePerNight: 12000,
+          currency: 'USD',
+        }),
+      ]);
+    });
+
+    it('rejects an unknown city with 400', async () => {
+      await expect(
+        ctx.app.get(HotelSearchService).search({
+          cityId: 'atlantis',
+          checkIn: `${year}-08-24`,
+          checkOut: `${year}-08-26`,
+          guests: 1,
+          rooms: 1,
+          sortBy: 'price',
+          order: 'asc',
+          page: 1,
+        } as SearchHotelsDto),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    // Over HTTP, through the route in Member 4's HotelsController.
+    const searchUrl = (params: Record<string, string | number>) =>
+      '/api/hotels/search?' +
+      new URLSearchParams(
+        Object.entries(params).map(([k, v]) => [k, String(v)]),
+      ).toString();
+    const validSearch = {
+      cityId: 'cairo',
+      checkIn: `${year}-08-24`,
+      checkOut: `${year}-08-26`,
+      guests: 2,
+    };
+
+    it('answers a guest (no login) over HTTP, as the search route not :id', async () => {
+      const res = await ctx.http().get(searchUrl(validSearch)).expect(200);
+
+      expect(res.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: 1,
+        data: [{ id: hotelId, city: { id: 'cairo', name: 'Cairo' } }],
+      });
+    });
+
+    it.each([
+      ['no guests', { ...validSearch, guests: undefined }, 'guests'],
+      ['guests 0', { ...validSearch, guests: 0 }, 'guests'],
+      ['rooms 0', { ...validSearch, rooms: 0 }, 'rooms'],
+      ['minRating 6', { ...validSearch, minRating: 6 }, 'minRating'],
+      ['a negative price', { ...validSearch, minPrice: -1 }, 'minPrice'],
+      ['an unknown sort', { ...validSearch, sortBy: 'stars' }, 'sortBy'],
+      ['an unknown order', { ...validSearch, order: 'up' }, 'order'],
+      ['an unknown filter', { ...validSearch, wifi: 'yes' }, 'wifi'],
+      [
+        'minPrice above maxPrice',
+        { ...validSearch, minPrice: 9, maxPrice: 8 },
+        'maxPrice',
+      ],
+      [
+        'both city and country',
+        { ...validSearch, countryCode: 'EG' },
+        'cityId',
+      ],
+      ['an unknown city', { ...validSearch, cityId: 'atlantis' }, 'cityId'],
+    ])(
+      'rejects %s with the shared 400 shape',
+      async (_label, params, field) => {
+        const clean = Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined),
+        ) as Record<string, string | number>;
+
+        const res = await ctx.http().get(searchUrl(clean)).expect(400);
+
+        expect(res.body).toMatchObject({
+          statusCode: 400,
+          error: 'Bad Request',
+        });
+        expect(res.body.details).toEqual(
+          expect.arrayContaining([expect.objectContaining({ field })]),
+        );
+      },
+    );
+
+    it('documents GET /api/hotels/search with its responses and filters', () => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths['/api/hotels/search'] as Record<
+          string,
+          {
+            responses: Record<string, unknown>;
+            parameters: { name: string }[];
+          }
+        >
+      ).get;
+
+      expect(Object.keys(op.responses).sort()).toEqual(['200', '400']);
+      expect(op.parameters.map((p) => p.name)).toEqual(
+        expect.arrayContaining([
+          'cityId',
+          'countryCode',
+          'checkIn',
+          'checkOut',
+          'guests',
+          'rooms',
+          'minPrice',
+          'maxPrice',
+          'minRating',
+          'sortBy',
+          'order',
+          // `page` comes from the shared PageQueryDto, which the Swagger
+          // plugin documents in `nest build` only (not under ts-jest).
+        ]),
+      );
     });
   });
 

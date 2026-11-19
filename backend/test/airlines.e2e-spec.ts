@@ -1,10 +1,13 @@
-import { BadRequestException } from '@nestjs/common';
+import { existsSync, readdirSync } from 'fs';
 import { Types } from 'mongoose';
+import { join } from 'path';
 import { AirlinesService } from '../src/flights/airlines.service';
-import { REFERENCE_DATA } from '../src/flights/flights.ports';
+import { REFERENCE_DATA, UPLOADS } from '../src/flights/flights.ports';
 import { NOTIFIER } from '../src/integration/payment.ports';
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { ReferenceDataService } from '../src/reference-data/reference-data.service';
+import { MAX_IMAGE_BYTES } from '../src/uploads/uploads.constants';
+import { UploadsService } from '../src/uploads/uploads.service';
 import { loginAdmin, login, registerUser } from './helpers';
 import {
   createAirline,
@@ -15,7 +18,12 @@ import {
 } from './flights/context';
 
 const objectId = () => new Types.ObjectId().toString();
+// The smallest buffers Member 6's upload service accepts as PNG and JPG.
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+const GIF = Buffer.from('GIF89a');
+const png = { filename: 'logo.png', contentType: 'image/png' };
+const jpeg = { filename: 'logo.jpg', contentType: 'image/jpeg' };
 
 describe('Airlines (FLT-01, FLT-08, FLT-09)', () => {
   let ctx: FlightsTestContext;
@@ -182,8 +190,10 @@ describe('Airlines (FLT-01, FLT-08, FLT-09)', () => {
 
       await patch(cookie, airline.id).field('name', 'Form Air').expect(200);
 
-      expect((await getAirline(airline.id)).body.name).toBe('Form Air');
-      expect(ctx.flightFakes.uploads.save).not.toHaveBeenCalled();
+      expect((await getAirline(airline.id)).body).toMatchObject({
+        name: 'Form Air',
+        logoUrl: null,
+      });
     });
 
     it("rejects another airline's moderator (403) and changes nothing", async () => {
@@ -268,97 +278,166 @@ describe('Airlines (FLT-01, FLT-08, FLT-09)', () => {
       expect(res.body.details).toEqual([expect.objectContaining({ field })]);
     });
 
+    // Member 6's real UploadsService, writing to the context's temporary
+    // UPLOAD_DIR. Logos go to <UPLOAD_DIR>/airline-logos.
     describe('logo (GEN-08)', () => {
-      it("passes the file to Member 6's uploads and stores the URL", async () => {
+      const logoFiles = (): string[] => {
+        const folder = join(ctx.uploadDir, 'airline-logos');
+        return existsSync(folder) ? readdirSync(folder).sort() : [];
+      };
+      const fileOf = (url: string) =>
+        join(ctx.uploadDir, 'airline-logos', url.split('/').pop()!);
+      const uploadLogo = (cookie: string, id: string) =>
+        patch(cookie, id).attach('logo', PNG, png).expect(200);
+
+      it.each([
+        ['PNG', PNG, png, 'png'],
+        ['JPG', JPG, jpeg, 'jpg'],
+      ])(
+        'stores a %s logo and returns its URL as logoUrl',
+        async (_label, buffer, file, ext) => {
+          const { airline, cookie } = await ownAirline();
+
+          const res = await patch(cookie, airline.id)
+            .attach('logo', buffer, file)
+            .expect(200);
+
+          const url = res.body.logoUrl as string;
+          expect(url).toMatch(
+            new RegExp(`^/uploads/airline-logos/[0-9a-f-]{36}\\.${ext}$`),
+          );
+          expect(existsSync(fileOf(url))).toBe(true);
+          expect((await getAirline(airline.id)).body.logoUrl).toBe(url);
+          // GEN-08: served by URL, outside /api and without login.
+          await ctx.http().get(url).expect(200);
+        },
+      );
+
+      it('replaces the old logo with the new one and deletes the old file', async () => {
         const { airline, cookie } = await ownAirline();
 
-        const res = await patch(cookie, airline.id)
-          .attach('logo', PNG, {
-            filename: 'logo.png',
-            contentType: 'image/png',
-          })
-          .expect(200);
+        const first = (await uploadLogo(cookie, airline.id)).body
+          .logoUrl as string;
+        const second = (await uploadLogo(cookie, airline.id)).body
+          .logoUrl as string;
 
-        expect(res.body.logoUrl).toBe('/uploads/airline-logo-1.png');
-        expect(ctx.flightFakes.uploads.save).toHaveBeenCalledWith(
-          expect.objectContaining({
-            originalname: 'logo.png',
-            mimetype: 'image/png',
-            size: PNG.length,
-            buffer: PNG,
-          }),
-          { ownerType: 'airline', ownerId: airline.id, max: 1 },
-        );
-      });
-
-      it('replaces the old logo with the new one', async () => {
-        const { airline, cookie } = await ownAirline();
-        ctx.flightFakes.uploads.save
-          .mockResolvedValueOnce({ id: 'u1', url: '/uploads/first.png' })
-          .mockResolvedValueOnce({ id: 'u2', url: '/uploads/second.png' });
-        const upload = () =>
-          patch(cookie, airline.id).attach('logo', PNG, 'logo.png').expect(200);
-
-        await upload();
-        await upload();
-
-        expect((await getAirline(airline.id)).body.logoUrl).toBe(
-          '/uploads/second.png',
-        );
+        expect(second).not.toBe(first);
+        expect((await getAirline(airline.id)).body.logoUrl).toBe(second);
+        expect(existsSync(fileOf(first))).toBe(false);
+        expect(existsSync(fileOf(second))).toBe(true);
+        await ctx.http().get(first).expect(404);
+        await ctx.http().get(second).expect(200);
       });
 
       it('saves the name and the logo together', async () => {
         const { airline, cookie } = await ownAirline();
 
-        await patch(cookie, airline.id)
+        const res = await patch(cookie, airline.id)
           .field('name', 'Logo Air')
-          .attach('logo', PNG, 'logo.png')
+          .attach('logo', PNG, png)
           .expect(200);
 
         expect((await getAirline(airline.id)).body).toMatchObject({
           name: 'Logo Air',
-          logoUrl: '/uploads/airline-logo-1.png',
+          logoUrl: res.body.logoUrl,
         });
       });
 
-      it('passes on a rejected file and changes nothing', async () => {
+      it.each([
+        ['a GIF', GIF, { filename: 'logo.gif', contentType: 'image/gif' }],
+        ['GIF bytes sent as image/png', GIF, png],
+      ])(
+        'rejects %s with 415 and changes nothing',
+        async (_label, buffer, file) => {
+          const { airline, cookie } = await ownAirline({ name: 'Unchanged' });
+          const before = logoFiles();
+
+          await patch(cookie, airline.id)
+            .field('name', 'Should Not Save')
+            .attach('logo', buffer, file)
+            .expect(415);
+
+          expect((await getAirline(airline.id)).body).toMatchObject({
+            name: 'Unchanged',
+            logoUrl: null,
+          });
+          expect(logoFiles()).toEqual(before);
+        },
+      );
+
+      it('rejects a file over 5 MB with 413 and changes nothing', async () => {
         const { airline, cookie } = await ownAirline({ name: 'Unchanged' });
-        ctx.flightFakes.uploads.save.mockRejectedValueOnce(
-          new BadRequestException('Only JPG or PNG images up to 5 MB'),
-        );
+        const before = logoFiles();
+        const tooBig = Buffer.concat([
+          PNG,
+          Buffer.alloc(MAX_IMAGE_BYTES + 1 - PNG.length),
+        ]);
 
-        const res = await patch(cookie, airline.id)
+        await patch(cookie, airline.id)
           .field('name', 'Should Not Save')
-          .attach('logo', Buffer.from('GIF89a'), 'logo.gif')
-          .expect(400);
+          .attach('logo', tooBig, png)
+          .expect(413);
 
-        expect(res.body.message).toBe('Only JPG or PNG images up to 5 MB');
         expect((await getAirline(airline.id)).body).toMatchObject({
           name: 'Unchanged',
           logoUrl: null,
         });
+        expect(logoFiles()).toEqual(before);
       });
 
-      it('does not upload when a text field is invalid', async () => {
+      it('rejects two logo files with 400', async () => {
         const { airline, cookie } = await ownAirline();
+        const before = logoFiles();
+
+        await patch(cookie, airline.id)
+          .attach('logo', PNG, png)
+          .attach('logo', PNG, png)
+          .expect(400);
+
+        expect((await getAirline(airline.id)).body.logoUrl).toBeNull();
+        expect(logoFiles()).toEqual(before);
+      });
+
+      it('keeps the old logo when the save fails (409) and deletes the new file', async () => {
+        const other = await createAirline(ctx, adminCookie);
+        const { airline, cookie } = await ownAirline();
+        const old = (await uploadLogo(cookie, airline.id)).body
+          .logoUrl as string;
+        const before = logoFiles();
+
+        await patch(cookie, airline.id)
+          .field('code', other.code)
+          .attach('logo', PNG, png)
+          .expect(409);
+
+        expect((await getAirline(airline.id)).body).toMatchObject({
+          code: airline.code,
+          logoUrl: old,
+        });
+        expect(logoFiles()).toEqual(before);
+        expect(existsSync(fileOf(old))).toBe(true);
+      });
+
+      it('writes no file when a text field is invalid', async () => {
+        const { airline, cookie } = await ownAirline();
+        const before = logoFiles();
 
         await patch(cookie, airline.id)
           .field('code', 'bad!')
-          .attach('logo', PNG, 'logo.png')
+          .attach('logo', PNG, png)
           .expect(400);
 
-        expect(ctx.flightFakes.uploads.save).not.toHaveBeenCalled();
+        expect(logoFiles()).toEqual(before);
       });
 
-      it("does not upload for another airline's moderator", async () => {
+      it("writes no file for another airline's moderator", async () => {
         const target = await createAirline(ctx, adminCookie);
         const { cookie } = await ownAirline();
+        const before = logoFiles();
 
-        await patch(cookie, target.id)
-          .attach('logo', PNG, 'logo.png')
-          .expect(403);
+        await patch(cookie, target.id).attach('logo', PNG, png).expect(403);
 
-        expect(ctx.flightFakes.uploads.save).not.toHaveBeenCalled();
+        expect(logoFiles()).toEqual(before);
       });
     });
   });
@@ -612,7 +691,7 @@ describe('Airlines (FLT-01, FLT-08, FLT-09)', () => {
   });
 });
 
-describe('Flights ports with the agreed stubs (before other modules merge)', () => {
+describe("Flights ports bound to the owners' real services", () => {
   let ctx: FlightsTestContext;
   let adminCookie: string;
 
@@ -622,25 +701,10 @@ describe('Flights ports with the agreed stubs (before other modules merge)', () 
   });
   afterAll(() => ctx.close());
 
-  it("uses Member 6's real ReferenceDataService and NotificationsService", () => {
+  it("uses Member 6's real ReferenceDataService, NotificationsService and UploadsService", () => {
     expect(ctx.app.get(REFERENCE_DATA)).toBe(ctx.app.get(ReferenceDataService));
     expect(ctx.app.get(NOTIFIER)).toBe(ctx.app.get(NotificationsService));
-  });
-
-  it('a logo upload fails with 501 and saves nothing', async () => {
-    const airline = await createAirline(ctx, adminCookie, { name: 'Before' });
-    const cookie = await createModeratorCookie(ctx, adminCookie, airline.id);
-
-    await ctx
-      .http()
-      .patch(`/api/airlines/${airline.id}`)
-      .set('Cookie', cookie)
-      .field('name', 'After')
-      .attach('logo', PNG, 'logo.png')
-      .expect(501);
-
-    const res = await ctx.http().get(`/api/airlines/${airline.id}`);
-    expect(res.body).toMatchObject({ name: 'Before', logoUrl: null });
+    expect(ctx.app.get(UPLOADS)).toBe(ctx.app.get(UploadsService));
   });
 
   it('editing without a logo still works', async () => {

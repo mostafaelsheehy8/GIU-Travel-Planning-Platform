@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { trim } from '../../common/transforms';
 import { IsOmittable } from '../../common/validation';
+import { imageFieldSchema } from '../../uploads/image-upload';
 import { AIRLINE_CODE_PATTERN } from '../schemas/airline.schema';
 
 const CODE_MESSAGE = 'code must be 2 or 3 uppercase letters or digits';
@@ -54,7 +55,7 @@ export class CreateAirlineDto {
 
 /**
  * FLT-01. The text fields of PATCH /airlines/:id. The logo arrives as a
- * multipart file field and is handled by the controller.
+ * multipart file field, read by Member 6's ImageUploadInterceptor.
  */
 export class UpdateAirlineDto {
   @IsOmittable()
@@ -81,12 +82,12 @@ export class UpdateAirlineFormDto {
   })
   code?: string;
 
+  /** Member 6's field schema for the airline logo (GEN-08). */
   @ApiProperty({
+    ...imageFieldSchema('airline-logo'),
     required: false,
-    type: 'string',
-    format: 'binary',
     description:
-      'JPG or PNG up to 5 MB (GEN-08). Replaces the current logo; one logo per airline.',
+      'JPG or PNG up to 5 MB, at most 1 file (GEN-08). Replaces the current logo; one logo per airline.',
   })
   logo?: unknown;
 }

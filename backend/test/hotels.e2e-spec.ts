@@ -125,17 +125,6 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
         expect.arrayContaining(['countryCode', 'isActive']),
       );
     });
-
-    it('returns 501 while the city lookup is not integrated (Member 6)', async () => {
-      ctx.hotelFakes.cities.findCity.mockImplementationOnce(() => {
-        throw new NotImplementedException(
-          'City lookup is not integrated yet (Member 6)',
-        );
-      });
-
-      const res = await createHotel(adminCookie).expect(501);
-      expect(res.body.statusCode).toBe(501);
-    });
   });
 
   /** A hotel plus a logged-in moderator assigned to it. */
@@ -1418,17 +1407,25 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
 
       const post = document.paths['/api/hotels']?.post;
       expect(post?.summary).toContain('HTL-01');
-      expect(Object.keys(post?.responses ?? {})).toEqual(
-        expect.arrayContaining(['201', '400', '401', '403', '501']),
-      );
+      // No 501 since Member 6's city lookup is integrated.
+      expect(Object.keys(post?.responses ?? {}).sort()).toEqual([
+        '201',
+        '400',
+        '401',
+        '403',
+      ]);
       expect(document.components?.schemas).toHaveProperty('CreateHotelDto');
       expect(document.components?.schemas).toHaveProperty('HotelResponseDto');
 
       const patch = document.paths['/api/hotels/{id}']?.patch;
       expect(patch?.summary).toContain('HTL-01');
-      expect(Object.keys(patch?.responses ?? {})).toEqual(
-        expect.arrayContaining(['200', '400', '401', '403', '404']),
-      );
+      expect(Object.keys(patch?.responses ?? {}).sort()).toEqual([
+        '200',
+        '400',
+        '401',
+        '403',
+        '404',
+      ]);
 
       const put = document.paths['/api/hotels/{id}/policies']?.put;
       expect(put?.summary).toEqual(expect.stringContaining('HTL-09'));

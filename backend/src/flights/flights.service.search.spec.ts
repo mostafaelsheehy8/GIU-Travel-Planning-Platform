@@ -16,7 +16,8 @@ import {
   SortOrder,
 } from './flight.enums';
 import { FlightsModule } from './flights.module';
-import { NotifierTestModule } from '../../test/flights/notifier-test.module';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
+import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
 import { AirportView, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
 import { Airline, AirlineDocument } from './schemas/airline.schema';
@@ -41,6 +42,14 @@ const AIRPORTS: Record<string, AirportView> = {
   DXB: airport('DXB', 'Asia/Dubai'),
 };
 
+/** A logo as Member 6's UploadsService.replaceLogo returns it (GEN-08). */
+const LOGO = {
+  id: '3f2c9a7e-1b4d-4c8e-9f60-2a7d5e8b1c03',
+  url: '/uploads/airline-logos/3f2c9a7e-1b4d-4c8e-9f60-2a7d5e8b1c03.png',
+  contentType: 'image/png' as const,
+  size: 8,
+};
+
 // A real database, because filtering, sorting and paging run in an aggregation.
 describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', () => {
   const referenceData = {
@@ -59,12 +68,14 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri()),
-        NotifierTestModule,
+        FlightsIntegrationTestModule,
         FlightsModule,
       ],
     })
       .overrideProvider(REFERENCE_DATA)
       .useValue(referenceData)
+      .overrideProvider(FlightBookingsService)
+      .useValue({})
       .compile();
     service = moduleRef.get(FlightsService);
     flights = moduleRef.get(getModelToken(Flight.name));
@@ -617,12 +628,43 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
     });
   });
 
+  describe('airline logo (GEN-08)', () => {
+    it('search shows the stored logo URL as logoUrl', async () => {
+      await airlines.updateOne({ _id: airline._id }, { logo: LOGO });
+      await newFlight();
+
+      const { outbound } = await service.searchFlights(dto(), 1);
+
+      expect(outbound.data[0].airline).toEqual({
+        id: airline.id,
+        name: 'EgyptAir',
+        code: airline.code,
+        logoUrl: LOGO.url,
+      });
+    });
+
+    it('ignores an old string logoUrl saved before the logo object', async () => {
+      // Written past the schema, as an older document would be.
+      await airlines.collection.updateOne(
+        { _id: airline._id },
+        { $set: { logoUrl: '/uploads/old-logo.png' } },
+      );
+      const flight = await newFlight();
+
+      const details = await service.findDetails(flight.id);
+      const { outbound } = await service.searchFlights(dto(), 1);
+
+      expect(details.airline.logoUrl).toBeNull();
+      expect(outbound.data[0].airline.logoUrl).toBeNull();
+    });
+  });
+
   describe('FLT-17: findDetails', () => {
     it('returns the flight with every cabin and the airline policies', async () => {
       await airlines.updateOne(
         { _id: airline._id },
         {
-          logoUrl: '/uploads/logo.png',
+          logo: LOGO,
           baggagePolicy: { extraBagPrice: 5000, maxExtraBagsPerPassenger: 2 },
           cancellationTiers: [{ daysBeforeDeparture: 7, refundPercent: 80 }],
         },
@@ -646,7 +688,7 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
         airline: {
           id: airline.id,
           isActive: true,
-          logoUrl: '/uploads/logo.png',
+          logoUrl: LOGO.url,
           baggagePolicy: {
             extraBagPrice: 5000,
             maxExtraBagsPerPassenger: 2,

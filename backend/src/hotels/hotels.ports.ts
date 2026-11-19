@@ -14,21 +14,12 @@ export interface CityRef {
 
 /**
  * Member 6 (GEN-12): a city from the seeded reference data, or null.
- * Will be backed by ReferenceDataService.findCity once Member 6 adds it.
+ * Bound to ReferenceDataService (findCity) in HotelsModule.
  */
 export const CITY_LOOKUP = Symbol('CITY_LOOKUP');
 export interface CityLookup {
   findCity(cityId: string): Promise<CityRef | null>;
 }
-
-/** Fails closed: a hotel is never created with a city nobody checked. */
-export const cityLookupNotIntegrated: CityLookup = {
-  findCity: () => {
-    throw new NotImplementedException(
-      'City lookup is not integrated yet (Member 6)',
-    );
-  },
-};
 
 /**
  * Who holds a room-night lock in Member 5's lock collection (one document per

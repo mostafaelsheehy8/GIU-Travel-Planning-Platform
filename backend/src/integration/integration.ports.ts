@@ -68,6 +68,16 @@ export interface ProviderDirectory {
   ): Promise<ProviderActiveResult>;
 }
 
+/**
+ * Member 1 (ACC-17): airline and hotel names for the admin booking list. Kept
+ * apart from ProviderDirectory so modules that fake that port need no change.
+ */
+export const PROVIDER_NAMES = Symbol('PROVIDER_NAMES');
+export interface ProviderNames {
+  /** The provider's name, or null if it does not exist. */
+  findName(type: ProviderType, id: string): Promise<string | null>;
+}
+
 export type AccountEvent = {
   type: 'ACCOUNT_SUSPENDED' | 'ACCOUNT_REACTIVATED';
   userId: string;

@@ -1,5 +1,4 @@
-import { NotImplementedException } from '@nestjs/common';
-import { bookingsStub, uploadsStub } from './flights.stubs';
+import { bookingsStub } from './flights.stubs';
 
 describe('flights stubs (agreed values until the owners merge)', () => {
   describe("Member 3's bookings stub", () => {
@@ -22,26 +21,6 @@ describe('flights stubs (agreed values until the owners merge)', () => {
       [{ adults: 2, children: 1, infants: 2 }, 3],
     ])('seatsNeeded(%j) is adults + children = %i', (passengers, seats) => {
       expect(bookingsStub.seatsNeeded(passengers)).toBe(seats);
-    });
-  });
-
-  describe("Member 6's stubs", () => {
-    it.each([
-      [
-        'uploads.save',
-        () =>
-          uploadsStub.save(
-            {
-              originalname: 'a.png',
-              mimetype: 'image/png',
-              size: 1,
-              buffer: Buffer.alloc(1),
-            },
-            { ownerType: 'airline', ownerId: 'a1', max: 1 },
-          ),
-      ],
-    ])('%s fails with 501 instead of guessing', (_name, call) => {
-      expect(call).toThrow(NotImplementedException);
     });
   });
 });

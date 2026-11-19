@@ -17,7 +17,7 @@ import {
 import { Response } from 'express';
 import { clearAuthCookies } from '../auth/cookies';
 import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
-import { ApiErrors, NOT_INTEGRATED, NOT_LOGGED_IN } from '../common/api-errors';
+import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { CurrentUserDto, toCurrentUser } from './dto/current-user.dto';
 import { DeactivateAccountDto } from './dto/deactivate-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -50,7 +50,6 @@ export class UsersController {
     400: 'A field failed validation; nothing was saved',
     401: NOT_LOGGED_IN,
     403: PASSWORD_CHANGE_REQUIRED,
-    501: NOT_INTEGRATED,
   })
   async update(
     @CurrentUser() user: AuthenticatedUser,
@@ -69,7 +68,6 @@ export class UsersController {
     401: NOT_LOGGED_IN,
     403: 'Not a registered user, or a password change is required',
     409: 'Account has upcoming confirmed bookings',
-    501: NOT_INTEGRATED,
   })
   async deactivate(
     @CurrentUser() user: AuthenticatedUser,

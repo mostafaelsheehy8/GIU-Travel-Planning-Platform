@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { IMAGE_TYPES } from '../uploads/uploads.constants';
 
 /** An amount in one currency, in the currency's smallest unit. */
 export class MoneyView {
@@ -7,6 +8,24 @@ export class MoneyView {
 
   @ApiProperty({ example: 'USD' })
   currency!: string;
+}
+
+/** ITN-12, GEN-08: an image attached to an activity. */
+export class ActivityImageView {
+  @ApiProperty({ description: 'Used to remove the image' })
+  id!: string;
+
+  @ApiProperty({
+    example: '/uploads/activities/3f2b8c1e-5a47-4c0d-9b1e-2f6a7d8e9c10.jpg',
+    description: 'Relative to the server origin, outside the /api prefix',
+  })
+  url!: string;
+
+  @ApiProperty({ enum: Object.keys(IMAGE_TYPES), example: 'image/jpeg' })
+  contentType!: string;
+
+  @ApiProperty({ example: 204800, description: 'Size in bytes' })
+  size!: number;
 }
 
 /** ITN-10: an activity of one itinerary day. */
@@ -40,6 +59,12 @@ export class ActivityView {
     description: 'Null when no cost is set',
   })
   cost!: MoneyView | null;
+
+  @ApiProperty({
+    type: [ActivityImageView],
+    description: 'ITN-12: up to 5 images, in the order added',
+  })
+  images!: ActivityImageView[];
 }
 
 /** The stored fields the views read, from a lean query or toObject(). */
@@ -51,6 +76,8 @@ export interface StoredActivity {
   description: string;
   time?: string | null;
   cost?: { amount: number; currency: string } | null;
+  /** Missing on activities stored before images existed. */
+  images?: ActivityImageView[];
 }
 
 export function toActivityView(activity: StoredActivity): ActivityView {
@@ -64,6 +91,12 @@ export function toActivityView(activity: StoredActivity): ActivityView {
     cost: activity.cost
       ? { amount: activity.cost.amount, currency: activity.cost.currency }
       : null,
+    images: (activity.images ?? []).map((image) => ({
+      id: image.id,
+      url: image.url,
+      contentType: image.contentType,
+      size: image.size,
+    })),
   };
 }
 

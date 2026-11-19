@@ -182,6 +182,155 @@ Decided by Mostafa Elsheehy on the team's behalf, answering members' questions. 
 |---|---|---|
 | HTL-22: the moderator's reservation list shows each guest's name and email, so the moderator can contact them. A deactivated guest keeps their real name and email there, because a reservation is a booking record, not public content (so `toPublicAuthor` is not used). The workbook says only "(guest, dates, status)". | Member 5 | Member 4 |
 
+### Team decisions (2026-11-10)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. These are team decisions, not workbook rules.
+
+**Itinerary activities (ITN-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Name and description are required; only time and cost are optional. | Member 7 | |
+| Deleting an activity needs no `{ "confirm": true }`. ITN-10 does not ask for confirmation, and it is not in the confirm list above. The GEN-03 dialog is frontend work. | Member 7 | |
+| A day's activities are ordered by time, earliest first; activities with no time come last. | Member 7 | |
+| An activity can't be moved to another day. The owner deletes it and adds it to the other day. | Member 7 | |
+| When editing, `time: null` or `cost: null` removes that optional value. Responses return `time: null` and `cost: null` instead of leaving the fields out. | Member 7 | |
+| Deleting a day or an itinerary also deletes its activities (ITN-07), including Member 8's moderation delete. | Member 7 | Member 8 |
+
+**Itinerary budgets and transport costs (ITN-14, ITN-16, ITN-09)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A budget entry has only category, amount (non-negative) and currency, with no note. A day can have any number of entries in the same category. | Member 7 | |
+| Deleting a budget entry or a transport cost needs no `{ "confirm": true }`, the same as activities. | Member 7 | |
+| A budget entry can't be moved to another day. A transport cost's day can be changed when editing, because ITN-16 lists "day" as one of its fields. | Member 7 | |
+| Transport cities are any two different reference cities. They don't have to be cities of the itinerary's days. | Member 7 | |
+| `GET /api/itineraries/:id/budget-summary` returns totals per currency. The ITN-18 PR adds totals converted to the display currency, with the rate date. | Member 7 | Member 6 |
+| The breakdown by category has five lines: food, accommodation, in-city transport, activities (budget entries plus activity costs) and intercity transport. | Member 7 | |
+| Budget entries are listed under each day in both the budget summary and the itinerary detail. The ITN-09 group subtotal is in the budget summary only. | Member 7 | |
+| Values are lowercase: `food`, `accommodation`, `in_city_transport`, `activities`, and the transport modes `flight`, `train`, `bus`, `car`, `ferry`, `other`. | Member 7 | |
+| Deleting a day or an itinerary also deletes its budget entries and transport costs. | Member 7 | Member 8 |
+
+### Team decisions (2026-11-11)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf, except the last row, which Mostafa decided. These are team decisions, not workbook rules.
+
+**Currency conversion (ITN-18)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| The budget summary converts every total: by category, by day, by city group and the grand total. Each entry keeps the currency it was entered in. | Member 7 | |
+| The summary keeps the per-currency `totals` and adds `converted` totals in the display currency. | Member 7 | |
+| Each day's category amount is converted and rounded once to the display currency's smallest unit, then added up, so every converted total agrees exactly. | Member 7 | |
+| `rateDate` is a date only (`YYYY-MM-DD`): the Cairo day the rates were fetched. An older date means the rates came from the cache. | Member 7 | |
+| If nothing needs converting (no amounts, or all already in the display currency), the summary returns normally with `rateDate: null`, even with no rates. 503 is only for a needed conversion with no usable rates. | Member 7 | |
+| After a failed fetch, the server waits 10 minutes before calling the API again and uses the cached rates meanwhile. | Member 7 | |
+| Without `FXRATES_API_KEY` (or with the `.env.example` placeholder), the server calls FXRatesAPI without a key, which it allows. | Member 7 | |
+| The key is sent in the `Authorization: Bearer` header, never in the URL, read only on the backend and never returned to the frontend. | Member 7 | |
+
+**Activity images (ITN-12)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Each image in a response shows `id`, `url`, `contentType` and `size`. | Member 7 | Member 6 |
+| `POST /api/activities/:id/images` returns the whole activity with its updated images. An activity has at most 5 images in total. | Member 7 | Member 6 |
+| `DELETE /api/activities/:id/images/:imageId` returns 204 with no body and needs no `{ "confirm": true }`, the same as the other activity deletes. | Member 7 | |
+| If the file can't be deleted after the image is removed from the activity, the request still succeeds and the server logs the error. The database is the source of truth. | Member 7 | Member 6 |
+| Deleting an activity, its day or its itinerary also deletes its image files. | Member 7 | Members 6, 8 |
+| Known limitation for Milestone 1: `/uploads/...` files are served without login, so anyone with an image's exact URL can open it, including an image of a private itinerary. URLs contain a random UUID and only reach users through the API, which already hides private itineraries. A link seen while an itinerary was public keeps working after it becomes private. Protecting `/uploads` is not planned for Milestone 1. | Member 6 | Members 4, 7, 8 |
+
+### Team decisions (2026-11-12)
+
+Proposed by Baraa (Member 7) and accepted by Mostafa Elsheehy on the team's behalf. Mostafa added the 400 for a malformed filter and asked for the past-date case to behave like FLT-11. The ITN-25 decisions were accepted after Member 5's hotel search was merged. These are team decisions, not workbook rules.
+
+**Public itinerary search (ITN-21)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/public/search`: the keyword matches anywhere in the title, a country name or a city name, ignoring case. | Member 7 |  |
+| A country matches the countries selected on the itinerary; a city matches the cities of its days. | Member 7 |  |
+| When several inputs are given (keyword, min/max days, country, city), all of them must match. | Member 7 |  |
+| Results are listed most recently updated first, the same as ITN-03. | Member 7 |  |
+| An itinerary with no days is included, with a duration of 0. | Member 7 |  |
+| Results keep `countryCodes` and add `countries` and `cities`, each with `id` and `name`. Only fields are added, so `findPublicByOwner` keeps working. | Member 7 | Member 8 |
+| A well-formed `countryCode` or `cityId` that is not in the reference data (for example `XX`) gives an empty list. A malformed one returns 400: a `countryCode` must be two capital letters (`EG`), and a `cityId` only lowercase letters, digits and underscores (`new_york`), as in the official CSVs. | Member 7 | Member 6 |
+
+**Public itinerary view (ITN-21)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/public/:id` shows each day's budget entries and transport costs, with the per-currency and converted totals in the same response, since there is no public budget-summary route. | Member 7 |  |
+| If no exchange rates are available, the public view still returns everything else, with the converted totals empty. The owner's budget summary still returns 503 (ITN-18). | Member 7 |  |
+| A private itinerary opened through the public route returns 404, the same as one that does not exist. | Member 7 |  |
+| A hidden itinerary (GEN-10) can be opened through the public route by its author and by admins, marked as hidden; everyone else gets 404. | Member 7 | Member 8 |
+| An itinerary whose author is deactivated returns 404 on the public view for everyone, admins included. | Member 7 | Member 1 |
+
+**Clone (ITN-21)**
+
+Already agreed: only USER accounts clone, the clone is private and independent, and the credit uses `toPublicAuthor`. Guests see totals in USD.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/itineraries/:id/clone` works only on itineraries visible to the public; anything else returns 404. A user may clone their own public itinerary. | Member 7 |  |
+| The clone keeps the original's title and start date. | Member 7 |  |
+| When a clone is cloned, the credit goes to the owner of the itinerary that was cloned, not the first author in the chain. The workbook's "the original" is the itinerary being cloned. | Member 7 | Member 1 |
+| If an image file is missing during a clone, the clone is created without that image and the server logs it. Images are copied with `UploadsService.copy`. | Member 7 | Member 6 |
+| If a clone fails for any other reason, the request fails and everything already copied is removed. | Member 7 | Member 6 |
+
+**Flights from an itinerary (ITN-26)**
+
+Already agreed: the destination is every airport in the first day's city, the outbound date defaults to the start date and the return date to the last day's date, adults default to 1, and an itinerary with no days returns 400.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `tripType` is required: `one_way` or `round_trip`. The return date has a default, so it cannot be the signal, and the workbook gives no default trip type. | Member 7 |  |
+| `tripType=one_way` with a `returnDate` returns 400. | Member 7 |  |
+| A return date before the outbound date returns 400. The same day is allowed, because a one-day itinerary defaults both to the same date. | Member 7 |  |
+| A past outbound date (for example the default when the itinerary's start date has passed) behaves like FLT-11 search: 200 with an empty list, not an error. | Member 7 | Member 2 |
+| A first-day city with no airport gives an empty result, not an error, the same as FLT-11 search with no airports. | Member 7 | Members 2, 6 |
+| The inputs are only those FLT-11 and FLT-12 cover: origin airport, dates, passengers, cabin class and page. No price filter or sorting (FLT-15). | Member 7 | Member 2 |
+| The response is FLT-11's `{ outbound, return? }` unchanged, plus a `search` block with the destination city, its airports and the dates used. | Member 7 | Member 2 |
+| Only the itinerary's owner can search flights from it. | Member 7 |  |
+| It uses the real services: `searchFlights(dto, seatsNeeded, { toAirports })` (Member 2), `FlightBookingsService.seatsNeeded` (Member 3) and `findAirportsByCity` (Member 6). | Member 7 | Members 2, 3, 6 |
+
+**Hotels from an itinerary (ITN-25)**
+
+Already agreed: check-in is the group's first day and check-out the day after its last day, only the base inputs of HTL-11 are passed (no price, rating or sort filters), results are cheapest first with 10 per page, and only the itinerary's owner can search hotels from it.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/:id/hotels` picks the city group with `group`, the group's number in the itinerary detail (`groupNumber`). | Member 7 |  |
+| `guests` is required and at least 1. `rooms` defaults to 1, the same as HTL-11 search. | Member 7 | Member 5 |
+| A group number that does not exist returns 400 on `group`, saying how many groups there are. | Member 7 |  |
+| An itinerary with no days returns 400, the same as ITN-26. | Member 7 |  |
+| A group whose check-in date is in the past returns 400 on `group`. It is checked before the hotel search, so the error points at what the user sent, not at the search's `checkIn`. Today counts as not past, by the Cairo date, the same rule as HTL-11 search. | Member 7 | Member 5 |
+| The response is HTL-11's search page unchanged, plus a `search` block with the group, city, check-in, check-out, nights, guests and rooms. | Member 7 | Member 5 |
+| It uses the real service: `HotelSearchService.search(query)` (Member 5), called directly. | Member 7 | Member 5 |
+
+**Account deactivation (ACC-12)**
+
+Decided by Mostafa Elsheehy (Member 1).
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A hotel stay blocks deactivation while it is Confirmed with a check-out date today or later (Cairo), so a stay in progress counts. This is the same rule as the HTL-20 Upcoming group. | Member 1 | Member 5 |
+
+### Team decisions (2026-11-18)
+
+**Airline moderator's bookings and passenger list (FLT-29)**
+
+FLT-29 was not built before the final check. Mostafa Elsheehy (Member 1) built it on 2026-11-18, with the agreement of Member 2 (Kareem Hany) and Member 3 (Ali Issa) as reported by Mostafa, and decided the open points below. The routes are in Member 2's `FlightsController` (the `/api/flights` prefix is his); the bookings come from Member 3's `FlightBookingsService` through the `BOOKINGS` port.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/flights/:id/bookings` and `GET /api/flights/:id/passengers/export` are for the moderator of the flight's airline only: guests get 401, anyone else 403, an unknown flight 404. A flight in any status can be viewed, including Cancelled and Departed. | Member 2 | Member 3 |
+| The list shows Confirmed, Completed and Cancelled bookings. Pending Payment and Expired bookings never had booked seats and are not shown (a pending booking the user cancels becomes Expired). Only bookings with a reference are listed. | Member 3 | Member 2 |
+| Each booking shows its id, reference, status, cabin class on this flight, seats on this flight and passenger names, oldest confirmation first, with the shared pagination (10 per page). A round trip shows only its leg on this flight. | Member 3 | Member 2 |
+| The response also has `flight` (number, airports, local date, status) and `cabins`, each with `totalSeats`, `seatsBooked`, `seatsHeld` and `seatsRemaining` (total - booked - held). | Member 2 | |
+| The export is a CSV download named `passengers-<flightNumber>-<localDate>.csv`, one row per passenger of the Confirmed and Completed bookings (the people who fly). Columns: `reference, fullName, passengerType, cabin, bookingStatus`. Date of birth and passport/ID number are not exported: the requirement does not ask for them and they are sensitive. With no passengers, only the header row is returned. | Member 2 | Member 3 |
+| CSV follows RFC 4180 (CRLF line ends, quoted fields when needed). A value starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running it. | Member 2 | |
+| `BookingsPort` gains `listForFlight(flightId, page)` and `listPassengersForFlight(flightId)`, implemented by Member 3's `FlightBookingsService`. | Member 3 | Member 2 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -264,7 +413,7 @@ Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full desig
 | GET | /hotels/:id/reservations | Member 5 | @Roles(HOTEL_MODERATOR); his service checks the hotel | HTL-22 |
 | GET | /hotels/:id/reviews | Member 5 | @OptionalAuth | HTL-24 |
 
-The photo routes are added once Member 6's upload service is on `develop`.
+The photo routes use Member 6's upload service (field `images`, at most 5 per hotel). `:photoId` is the photo's `id` as returned on the hotel.
 
 **Data and formats.**
 
@@ -283,12 +432,12 @@ The photo routes are added once Member 6's upload service is on `develop`.
 | Member 5 | `HotelsService.findById(id)` | Profile, photos, amenities and policy for HTL-02 |
 | Member 5 | `findSearchableHotels`, `findRooms`, `findRoomsForHotels`, `getPolicy` | Active hotels and rooms only, with `availability[]` and `blocks[]` |
 
-**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; a token returns 501 until the owner's code is on `develop`).
+**What Member 4 needs** (tokens in `backend/src/hotels/hotels.ports.ts`; both are bound to the owners' services).
 
 | From | Token | Methods | Status |
 |---|---|---|---|
 | Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` | Bound to `ReservationInventoryService` |
-| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` | Stub (501) |
+| Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` | Bound to `ReferenceDataService` |
 
 **Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
 
@@ -305,6 +454,306 @@ The photo routes are added once Member 6's upload service is on `develop`.
 | Admins create hotels; only the hotel's moderator edits it. A deactivated hotel's moderator can still edit it. | Members 1, 4 | |
 | Lowering a room's occupancy is allowed; existing reservations keep their own copy of the room. | Members 4, 5 | |
 
+
+### Contract for other modules (Member 6)
+
+Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audit log, reference data, uploads and the shared helpers below.
+
+**Endpoints**
+
+| Method | Endpoint | Who | Requirement | Main errors |
+|---|---|---|---|---|
+| GET | `/api/bookings/:type/:id/policies` | USER, owner | PAY-02 | 400, 401, 403, 404 |
+| POST | `/api/bookings/:type/:id/accept-policies` | USER, owner | PAY-02 | 400 (`accepted` not `true`), 401, 403, 404, 409 |
+| POST | `/api/payments` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 503 |
+| POST | `/api/payments/webhook` | Stripe only (public) | PAY-01 | 400 (bad signature), 503 |
+| POST | `/api/payments/:id/retry` | USER, owner | PAY-01 | 400, 401, 403, 404, 409, 503 |
+| GET | `/api/payments/:id` | USER, owner | PAY-01 | 400, 401, 403, 404 |
+| GET | `/api/refunds/:id` | USER, owner | PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/notifications?page=` | Logged in | GEN-01 | 400, 401 |
+| GET | `/api/notifications/unread-count` | Logged in | GEN-01 | 401 |
+| PATCH | `/api/notifications/:id/read` | Logged in, owner | GEN-01 | 400, 401, 403, 404 |
+| GET | `/api/admin/audit-logs?page=` | ADMIN | GEN-07 | 400, 401, 403 |
+
+`:type` is `flight` or `hotel`. Swagger at `/api/docs` lists every response shape.
+
+**Payment flow (PAY-01, PAY-02, PAY-04, GEN-11)**
+
+1. The booking module creates the booking as Pending Payment with a hold (Members 3, 5).
+2. The user reads `GET .../policies`, then sends `POST .../accept-policies` with `{ "accepted": true }`. Accepting again keeps the first time.
+3. `POST /api/payments` with `{ bookingType, bookingId }` checks the owner, Pending Payment, an active hold, the accepted policies and `ProviderStatusService.assertBookable` for every `providerIds` entry. It returns a Stripe `clientSecret` and `holdExpiresAt`. One payment per booking: a second request returns 409.
+4. The browser confirms the card with Stripe Elements. Card details never reach the API.
+5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`.
+6. After a failed attempt, `POST /api/payments/:id/retry` reuses the same PaymentIntent while the hold lasts, with the same provider check.
+7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents.
+
+Payment status: `Pending`, `Succeeded`, `Failed`, `Cancelled`. Refund status: `Pending`, `Refunded`, `Failed`. Amounts are integer cents of `PLATFORM_CURRENCY` (`USD`, `backend/src/common/currency.ts`).
+
+**Members 3 and 5 implement** `PaymentTarget` from `backend/src/integration/payment.ports.ts`, registered as `FLIGHT_PAYMENT_TARGET` or `HOTEL_PAYMENT_TARGET`, for example `{ provide: HOTEL_PAYMENT_TARGET, useExisting: HotelReservationsService }`. Member 1 does the final wiring.
+
+- `getPayable`: `totalAmount` in cents, `holdExpiresAt`, and `providerIds` with every airline or hotel (two for a round trip on different airlines).
+- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; otherwise return `not_payable`.
+- `expireHolds(now)`: Pending Payment to Expired, release seats or rooms, return the expired ids.
+- `getPolicies`: the policies as snapshotted when the hold was created.
+- `findUserIdsWithUpcomingConfirmedBookings`: for provider notices (ACC-15).
+
+**Services Member 6 provides** (all from the global `IntegrationModule`; do not import Member 6's modules):
+
+| Inject | Method | Used by |
+|---|---|---|
+| `REFUNDS` | `issueRefund({ bookingType, bookingId, amount, reason })`: Stripe refund; `null` for 0; repeating returns the existing refund, except that a request Stripe never accepted (`Failed` with no Stripe refund id) is sent again with the same idempotency key. `findForBooking(type, id)` for booking details. | Members 3, 5 (FLT-06, FLT-26, HTL-21) |
+| `NOTIFIER` | `notify(userIds, type, payload)` with `BOOKING_CONFIRMED`, `BOOKING_CANCELLED`, `REFUND_UPDATED` or `FLIGHT_SCHEDULE_CHANGED` | Members 2, 3, 5 (GEN-01) |
+| `UploadsService` | GEN-08, see below | Members 2, 4, 7, 8 |
+| `ProviderStatusService` | `assertBookable(type, id)` (Member 1's service; payments calls it too) | Members 3, 5 |
+
+Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `ReferenceDataService`. Data comes from the official CSVs in `backend/src/reference-data/data` (`npm run seed:reference`). IDs are written exactly as in the CSVs (`"cairo"`, `"EG"`, `"CAI"`); a missing or non-string ID returns `null` or `[]`.
+
+| Method | Returns | Used by |
+|---|---|---|
+| `findByIata(code)` | `{ iataCode, name, timeZone, city: { id, name }, country: { code, name } }` or `null` | Member 2 (FLT-03) |
+| `listAirports({ q, page })` | A page of airports (section 1 shape), sorted by IATA code; `q` matches code, name or city | Member 2 (FLT-02) |
+| `findCity(cityId)` | `{ cityId, name, countryCode }` or `null` | Members 4, 5, 7 (HTL-01, HTL-11, ITN-01) |
+| `findCountry(code)` | `{ code, name, currency }` or `null` | Members 5, 7 (HTL-11, ITN-05) |
+| `findAirportsByCity(cityId)` | Airports in that city (same shape as `findByIata`), sorted by IATA code | Member 7 (ITN-05) |
+| `listCities()` / `listCountries()` | Every city or country, sorted by name | Member 7 (ITN-21, ITN-26) |
+| `isSupportedCurrency(code)` | Whether the code is in `Countries.csv` | Members 1, 7 (ACC-09, ITN-18) |
+
+Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
+
+**Uploads (GEN-08)**
+
+JPG or PNG only, up to 5 MB each, at most 5 images per post, activity or hotel and 1 logo per airline. Files are stored under `UPLOAD_DIR` and served at `/uploads/...`, outside `/api` and without login. Each owner adds the route to their own controller:
+
+| Kind | Multipart field | Max | Owner and route |
+|---|---|---|---|
+| `post` | `images` | 5 | Member 8, `POST /api/posts/:id/images` |
+| `activity` | `images` | 5 | Member 7, `POST /api/activities/:id/images` |
+| `hotel` | `images` | 5 | Member 4, hotel photos (HTL-01) |
+| `airline-logo` | `logo` | 1 | Member 2, airline logo (FLT-01) |
+
+```ts
+import { UploadedFiles } from '@nestjs/common';
+import { ImageUpload, SavedImageDto } from '../uploads/image-upload';
+import type { UploadedImageFile } from '../uploads/uploads.constants';
+import { UploadsService } from '../uploads/uploads.service';
+
+@Post(':id/images')
+@ImageUpload('post') // interceptor, multipart body and 400/413/415 in Swagger
+async addImages(@Param('id') id: string, @UploadedFiles() files: UploadedImageFile[], @CurrentUser() user: AuthenticatedUser) {
+  const post = await this.findOwnedPost(id, user);                    // your own 404/403 checks first
+  const saved = await this.uploads.saveImages(files, { kind: 'post', existingCount: post.images.length });
+  // Guard against two uploads at once: only push if the total stays within 5.
+  const res = await this.posts.updateOne(
+    { _id: id, [`images.${5 - saved.length}`]: { $exists: false } },
+    { $push: { images: { $each: saved } } },
+  );
+  if (res.modifiedCount === 0) {
+    await this.uploads.remove(saved.map((image) => image.url));
+    throw new BadRequestException('At most 5 images are allowed');
+  }
+}
+```
+
+- Store the returned `{ id, url, contentType, size }` (`SavedImageDto` for Swagger). `url` is relative to the server, e.g. `/uploads/posts/<id>.jpg`.
+- Removing an image (`DELETE .../images/:imageId`): pull it from your document, then call `uploads.remove(url)`. Also remove the files when you delete the post, activity or hotel.
+- Cloning (ITN-21): `uploads.copy(url)` copies one uploaded image to a new file and returns a new `{ id, url, contentType, size }`, so deleting either copy leaves the other. It returns 404 if the source file is gone and 400 for a URL that is not an uploaded image.
+- Airline logo: `uploads.replaceLogo(files, airline.logo?.url, async (logo) => { /* save logo on the airline */ })`. It saves the new file, runs your save, then deletes the old file. If your save fails, the new file is deleted and the old logo stays.
+- A route that also takes text fields uses `@UseInterceptors(ImageUploadInterceptor(kind))` with its own `ApiBody`, reusing `imageFieldSchema(kind)` and `ApiErrors(IMAGE_UPLOAD_ERRORS)`.
+- Rejections all use the section 2 error shape. Nothing is written when any file in the request is rejected.
+
+**Member 6 decisions (2026-11-08)**
+
+Proposed by Member 6 for GEN-08, which does not specify them. Confirmed by Members 2, 4 and 8 (2026-11-08); Member 7 uses `copy(url)` for cloning and has not raised any objection.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A file over 5 MB returns 413; a type other than JPG or PNG (checked by the file's first bytes, not only its declared type) returns 415; too many files, no file or an unexpected field returns 400. | Member 6 | Members 2, 4, 7, 8 |
+| The owner passes `existingCount` from its own document; there is no separate uploads collection. | Member 6 | Members 2, 4, 7, 8 |
+| Uploading a logo for an airline that already has one replaces it, keeping 1 logo. | Member 6 | Member 2 |
+
+### Contract for other modules (Member 2)
+
+Member 2 (Kareem Hany, Jira GPS-5) owns airlines, flights, airports and flight search. The code is in `backend/src/flights`; the full design is in `docs/api/FLIGHTS-DESIGN.md`.
+
+| Field | Shape | Used by |
+|---|---|---|
+| Airline logo (FLT-01, GEN-08) | Stored on the airline as `logo: { id, url, contentType, size }`, from Member 6's `uploads.replaceLogo`, set through `PATCH /api/airlines/:id` (multipart field `logo`). Responses return only the URL as `logoUrl` (`logo.url`, or `null` when there is no logo) in the airline response, `GET /api/flights/search` (FLT-11) and `GET /api/flights/:id` (FLT-17). Airlines saved with the older string `logoUrl` field show `logoUrl: null` until a new logo is uploaded. | Members 3, 7 |
+
+### Contract for other modules (Member 5)
+
+Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.
+
+**Endpoints in `/api/hotel-bookings`** (`@Roles(Role.USER)`; another user's reservation returns 404)
+
+| Method | Endpoint | Requirement | Main errors |
+|---|---|---|---|
+| POST | `/api/hotel-bookings` | HTL-16, HTL-18 | 400, 401, 403, 404 (hotel), 409 (room taken, blocked or not bookable; hotel deactivated) |
+| GET | `/api/hotel-bookings?group=Upcoming\|Past\|Cancelled&page=` | HTL-20 | 400, 401, 403 |
+| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
+| POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
+| POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
+| PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
+| DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |
+
+The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews`) are in Member 4's `HotelsController`; see the Hotels contract above. Swagger at `/api/docs` lists every response shape.
+
+**Reservation flow**
+
+1. `POST /api/hotel-bookings` holds every selected room for 10 minutes as one Pending Payment reservation, or nothing. One lock document per room per night, with a unique index, is written in the same transaction as the reservation. The hotel and rooms are checked again after the commit (HOTELS-DESIGN.md section 4).
+2. Each room's name, type, beds and price per night, and the hotel's policy (tiers and check-in/out times), are copied into the reservation. Later changes to the hotel don't affect it.
+3. Member 6's payments call `confirmPaid` (Confirmed, `HTL-XXXXXX` reference, `BOOKING_CONFIRMED`) or `expireHolds` (Expired, rooms released).
+4. A user cancels a Confirmed reservation as a whole before its check-in date: Cancelled, rooms released, refund through `REFUNDS`, `BOOKING_CANCELLED`.
+5. A daily job at 00:05 Africa/Cairo makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed.
+
+**What Member 5 provides** (all exported by `HotelBookingsModule`)
+
+| Provides | For | Notes |
+|---|---|---|
+| `HOTEL_PAYMENT_TARGET` (`HotelPaymentTarget`) | Member 6 (PAY-01, PAY-02, GEN-11, ACC-15) | Implements `PaymentTarget`; `getPolicies` returns the copy taken at hold time. |
+| `ReservationInventoryService` | Member 4, bound to `RESERVATION_INVENTORY` | `lockNights`, `unlockNights`, `findOverlapping`, `hasEverBeenReserved`. |
+| `HotelSearchService.search(query)` | Member 4's `GET /hotels/search`, Member 7's ITN-25 | Async, one plain object. `rooms` defaults to 1, `sortBy` to `price`, `order` to `asc`, `page` to 1. |
+| `HotelDetailsService`, `HotelModeratorViewService`, `HotelReviewsService.listForHotel` | Member 4's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews` | Each checks the hotel exists (404 before 403). |
+| `HotelReviewsService.exists / isPublic / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean` (true even when hidden); `boolean` (true only if not hidden and not deleted, so a hidden review can't be reported); `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
+| `HotelBookingActivitySource`, `HotelAdminBookingsSource` | Member 1's `CombinedBookingActivity` and `CombinedAdminBookings` (ACC-12, ACC-17) | Member 1 swaps his hotel stubs for these. `list` ignores `type` and leaves the user and hotel names empty for Member 1's adapter. |
+
+**What Member 5 uses**: Member 4's `HotelsService` and `RoomsService` (through `HOTEL_CATALOG`), Member 6's `REFUNDS`, `NOTIFIER`, `assertTransition` and `ReferenceDataService` (city and country names), Member 1's `ProviderStatusService`, `assertProviderModeratorOrThrow` and `toPublicAuthor`.
+
+**Member 5 decisions**
+
+Decided by Member 5, where the workbook does not say. The decisions recorded earlier in this section (Pending Payment in Upcoming, Cairo dates, min price above max, deactivated hotel details, `{ "confirm": true }`, HTL-22 guest email) are not repeated here.
+
+| Decision | Requirement | Affected modules |
+|---|---|---|
+| Children (ages 0-17) count toward a room's maximum occupancy. Every room needs at least one guest, and a reservation at least one adult. | HTL-16 | |
+| A Confirmed stay stays in Upcoming while it is in progress, including on the check-out day. | HTL-20 | |
+| A stay becomes Completed from the day after its check-out date. | HTL-23 | |
+| The refund uses the tiers copied at hold time, on the full total, rounded down to a whole cent. | HTL-21 | Member 6 |
+| If creating the refund fails, the reservation stays Cancelled and a repeated cancel only retries the refund. | HTL-21 | Member 6 |
+| The average rating is rounded to 1 decimal place. Hidden and admin-deleted reviews are not counted (agreed with Member 8). | HTL-24 | Member 8 |
+| A review hidden by an admin can't be edited. After an admin deletes a review, the user can't post a new one for that stay; after the user deletes their own, they can. | HTL-23 | Member 8 |
+| Search takes exactly one of `cityId` and `countryCode`; an unknown one returns 400. It does not check guests >= rooms. | HTL-11 | Member 7 |
+| A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
+| Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
+| ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
+
+### Member 8: blog, community, reports and content moderation (2026-11-12)
+
+Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR #42 implements. Limits marked **(default)** are not given by the official workbook; they are repeated under "Open questions" for the team to confirm.
+
+**Posts and public browsing (GPS-41: BLG-01 to BLG-04, BLG-12)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A post has a title, body, tags, status and images. The status is Draft or Published, and a new post is a Draft unless the author publishes it (BLG-01). Title is at most 150 characters and body at most 20,000 characters **(default)**. | Member 8 | |
+| Only the author can edit or delete their own post (BLG-04). Another user gets 403 for a published post and 404 for a draft or hidden post, so a draft's existence is never revealed. | Member 8 | |
+| Drafts are never public. They do not appear in browsing, search, tag lists or the author page, and only their author can open them. | Member 8 | |
+| The author can change a post's status with `PATCH /api/posts/:id`. A Published post can go back to Draft, and a Draft can be published again (BLG-04, BLG-08). Going back to Draft clears `publishedAt`, so the post leaves browsing, search, tag lists and the author page. Publishing sets `publishedAt` to that moment, so a republished post is listed as the newest one. | Member 8 | |
+| `GET /api/posts/mine` lists the author's own posts, drafts included, newest first, with title, status, dates, like count and comment count (BLG-03). | Member 8 | |
+| `GET /api/posts` is open to guests and lists published posts newest first, 10 per page, with an optional `tag` filter (BLG-02, BLG-08). Drafts, hidden posts and posts of deactivated authors are never listed. | Member 8 | |
+| `GET /api/posts/:id` returns the post with its author, tags, images, like count, comment count and the first page of comments, oldest first. Guests can open published posts. A draft is visible only to its author, and a hidden post only to its author and admins. Anyone else gets 404. | Member 8 | |
+| `GET /api/authors/:id` (BLG-12) returns the author's id, name and join date (`joinedAt`), never their email, together with their published posts, newest first, and their public itineraries from Member 7, most recently updated first, 10 per page each. | Member 8 | Member 7 |
+| `GET /api/authors/:id` gives 404 for an unknown id, for a deactivated user, and for any account that is not a regular user (admin and moderator accounts), so the page shows nothing about them (BLG-12). | Member 8 | |
+
+**Search (GPS-43: BLG-09)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/posts?q=` searches the title, the tags and the author's name, ignoring case. The keyword is at most 100 characters **(default)**. Only published posts that are not hidden and whose author is not deactivated can be found. | Member 8 | |
+| Each result shows the title, author, date and an excerpt: the first 150 characters **(default)** of the body, with whitespace collapsed and a final "…" when it was cut. No match gives an empty list, which is the "no results" case. | Member 8 | Frontend |
+| With `q`, results are ranked by likes plus comments, highest first, and newest first on a tie. Without `q` the newest posts come first. | Member 8 | |
+| Lists use the shared pagination (`page` query, 10 per page) and return `data`, `page`, `pageSize`, `total` and `totalPages`. | Member 8 | All list endpoints |
+
+**Post images (GPS-43: BLG-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/posts/:id/images` attaches images to the author's own post, drafts included (BLG-10, GEN-08). Send one or more files in the multipart field `images`. JPG or PNG only, up to 5 MB each, at most 5 images per post in total. If any file is rejected, none is saved. It returns the whole updated post (201). Errors: 400 (no file, more than 5 images in total, or a malformed id), 413 (file too large), 415 (not JPG or PNG), 401 (not logged in), 403 (not a registered user, or the post belongs to someone else, admins included), 404 (the post does not exist, or it is another user's draft). | Member 8 | Member 6 |
+| `DELETE /api/posts/:id/images/:imageId` removes one image from the author's own post and deletes its file (204, no confirmation body). A file that cannot be deleted is logged and does not fail the request. Errors: 400 (malformed id), 401, 403, 404 (the post or the image does not exist, including removing the same image twice). Removing an image makes room for a new one. | Member 8 | Member 6 |
+| Each image in a post is returned as `{ id, url, contentType, size }`, the same shape as Member 6's uploads. The original file name is not stored. Deleting a post, by its author or by an admin, also deletes its image files. | Member 8 | Member 6 |
+
+**Comments, likes and tags (GPS-42: BLG-05 to BLG-08)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Commenting, liking and unliking need a logged-in registered user. A comment is trimmed, not empty and at most 500 characters. Comments are listed oldest first. Drafts, hidden posts and posts of deactivated authors cannot be commented on or liked (404). | Member 8 | |
+| A user can edit or delete only their own comment (403 for someone else's, 404 if it does not exist) (BLG-07). | Member 8 | |
+| A user can like a post once. Liking again gives 409. Unliking a post the user did not like gives 404. Both return the new like count (BLG-06). | Member 8 | |
+| A post has at most 5 tags of at most 30 characters each. Tags are trimmed, lower-cased and de-duplicated, so "Cairo" and " cairo " are the same tag (BLG-08). `GET /api/tags/:tag/posts` lists the published posts with that tag. | Member 8 | |
+| The like count and comment count stored on a post always match the likes and comments. Hiding a comment lowers the count, and deleting a post deletes its comments and likes. | Member 8 | |
+
+**Reports and content moderation (GPS-44: GEN-09, GEN-10)**
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A registered user can report a post, comment, review or itinerary that they can open (`POST /api/reports`), with a required reason of 1 to 500 characters **(default)**. Each user can report an item once; a second report gives 409. An item the user cannot open, or that does not exist, gives 404, so a draft or private itinerary is never revealed. | Member 8 | Members 5, 7 |
+| Reporting a review uses `HotelReviewsService.isPublic`: true only while the review is neither hidden nor deleted by an admin (the same filter as the public list and the average). A hidden review therefore can't be reported and gives 404, like any item the user can't open. Hide, unhide and delete still find it through `exists`. Added by Member 5. | Member 8 | Member 5 |
+| Only admins use the moderation routes (`/api/admin/reports` and `/api/admin/content`). Everyone else gets 403 and guests get 401. | Member 8 | Member 1 |
+| The admin report list shows open reports by default, oldest first, and can be filtered by status and by type. It uses the shared pagination. | Member 8 | |
+| An admin resolves a report with `dismiss`, `hide` or `delete`. Hide and delete also close every other open report about the same item. Resolving a report that is already resolved gives 409. | Member 8 | |
+| `PATCH /api/admin/content/:type/:id/hide` hides content directly and gives 204, or 409 if it is already hidden. `DELETE /api/admin/content/:type/:id` deletes it. The type is post, comment, review or itinerary. | Member 8 | Members 5, 7 |
+| Hidden posts and comments stay visible to their author and to admins, and to nobody else. | Member 8 | |
+| Hide and delete are written to the audit log as `POST_HIDDEN`, `POST_DELETED`, `COMMENT_HIDDEN`, `COMMENT_DELETED`, `REVIEW_HIDDEN`, `REVIEW_DELETED`, `ITINERARY_HIDDEN` and `ITINERARY_DELETED`. A hide that changes nothing is not recorded. | Member 8 | Members 1, 6 |
+
+**Open questions for the team**
+
+- The workbook gives no limit for the post title (150 characters), the post body (20,000), the excerpt (150), the search keyword (100) or the report reason (500). Member 8 used these defaults. Confirm or change them.
+
+### Contract for other modules (Member 7)
+
+Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
+
+**Endpoints** (login required and owner only, unless the table says otherwise; another user's itinerary returns 403 and an unknown one 404). Swagger at `/api/docs` lists every response shape and error.
+
+| Method | Endpoint | Requirement |
+|---|---|---|
+| GET | `/api/itineraries/public/search?q=&minDays=&maxDays=&countryCode=&cityId=&page=` (guests allowed) | ITN-21 |
+| GET | `/api/itineraries/public/:id?currency=` (guests allowed) | ITN-21, ITN-18 |
+| POST | `/api/itineraries/:id/clone` (role USER; any public itinerary) | ITN-21 |
+| POST | `/api/itineraries` (role USER) | ITN-01 |
+| GET | `/api/itineraries?page=` | ITN-03 |
+| GET | `/api/itineraries/:id` | ITN-03 |
+| PATCH | `/api/itineraries/:id` | ITN-01, ITN-20 |
+| DELETE | `/api/itineraries/:id` with `{ "confirm": true }` (204) | ITN-01 |
+| POST | `/api/itineraries/:id/days` | ITN-05 |
+| PATCH | `/api/itineraries/:id/days/reorder` | ITN-08 |
+| PATCH | `/api/itineraries/:id/days/:dayId` | ITN-05 |
+| DELETE | `/api/itineraries/:id/days/:dayId` with `{ "confirm": true }` | ITN-07 |
+| POST | `/api/itineraries/:id/days/:dayId/activities` | ITN-10 |
+| PATCH, DELETE | `/api/activities/:id` | ITN-10 |
+| POST | `/api/activities/:id/images` (multipart, JPG or PNG) | ITN-12, GEN-08 |
+| DELETE | `/api/activities/:id/images/:imageId` | ITN-12 |
+| POST | `/api/itineraries/:id/days/:dayId/budgets` | ITN-14 |
+| PATCH, DELETE | `/api/budgets/:id` | ITN-14 |
+| POST | `/api/itineraries/:id/transport-costs` | ITN-16 |
+| PATCH, DELETE | `/api/transport-costs/:id` | ITN-16 |
+| GET | `/api/itineraries/:id/budget-summary?currency=` | ITN-14, ITN-09, ITN-18 |
+| GET | `/api/itineraries/:id/flights?from=&tripType=&departureDate=&returnDate=&adults=&children=&infants=&cabinClass=&page=` | ITN-26 |
+| GET | `/api/itineraries/:id/hotels?group=&guests=&rooms=&page=` | ITN-25 |
+
+**How itineraries behave**
+
+1. Day numbers, dates and city groups are never stored. Day n is the n-th day in the list, dated start date + (n - 1), and a city group is a run of consecutive days in the same city. They are computed on every read, so adding, deleting or reordering a day cannot leave them wrong.
+2. Activities, budget entries and transport costs are separate collections. Deleting a day or an itinerary deletes theirs with it, including the activities' image files.
+3. Money is stored as integer minor units in the currency entered. The budget summary gives one total per currency and the same totals converted to one display currency (ITN-18).
+4. Exchange rates come from FXRatesAPI once per Cairo day and are cached. If the API is down, the last cached rates are used; with nothing cached, the owner's budget summary returns 503.
+5. A clone is a separate, private itinerary with its own copies of the image files.
+
+**What Member 7 provides** (`ItinerariesService`, the only export of `ItinerariesModule`)
+
+| Provides | For | Notes |
+|---|---|---|
+| `exists(id)` | Member 8 (GEN-09, GEN-10) | `boolean`. True for any itinerary, including hidden and private ones. |
+| `isPublic(id)` | Member 8 (GEN-09) | `boolean`. True only if it is public, not hidden and its owner is not deactivated. |
+| `hide(id)` / `unhide(id)` | Member 8 (GEN-10) | `'changed' \| 'unchanged' \| 'not_found'`. |
+| `delete(id)` | Member 8 (GEN-10) | `boolean`; false if it did not exist. Deletes its activities, budget entries, transport costs and image files too. |
+| `findPublicByOwner(userId, page)` | Member 8 (BLG-12 author page) | A page of public summaries, most recently updated first. Empty for a deactivated or unknown owner. |
+
+None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
+
+**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded`; Member 5's `HotelSearchService.search`; Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
+
+**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows.
 
 ## 8. Updated project-description clarifications (2026-11-04)
 
