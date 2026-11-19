@@ -23,6 +23,7 @@ export class SearchAirlineDto {
   name!: string;
   code!: string;
 
+  /** The airline logo's URL (GEN-08), or null when no logo is set. */
   @ApiProperty({ type: String, nullable: true })
   logoUrl!: string | null;
 }
@@ -92,7 +93,7 @@ export interface SearchRow {
     _id: Types.ObjectId;
     name: string;
     code: string;
-    logoUrl?: string;
+    logo?: { url: string };
   };
 }
 
@@ -103,7 +104,7 @@ export function toSearchItem(row: SearchRow): FlightSearchItemDto {
       id: row.airline._id.toString(),
       name: row.airline.name,
       code: row.airline.code,
-      logoUrl: row.airline.logoUrl ?? null,
+      logoUrl: row.airline.logo?.url ?? null,
     },
     flightNumber: row.flightNumber,
     departureAirport: row.departureAirport,

@@ -49,7 +49,7 @@ describe('Swagger for the flights module', () => {
     [
       '/api/airlines/{id}',
       'patch',
-      ['200', '400', '401', '403', '404', '409', '501'],
+      ['200', '400', '401', '403', '404', '409', '413', '415'],
     ],
     [
       '/api/airlines/{id}/baggage-policy',
@@ -68,20 +68,23 @@ describe('Swagger for the flights module', () => {
     expect(Object.keys(op!.responses).sort()).toEqual([...statuses].sort());
   });
 
-  it('documents the logo as a multipart file field', () => {
+  it("documents the logo as Member 6's multipart file field (one file)", () => {
     const content = operation('/api/airlines/{id}', 'patch')!.requestBody!
       .content;
     const form = doc.components!.schemas!.UpdateAirlineFormDto as {
-      properties: Record<string, { type: string; format?: string }>;
+      properties: Record<string, unknown>;
+      required?: string[];
     };
 
     expect(Object.keys(content)).toEqual(
       expect.arrayContaining(['multipart/form-data', 'application/json']),
     );
     expect(form.properties.logo).toMatchObject({
-      type: 'string',
-      format: 'binary',
+      type: 'array',
+      maxItems: 1,
+      items: { type: 'string', format: 'binary' },
     });
+    expect(form.required ?? []).not.toContain('logo');
   });
 
   // DTO property schemas are not checked here: the Swagger CLI plugin that

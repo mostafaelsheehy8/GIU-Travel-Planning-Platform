@@ -6,10 +6,9 @@ import {
   Patch,
   Post,
   Put,
-  UploadedFile,
+  UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBody,
   ApiConsumes,
@@ -25,13 +24,13 @@ import {
   Public,
   Roles,
 } from '../auth/decorators';
-import {
-  ApiErrors,
-  NOT_ADMIN,
-  NOT_INTEGRATED,
-  NOT_LOGGED_IN,
-} from '../common/api-errors';
+import { ApiErrors, NOT_ADMIN, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
+import {
+  IMAGE_UPLOAD_ERRORS,
+  ImageUploadInterceptor,
+} from '../uploads/image-upload';
+import type { UploadedImageFile } from '../uploads/uploads.constants';
 import { Role } from '../users/user.enums';
 import { AirlinesService } from './airlines.service';
 import {
@@ -45,7 +44,6 @@ import {
   UpdateAirlineDto,
   UpdateAirlineFormDto,
 } from './dto/airline.dto';
-import { UploadedImage } from './flights.ports';
 
 const NOT_OWN_AIRLINE =
   'Not an airline moderator, not assigned to this airline, or a password change is required';
@@ -88,30 +86,33 @@ export class AirlinesController {
   @Patch(':id')
   @Roles(Role.AIRLINE_MODERATOR)
   @ApiCookieAuth()
-  @UseInterceptors(FileInterceptor('logo'))
+  // Member 6's interceptor (GEN-08), not @ImageUpload: the logo is optional
+  // and this route also takes name and code (uploads contract).
+  @UseInterceptors(ImageUploadInterceptor('airline-logo'))
   @ApiConsumes('multipart/form-data', 'application/json')
   @ApiBody({ type: UpdateAirlineFormDto })
   @ApiOperation({
     summary: "Edit own airline's name, code and logo (FLT-01, GEN-08)",
     description:
-      'Send the logo as a multipart file field named "logo". A new logo replaces the old one.',
+      'Send the logo as a multipart file field named "logo" (JPG or PNG, up to 5 MB, one file). A new logo replaces the old one, and the old file is deleted. The response returns its URL as logoUrl.',
   })
   @ApiOkResponse({ type: AirlineResponseDto })
   @ApiErrors({
-    400: 'A field failed validation, or the logo is not a JPG or PNG up to 5 MB',
+    400: 'A field failed validation, or more than one logo was sent',
     401: NOT_LOGGED_IN,
     403: NOT_OWN_AIRLINE,
     404: 'Airline not found',
     409: 'Airline code is already in use',
-    501: NOT_INTEGRATED,
+    413: IMAGE_UPLOAD_ERRORS[413],
+    415: IMAGE_UPLOAD_ERRORS[415],
   })
   async update(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseObjectIdStringPipe) id: string,
     @Body() dto: UpdateAirlineDto,
-    @UploadedFile() logo?: UploadedImage,
+    @UploadedFiles() files?: UploadedImageFile[],
   ): Promise<AirlineResponseDto> {
-    return toAirlineResponse(await this.airlines.update(user, id, dto, logo));
+    return toAirlineResponse(await this.airlines.update(user, id, dto, files));
   }
 
   @Put(':id/baggage-policy')

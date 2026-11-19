@@ -23,7 +23,7 @@ import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
 import { Flight } from './schemas/flight.schema';
 import { flightData } from '../../test/flights/fixtures';
-import { NotifierTestModule } from '../../test/flights/notifier-test.module';
+import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
 
 const AIRPORTS: Record<string, Partial<AirportView>> = {
   CAI: { iataCode: 'CAI', timeZone: 'Africa/Cairo' },
@@ -55,7 +55,7 @@ describe('FlightsService cancel (FLT-06)', () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri()),
-        NotifierTestModule,
+        FlightsIntegrationTestModule,
         FlightsModule,
       ],
     })
