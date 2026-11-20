@@ -489,6 +489,16 @@ Built by Mostafa Elsheehy (Member 1) in the admin module on 2026-11-20. The work
 | Counted bookings are Confirmed, Completed and Cancelled (they were paid); Pending Payment and Expired are not counted. Revenue is the total of Confirmed and Completed bookings, in cents of USD. | Member 1 | |
 | The response has `totals` for the whole period and `providers`, a page of 10 (GEN-05) with each provider's type, id, name, counts and revenue, by revenue, then number of bookings, then name. Only providers with a counted booking in the period are listed. | Member 1 | |
 
+**Itinerary on a blog post (BLG-13)**
+
+Built by Mostafa Elsheehy (Member 1, team lead) in Member 8's blog module, with Ali Sherif's (Member 8) agreement, on 2026-11-20. The workbook only says "an author attaches an itinerary to a post"; the points below are team decisions. Nothing changed in Member 7's module: the blog uses his existing `assertOwned`, `isPublic` and `findPublicSummaries` through the `PUBLIC_ITINERARIES` port.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A post has at most one itinerary, `itineraryId`, set with the existing `POST /api/posts` and `PATCH /api/posts/:id`. On `PATCH`, `null` removes it and leaving it out keeps it. | Member 8 | Member 7 |
+| Only one of the author's own **public** itineraries can be attached. A private, hidden, deleted, unknown or someone else's itinerary gets the same 400 on `itineraryId`, so a private itinerary's existence is never revealed. Re-sending the id already attached keeps it without checking it again. | Member 8 | Member 7 |
+| Post responses (`POST`, `PATCH`, `GET /api/posts/:id`, image upload) include `itinerary`: Member 7's public summary (the one public search and the author page use), or `null`. It is read each time, so it is `null` while the itinerary is private, hidden, deleted or its author deactivated, and shows again if it becomes public. The post itself is never affected. Post lists (cards) are unchanged. | Member 8 | Member 7 |
+
 **Favourites (BON-02)**
 
 Built by Mostafa Ayman (Member 4) in `backend/src/favourites` from the bonus split proposed on 2026-11-20. The workbook only says a registered user saves hotels and public itineraries and views the list; the points below were decided by Member 4.

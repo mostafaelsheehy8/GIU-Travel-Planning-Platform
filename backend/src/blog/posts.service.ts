@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -21,6 +23,11 @@ import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { AccountStatus } from '../users/user.enums';
 import { PostStatus } from './blog.enums';
+import {
+  PUBLIC_ITINERARIES,
+  PublicItineraries,
+  PublicItinerarySummary,
+} from './blog.ports';
 import { CommentsService } from './comments.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { PostCardsPageDto } from './dto/post-card.dto';
@@ -43,6 +50,24 @@ function selfAuthor(user: AuthenticatedUser): PublicAuthor {
   return { id: user.id, name: user.name };
 }
 
+/**
+ * BLG-13: the same 400 for a missing, private, hidden or someone else's
+ * itinerary, so a private itinerary's existence is never revealed.
+ */
+function invalidItinerary(): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    message: 'Validation failed',
+    error: 'Bad Request',
+    details: [
+      {
+        field: 'itineraryId',
+        messages: ['itineraryId must be one of your own public itineraries'],
+      },
+    ],
+  });
+}
+
 @Injectable()
 export class PostsService {
   private readonly logger = new Logger(PostsService.name);
@@ -54,11 +79,16 @@ export class PostsService {
     private readonly comments: CommentsService,
     private readonly likes: LikesService,
     private readonly uploads: UploadsService,
+    @Inject(PUBLIC_ITINERARIES)
+    private readonly itineraries: PublicItineraries,
   ) {}
 
   /** BLG-01: a new post is a Draft unless the author publishes it. */
   async create(user: AuthenticatedUser, dto: CreatePostDto): Promise<PostDto> {
     const status = dto.status ?? PostStatus.DRAFT;
+    const itineraryId = dto.itineraryId
+      ? await this.checkItinerary(user, dto.itineraryId)
+      : null;
     const post = await this.posts.create({
       authorId: new Types.ObjectId(user.id),
       title: dto.title,
@@ -66,8 +96,9 @@ export class PostsService {
       tags: dto.tags ?? [],
       status,
       publishedAt: status === PostStatus.PUBLISHED ? new Date() : null,
+      itineraryId,
     });
-    return toPostDto(post, selfAuthor(user));
+    return this.toDto(post, selfAuthor(user));
   }
 
   /**
@@ -171,7 +202,7 @@ export class PostsService {
   ): Promise<PostDetailDto> {
     const { post, author } = await this.access.findVisibleTo(viewer, id);
     const comments = await this.comments.listForPost(viewer, post._id, 1);
-    return { ...toPostDto(post, toPublicAuthor(author)), comments };
+    return { ...(await this.toDto(post, toPublicAuthor(author))), comments };
   }
 
   /** BLG-03: the author's own posts, drafts included, newest first. */
@@ -201,13 +232,22 @@ export class PostsService {
     if (dto.title !== undefined) post.title = dto.title;
     if (dto.body !== undefined) post.body = dto.body;
     if (dto.tags !== undefined) post.tags = dto.tags;
+    if (dto.itineraryId === null) {
+      post.itineraryId = null;
+    } else if (
+      dto.itineraryId !== undefined &&
+      dto.itineraryId !== post.itineraryId?.toString()
+    ) {
+      // Re-sending the attached id keeps it without checking it again.
+      post.itineraryId = await this.checkItinerary(user, dto.itineraryId);
+    }
     if (dto.status !== undefined && dto.status !== post.status) {
       post.status = dto.status;
       post.publishedAt =
         dto.status === PostStatus.PUBLISHED ? new Date() : null;
     }
     await post.save();
-    return toPostDto(post, selfAuthor(user));
+    return this.toDto(post, selfAuthor(user));
   }
 
   /** BLG-04: delete the author's own post together with its comments and likes. */
@@ -256,7 +296,7 @@ export class PostsService {
       }
       throw new BadRequestException(`A post can have at most ${max} images`);
     }
-    return toPostDto(updated, selfAuthor(user));
+    return this.toDto(updated, selfAuthor(user));
   }
 
   /** BLG-10: remove one image from the author's own post, and its file. */
@@ -329,6 +369,51 @@ export class PostsService {
    * hidden post (they may not know it exists); 403 for another user's
    * published post.
    */
+  /**
+   * BLG-13: one of the user's own public itineraries (Member 7's assertOwned
+   * and isPublic), else the same 400 whatever the reason.
+   */
+  private async checkItinerary(
+    user: AuthenticatedUser,
+    id: string,
+  ): Promise<Types.ObjectId> {
+    try {
+      await this.itineraries.assertOwned(user, id);
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ForbiddenException
+      ) {
+        throw invalidItinerary();
+      }
+      throw error;
+    }
+    if (!(await this.itineraries.isPublic(id))) throw invalidItinerary();
+    return new Types.ObjectId(id);
+  }
+
+  /**
+   * BLG-13: the attached itinerary's public summary, or null when none is
+   * attached or it is no longer public. Read each time, so it follows the
+   * itinerary's current visibility.
+   */
+  private async attachedItinerary(
+    post: BlogPostDocument,
+  ): Promise<PublicItinerarySummary | null> {
+    if (!post.itineraryId) return null;
+    const [summary] = await this.itineraries.findPublicSummaries([
+      post.itineraryId.toString(),
+    ]);
+    return summary ?? null;
+  }
+
+  private async toDto(
+    post: BlogPostDocument,
+    author: PublicAuthor,
+  ): Promise<PostDto> {
+    return toPostDto(post, author, await this.attachedItinerary(post));
+  }
+
   private async findOwnedOrThrow(
     user: AuthenticatedUser,
     id: string,

@@ -1,4 +1,5 @@
 import { PublicAuthor } from '../users/public-author';
+import { PublicItinerarySummary } from './blog.ports';
 import { PostDto, PostImageDto, PostSummaryDto } from './dto/post-response.dto';
 import { BlogPostDocument, PostImage } from './schemas/blog-post.schema';
 
@@ -14,6 +15,7 @@ function toPostImageDto(image: PostImage): PostImageDto {
 export function toPostDto(
   post: BlogPostDocument,
   author: PublicAuthor,
+  itinerary: PublicItinerarySummary | null = null,
 ): PostDto {
   return {
     id: post.id,
@@ -29,6 +31,7 @@ export function toPostDto(
     createdAt: post.createdAt,
     updatedAt: post.updatedAt,
     hidden: post.hiddenAt != null,
+    itinerary,
   };
 }
 

@@ -1717,3 +1717,30 @@ How the output was used:
   test through his public seat map. Recorded in API-CONTRACTS.md. I
   reviewed the code and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-13 (Bonus, Member 8's blog module)
+
+Prompt:
+Ali Sherif (Member 8) had not started his bonus requirement and agreed that
+I build it. Asked Claude Code to plan BLG-13 (attach an itinerary to a
+post) with a traceability table and recommended answers for the points the
+workbook leaves open, then to build it after my approval.
+
+How the output was used:
+- I approved the plan: one itinerary per post, only the author's own
+  public itineraries, the same 400 for every refused id so a private
+  itinerary is never revealed, and the summary shown as null while the
+  itinerary is not public.
+- Claude added itineraryId to the post schema and the create and edit
+  DTOs, and itinerary to the post response, reusing the BLG-12 Swagger DTO.
+  No new routes, and nothing changed in Member 7's module: the blog calls
+  his existing assertOwned, isPublic and findPublicSummaries through the
+  PUBLIC_ITINERARIES port that BLG-12 already uses.
+- Added test/blog-post-itinerary.e2e-spec.ts with Member 7's real
+  itineraries (5 of its 7 tests fail without the change) and a mapper test.
+  Recorded the decisions in API-CONTRACTS.md.
+- I explained the change to Ali so he can present it. I ran all the checks
+  before the pull request.
+================================================
