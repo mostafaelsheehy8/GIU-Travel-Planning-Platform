@@ -107,6 +107,14 @@ function isDuplicateKey(error: unknown): boolean {
   return (error as { code?: number })?.code === 11000;
 }
 
+/** FLT-05: a time change is a different UTC departure or arrival. */
+function scheduleChanged(before: FlightDocument, after: FlightDocument) {
+  return (
+    before.departureTimeUtc.getTime() !== after.departureTimeUtc.getTime() ||
+    before.arrivalTimeUtc.getTime() !== after.arrivalTimeUtc.getTime()
+  );
+}
+
 @Injectable()
 export class FlightsService {
   private readonly logger = new Logger(FlightsService.name);
@@ -194,6 +202,9 @@ export class FlightsService {
    *   so changing only an airport keeps the local time and recomputes UTC.
    * - Everything is re-validated as on creation, and the duplicate rule
    *   (airline + flight number + local departure date) is checked again (409).
+   * - When a UTC time changes, Member 3's syncFlightSchedule first copies the
+   *   new times onto the flight's bookings. A failed sync is logged and does
+   *   not fail the edit; it is not retried (see syncBookingTimes).
    * - When a UTC time changes, passengers with Confirmed bookings are notified.
    *   A failed notification is logged and does not fail the edit.
    *
@@ -240,6 +251,9 @@ export class FlightsService {
       if (matchedCount === 0) continue;
 
       const updated = await this.reload(flightId);
+      if (scheduleChanged(flight, updated)) {
+        await this.syncBookingTimes(flightId);
+      }
       await this.notifyScheduleChange(flight, updated);
       return updated;
     }
@@ -753,6 +767,23 @@ export class FlightsService {
   }
 
   /**
+   * FLT-05, agreed with Member 3: copy the flight's new times onto its
+   * bookings. The flight is already saved, so a failure is logged and the
+   * edit still succeeds (same as the notification). Not retried: the
+   * bookings keep the old times until the flight's times change again.
+   */
+  private async syncBookingTimes(flightId: string): Promise<void> {
+    try {
+      await this.bookings.syncFlightSchedule(flightId);
+    } catch (error) {
+      this.logger.error(
+        `Booking time sync failed for flight ${flightId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  /**
    * FLT-05: tells passengers with Confirmed bookings that a UTC time changed.
    * A failure is logged and never fails the edit, which is already saved.
    */
@@ -760,10 +791,7 @@ export class FlightsService {
     before: FlightDocument,
     after: FlightDocument,
   ): Promise<void> {
-    const timesChanged =
-      before.departureTimeUtc.getTime() !== after.departureTimeUtc.getTime() ||
-      before.arrivalTimeUtc.getTime() !== after.arrivalTimeUtc.getTime();
-    if (!timesChanged) return;
+    if (!scheduleChanged(before, after)) return;
 
     try {
       const userIds = await this.bookings.getConfirmedPassengerUserIds(

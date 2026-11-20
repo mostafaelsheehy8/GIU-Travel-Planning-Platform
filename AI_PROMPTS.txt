@@ -1257,3 +1257,33 @@ How the output was used:
 - Updated the open items in HOTELS-DESIGN.md (search is done).
 - I reviewed the document and made the commit myself.
 ================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-05 (with Member 3's syncFlightSchedule)
+
+Prompt:
+Asked Claude Code to call Ali's new FlightBookingsService.syncFlightSchedule
+from FLT-05 on a new branch feat/flights-sync-booking-times from develop,
+after checking it exists on develop. As agreed with Ali: add it to
+BookingsPort, call it only when a departure or arrival time changes, after
+the reload and before the notification, and log a failure without failing
+the edit. Update bookingsStub and my test doubles, add unit and e2e tests,
+update FLIGHTS-DESIGN.md, then run typecheck, lint, prettier, npm test and
+npm run test:e2e. Flights files only, no commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added syncFlightSchedule to BookingsPort and bookingsStub; BOOKINGS was
+  already bound to Ali's FlightBookingsService, so no module change.
+- update() calls it through syncBookingTimes when scheduleChanged(before,
+  after) is true; the notification uses the same helper. A failure is
+  logged, the edit still returns 200 and the notification is still sent.
+- Added the mock to my bookings doubles and tests: called once with the
+  flight id before notify, not called without a time change, and a failing
+  sync is logged while the edit saves and notifies.
+- Recorded in FLIGHTS-DESIGN.md that a failed sync is not retried. Left
+  API-CONTRACTS.md row 844 for Ali, since it is a shared file.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
+================================================

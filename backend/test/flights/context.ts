@@ -93,6 +93,7 @@ export function createFlightFakes() {
       })),
       listPassengersForFlight: jest.fn(async () => []),
       getConfirmedPassengerUserIds: jest.fn(async (): Promise<string[]> => []),
+      syncFlightSchedule: jest.fn(async (_flightId: string) => 0),
       cancelAllForFlight: jest.fn(async () => ({ cancelledCount: 0 })),
       seatsNeeded: jest.fn(
         ({ adults, children = 0 }: PassengerCounts) => adults + children,
