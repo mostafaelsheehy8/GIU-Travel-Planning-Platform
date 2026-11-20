@@ -23,6 +23,10 @@ import {
 } from '../src/moderation/moderation.ports';
 import { HotelSearchService } from '../src/hotel-bookings/hotel-search.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
+import {
+  HOTEL_BOOKINGS_FOR_ITINERARY,
+  HotelBookingsForItinerary,
+} from '../src/hotel-bookings/itinerary-bookings.port';
 import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
 import { ProviderType, Role } from '../src/users/user.enums';
 import { Hotel } from '../src/hotels/schemas/hotel.schema';
@@ -593,6 +597,40 @@ describe('Hotel bookings (e2e)', () => {
           .expect(403);
       }
     });
+  });
+
+  // Member 7's ITN-27 (Bonus) injects this token in his ItinerariesModule, so
+  // it must resolve in the real app and read a real paid booking.
+  it("provides HOTEL_BOOKINGS_FOR_ITINERARY for Member 7's ITN-27", async () => {
+    const { email } = await registerUser(ctx);
+    const cookie = await login(ctx, email);
+    const held = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body({ checkIn: `${year}-07-20`, checkOut: `${year}-07-22` }))
+      .expect(201);
+    await ctx.app.get(HotelPaymentTarget).confirmPaid(held.body.id, 'pay_itn');
+    const user = await ctx.connection.collection('users').findOne({ email });
+    const bookings = ctx.app.get<HotelBookingsForItinerary>(
+      HOTEL_BOOKINGS_FOR_ITINERARY,
+    );
+
+    expect(
+      await bookings.findLinkable(user!._id.toString(), held.body.id),
+    ).toMatchObject({
+      id: held.body.id,
+      hotelId,
+      checkIn: `${year}-07-20`,
+      checkOut: `${year}-07-22`,
+      status: 'Confirmed',
+      reference: expect.stringMatching(/^HTL-/),
+    });
+    expect(
+      await bookings.findLinkableMany(new Types.ObjectId().toHexString(), [
+        held.body.id,
+      ]),
+    ).toEqual([]);
   });
 
   // Member 1 swaps his hotel stubs for these after the merge (ACC-12, ACC-17),

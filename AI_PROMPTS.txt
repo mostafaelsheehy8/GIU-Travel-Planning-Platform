@@ -614,6 +614,32 @@ How the output was used:
 - I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
   changes and made the commit myself.
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (bonus, Member 5's side for Member 7)
+
+Prompt:
+Asked Claude Code to draft the contract Member 7 needs from my module
+for ITN-27 (linking booked hotels to itinerary days and the budget),
+then, after Baraa replied, to build exactly what he asked for with
+tests.
+
+How the output was used:
+- Agreed with Baraa: only Confirmed and Completed stays can be linked
+  (he checks that), he reads the status again each time so a cancelled
+  stay drops out of the budget, and no list method is needed (the app
+  uses HTL-20).
+- Added the HOTEL_BOOKINGS_FOR_ITINERARY token with findLinkable and,
+  at his request, findLinkableMany (one query for the budget summary).
+  Both return the stay whatever its status, and only the user's own.
+- Unit tests on a real database (statuses, other users, invalid ids,
+  one query for many), and an e2e test that the token works in the real
+  app on a paid booking. Recorded it in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)
