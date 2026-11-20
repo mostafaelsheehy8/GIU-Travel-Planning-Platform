@@ -92,11 +92,18 @@ describe('Authentication', () => {
     it('rejects a duplicate email regardless of case', async () => {
       const email = uniqueEmail();
       await registerUser(ctx, email);
-      await ctx
+      const res = await ctx
         .http()
         .post('/api/auth/register')
         .send({ ...valid(), email: email.toUpperCase() })
         .expect(409);
+      // Named field, like a validation error, so the form can show it inline.
+      expect(res.body).toMatchObject({
+        message: 'Email is already registered',
+        details: [
+          { field: 'email', messages: ['Email is already registered'] },
+        ],
+      });
     });
 
     it('ACC-18: does not allow choosing a role', async () => {
@@ -380,6 +387,42 @@ describe('Authentication', () => {
         currentPassword: 'Wr0ng-password',
         newPassword: NEW_PASSWORD,
       }).expect(400);
+    });
+
+    it('locks the account after five wrong current passwords (ACC-05)', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      const other = await login(ctx, email);
+      const wrong = {
+        currentPassword: 'Wr0ng-password',
+        newPassword: NEW_PASSWORD,
+      };
+      for (let i = 0; i < 4; i++) await change(cookie, wrong).expect(400);
+      await change(cookie, wrong).expect(423);
+
+      // Every session is signed out and login waits for the lock.
+      await me(cookie).expect(401);
+      await me(other).expect(401);
+      await attempt(email, PASSWORD).expect(423);
+    });
+
+    it('resets the count after a correct current password', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      const wrong = {
+        currentPassword: 'Wr0ng-password',
+        newPassword: NEW_PASSWORD,
+      };
+      for (let i = 0; i < 4; i++) await change(cookie, wrong).expect(400);
+      await change(cookie, {
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+      }).expect(204);
+      await change(cookie, {
+        currentPassword: 'Wr0ng-password',
+        newPassword: 'An0ther-password',
+      }).expect(400);
+      await me(cookie).expect(200);
     });
 
     it('rejects a weak or unchanged new password', async () => {

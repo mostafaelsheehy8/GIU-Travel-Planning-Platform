@@ -1039,3 +1039,25 @@ How the output was used:
   from Known limitations.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-01, ACC-08, ACC-09, ACC-17
+
+Prompt:
+Asked Claude Code to finish the Member 1 items still open from Baraa's
+audit and to bring MEMBER_1_TRACEABILITY.md up to date.
+
+How the output was used:
+- ACC-17: a date-only "to" in the admin booking list now covers the
+  whole day, so flights later that day are listed (removed from Known
+  limitations).
+- ACC-01: a duplicate email answers 409 with details naming the email
+  field. ACC-09: an empty phone removes the saved number. ACC-08: wrong
+  current passwords count toward the ACC-05 lock.
+- Added e2e tests for each change and updated the existing filter test.
+- MEMBER_1_TRACEABILITY.md: status as of 2026-11-20, ACC-11 and ACC-15
+  now Done, rows for ACC-02, ACC-07 and GEN-01-B; decisions recorded in
+  API-CONTRACTS.md.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================

@@ -178,6 +178,13 @@ export class AuthService {
     if (!user) throw new UnauthorizedException('Authentication required');
 
     if (!(await verifyPassword(user.passwordHash, dto.currentPassword))) {
+      // Wrong current passwords count toward the ACC-05 lock, so a stolen
+      // session cannot guess the password without limit. On the fifth the
+      // account is locked for 15 minutes and every session is signed out.
+      if (await this.users.recordFailedLogin(userId)) {
+        await this.sessions.revokeAllForUser(userId);
+        throw this.lockedException();
+      }
       throw new BadRequestException('Current password is incorrect');
     }
     if (dto.newPassword === dto.currentPassword) {

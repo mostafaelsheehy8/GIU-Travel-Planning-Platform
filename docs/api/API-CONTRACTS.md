@@ -372,6 +372,17 @@ Built by Mostafa Elsheehy (Member 1) on 2026-11-20 with the team's agreement as 
 | Creating a moderator (ACC-13) emails an invitation with the provider's name, the login link (`CLIENT_ORIGIN/login`) and the temporary password the admin chose, which must be changed at first login. | Member 1 | Member 6 |
 | ACC-12: deactivation is also blocked (409) while the user has a Pending Payment flight or hotel booking whose hold has not expired, because it could still be paid afterwards. `BookingActivity` gains an optional `hasLiveHolds(userId)`, implemented by Members 3 and 5's sources and combined like `hasUpcomingConfirmedBookings`. | Member 1 | Members 3 and 5 |
 
+**Member 1 audit items (ACC-01, ACC-08, ACC-09, ACC-17)**
+
+Decided and built by Mostafa Elsheehy (Member 1) on 2026-11-20 from Baraa's audit.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A duplicate email on registration answers 409 with `details: [{ field: 'email', messages: ['Email is already registered'] }]`, the same shape as a validation error. | Member 1 | |
+| `PATCH /api/users/me` with `phone: ""` removes the saved phone number; `null` is still rejected. | Member 1 | |
+| A wrong current password in `PATCH /api/auth/change-password` counts toward the ACC-05 lock. The fifth in a row answers 423, locks the account for 15 minutes and signs out every session. A correct password resets the count. | Member 1 | |
+| `GET /api/admin/bookings`: a date-only `to` covers that whole day (UTC), so a flight departing later that day is listed, as hotel stays already were. A `to` with a time is used as sent. | Member 1 | Member 3 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -825,6 +836,5 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 | Flight bookings | Booking details do not show the refund status, and a round trip on two airlines shows only one airline's policies before payment. | PAY-02, PAY-03 |
 | Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment, and a failed refund cannot be retried from the cancel route because the status changes first. | PAY-01, PAY-03 |
 | Flights | Flight booking views and schedule-change notifications give times in UTC, without the airport time zone. | GEN-06 |
-| Admin | The flight part of the admin booking list reads `to` as the start of that day, so flights later that day are left out. | ACC-17 |
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
