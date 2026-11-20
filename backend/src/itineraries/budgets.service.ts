@@ -12,6 +12,7 @@ import {
   CurrencyCatalog,
 } from '../integration/integration.ports';
 import { toActivityView } from './activity.views';
+import { BookingLinksService } from './booking-links.service';
 import {
   BudgetSummaryInput,
   buildBudgetSummary,
@@ -72,6 +73,7 @@ export class BudgetsService {
     @Inject(CURRENCY_CATALOG) private readonly currencies: CurrencyCatalog,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
     private readonly fx: FxRatesService,
+    private readonly bookingLinks: BookingLinksService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -222,7 +224,13 @@ export class BudgetsService {
   ): Promise<BudgetSummaryView> {
     const schedule = await this.itineraries.getOwnedSchedule(user, itineraryId);
     const currency = await this.displayCurrency(user, requestedCurrency);
-    return this.buildSummary(itineraryId, schedule, currency, 'required');
+    return this.buildSummary(
+      itineraryId,
+      schedule,
+      currency,
+      'required',
+      user.id,
+    );
   }
 
   /**
@@ -237,21 +245,37 @@ export class BudgetsService {
     schedule: Schedule,
     reader: AuthenticatedUser | undefined,
     requestedCurrency?: string,
+    options: { withBookingsOf?: string } = {},
   ): Promise<BudgetSummaryView> {
     const currency = await this.displayCurrency(reader, requestedCurrency);
-    return this.buildSummary(itineraryId, schedule, currency, 'optional');
+    return this.buildSummary(
+      itineraryId,
+      schedule,
+      currency,
+      'optional',
+      options.withBookingsOf,
+    );
   }
 
+  /**
+   * `bookingsOwnerId`: ITN-27, count the bookings linked by this owner. Only
+   * the owner's summary and PDF pass it; the public view never does, so
+   * bookings are never shown to other users (team decision).
+   */
   private async buildSummary(
     itineraryId: string,
     { days, groups }: Schedule,
     currency: string,
     conversion: 'required' | 'optional',
+    bookingsOwnerId?: string,
   ): Promise<BudgetSummaryView> {
-    const [activities, entries, transport] = await Promise.all([
+    const [activities, entries, transport, bookings] = await Promise.all([
       this.activities.find({ itineraryId }).lean(),
       this.entries.find({ itineraryId }).lean(),
       this.transport.find({ itineraryId }).lean(),
+      bookingsOwnerId
+        ? this.bookingLinks.forDays(itineraryId, bookingsOwnerId, days)
+        : [],
     ]);
     const input: BudgetSummaryInput = {
       itineraryId,
@@ -260,6 +284,7 @@ export class BudgetsService {
       activities: activities.map(toActivityView),
       budgetEntries: entries.map(toBudgetEntryView),
       transportCosts: transport.map(toTransportCostView),
+      bookings,
     };
     const unavailable = () => {
       if (conversion === 'required') throw ratesUnavailable();

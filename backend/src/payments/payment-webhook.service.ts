@@ -90,15 +90,28 @@ export class PaymentWebhookService {
       await payment.save();
     }
 
-    const result = await this.targets
-      .get(payment.bookingType)
-      .confirmPaid(payment.bookingId.toString(), payment.id);
-    if (result === 'not_payable') {
+    const target = this.targets.get(payment.bookingType);
+    // FLT-27: a fare-difference payment confirms the change, not the booking.
+    const result = payment.changeOf
+      ? target.confirmChangePaid
+        ? await target.confirmChangePaid(
+            payment.bookingId.toString(),
+            payment.id,
+          )
+        : 'not_payable'
+      : await target.confirmPaid(payment.bookingId.toString(), payment.id);
+    // Refund in full only when this payment did not confirm the booking:
+    // its hold ended, or another payment confirmed it first. Never on
+    // `already_confirmed`, which a resent event for the paid booking returns.
+    if (result === 'not_payable' || result === 'paid_by_other_payment') {
       await this.refunds.issueRefund({
         bookingType: payment.bookingType,
         bookingId: payment.bookingId.toString(),
         amount: payment.amount,
-        reason: 'HOLD_EXPIRED',
+        reason:
+          result === 'paid_by_other_payment'
+            ? 'DUPLICATE_PAYMENT'
+            : 'HOLD_EXPIRED',
       });
     }
   }

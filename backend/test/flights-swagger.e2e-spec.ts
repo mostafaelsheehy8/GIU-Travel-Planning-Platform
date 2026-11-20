@@ -28,6 +28,7 @@ describe('Swagger for the flights module', () => {
     ['/api/flights', 'post', ['201', '400', '401', '403', '404', '409']],
     ['/api/flights/search', 'get', ['200', '400']],
     ['/api/flights/{id}', 'get', ['200', '400', '404']],
+    ['/api/flights/{id}/seats', 'get', ['200', '400', '404']],
     ['/api/flights/{id}', 'patch', ['200', '400', '401', '403', '404', '409']],
     [
       '/api/flights/{id}/cancel',
@@ -85,6 +86,23 @@ describe('Swagger for the flights module', () => {
       items: { type: 'string', format: 'binary' },
     });
     expect(form.required ?? []).not.toContain('logo');
+  });
+
+  it('documents cabinId as a required query parameter of the seat map (FLT-28)', () => {
+    const op = operation('/api/flights/{id}/seats', 'get') as unknown as {
+      parameters: { name: string; in: string; required?: boolean }[];
+    };
+
+    expect(op.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'cabinId',
+          in: 'query',
+          required: true,
+        }),
+        expect.objectContaining({ name: 'id', in: 'path', required: true }),
+      ]),
+    );
   });
 
   // DTO property schemas are not checked here: the Swagger CLI plugin that

@@ -23,6 +23,10 @@ import {
 } from '../src/moderation/moderation.ports';
 import { HotelSearchService } from '../src/hotel-bookings/hotel-search.service';
 import { HotelPaymentTarget } from '../src/hotel-bookings/hotel-payment-target';
+import {
+  HOTEL_BOOKINGS_FOR_ITINERARY,
+  HotelBookingsForItinerary,
+} from '../src/hotel-bookings/itinerary-bookings.port';
 import { HotelReservation } from '../src/hotel-bookings/schemas/hotel-reservation.schema';
 import { ProviderType, Role } from '../src/users/user.enums';
 import { Hotel } from '../src/hotels/schemas/hotel.schema';
@@ -36,6 +40,7 @@ import {
   registerUser,
   TestContext,
 } from './helpers';
+import { createModeratorCookie } from './flights/context';
 
 /**
  * HTL-16, HTL-18 over HTTP. Holds use transactions, which need a replica set,
@@ -424,6 +429,208 @@ describe('Hotel bookings (e2e)', () => {
         .send({ rating: 4 })
         .expect(403);
     });
+  });
+
+  describe("the hotel moderator's reply to a review (HTL-26, Bonus)", () => {
+    let moderator: string;
+    let otherModerator: string;
+
+    beforeAll(async () => {
+      const admin = await loginAdmin(ctx);
+      moderator = await createModeratorCookie(
+        ctx,
+        admin,
+        hotelId,
+        'HOTEL_MODERATOR',
+      );
+      otherModerator = await createModeratorCookie(
+        ctx,
+        admin,
+        inactiveHotelId,
+        'HOTEL_MODERATOR',
+      );
+    });
+
+    const review = async () =>
+      (
+        await ctx.connection.model(HotelReview.name).create({
+          reservationId: new Types.ObjectId(),
+          hotelId: new Types.ObjectId(hotelId),
+          userId: new Types.ObjectId(),
+          rating: 4,
+          text: 'Lovely',
+        })
+      ).id as string;
+
+    it.each([
+      ['post', ['201', '400', '401', '403', '404', '409']],
+      ['patch', ['200', '400', '401', '403', '404']],
+      ['delete', ['204', '400', '401', '403', '404']],
+    ])('documents %s /api/reviews/{id}/reply', (method, statuses) => {
+      const doc = SwaggerModule.createDocument(
+        ctx.app,
+        new DocumentBuilder().build(),
+      );
+      const op = (
+        doc.paths['/api/reviews/{id}/reply'] as Record<
+          string,
+          { responses: Record<string, unknown> }
+        >
+      )[method];
+
+      expect(Object.keys(op.responses).sort()).toEqual([...statuses].sort());
+    });
+
+    it('replies, edits and deletes; the public list shows the reply', async () => {
+      const id = await review();
+      const url = `/api/reviews/${id}/reply`;
+
+      const posted = await ctx
+        .http()
+        .post(url)
+        .set('Cookie', moderator)
+        .send({ text: '  Thank you!  ' })
+        .expect(201);
+      expect(posted.body).toMatchObject({
+        id,
+        reply: { text: 'Thank you!' },
+      });
+      expect(posted.body.reply).not.toHaveProperty('moderatorId');
+
+      // Anyone can read the hotel's reviews (HTL-24, Member 4's route).
+      const list = await ctx
+        .http()
+        .get(`/api/hotels/${hotelId}/reviews`)
+        .expect(200);
+      expect(
+        list.body.data.find((r: { id: string }) => r.id === id).reply,
+      ).toMatchObject({ text: 'Thank you!' });
+
+      await ctx
+        .http()
+        .post(url)
+        .set('Cookie', moderator)
+        .send({ text: 'Again' })
+        .expect(409);
+
+      const edited = await ctx
+        .http()
+        .patch(url)
+        .set('Cookie', moderator)
+        .send({ text: 'Thanks a lot' })
+        .expect(200);
+      expect(edited.body.reply.text).toBe('Thanks a lot');
+
+      await ctx.http().delete(url).set('Cookie', moderator).expect(204);
+      await ctx.http().delete(url).set('Cookie', moderator).expect(404);
+    });
+
+    it.each([
+      ['blank text', { text: '   ' }],
+      ['no text', {}],
+      ['1001 characters', { text: 'a'.repeat(1001) }],
+      ['an unknown field', { text: 'Hi', rating: 5 }],
+    ])('rejects %s with 400', async (_label, payload) => {
+      const id = await review();
+
+      await ctx
+        .http()
+        .post(`/api/reviews/${id}/reply`)
+        .set('Cookie', moderator)
+        .send(payload)
+        .expect(400);
+    });
+
+    it('accepts exactly 1000 characters', async () => {
+      const id = await review();
+
+      await ctx
+        .http()
+        .post(`/api/reviews/${id}/reply`)
+        .set('Cookie', moderator)
+        .send({ text: 'a'.repeat(1000) })
+        .expect(201);
+    });
+
+    it("refuses another hotel's moderator (403)", async () => {
+      const id = await review();
+
+      await ctx
+        .http()
+        .post(`/api/reviews/${id}/reply`)
+        .set('Cookie', otherModerator)
+        .send({ text: 'Not mine' })
+        .expect(403);
+    });
+
+    it('404 for an unknown or hidden review, 400 for an invalid id', async () => {
+      const hidden = await review();
+      await ctx.app.get(HotelReviewsService).hide(hidden);
+
+      for (const id of [new Types.ObjectId().toHexString(), hidden]) {
+        await ctx
+          .http()
+          .post(`/api/reviews/${id}/reply`)
+          .set('Cookie', moderator)
+          .send({ text: 'Hi' })
+          .expect(404);
+      }
+      await ctx
+        .http()
+        .post('/api/reviews/not-an-id/reply')
+        .set('Cookie', moderator)
+        .send({ text: 'Hi' })
+        .expect(400);
+    });
+
+    it('rejects a guest (401), and a user and an admin (403)', async () => {
+      const id = await review();
+      const url = `/api/reviews/${id}/reply`;
+
+      await ctx.http().post(url).send({ text: 'Hi' }).expect(401);
+      for (const cookie of [await asUser(), await loginAdmin(ctx)]) {
+        await ctx
+          .http()
+          .post(url)
+          .set('Cookie', cookie)
+          .send({ text: 'Hi' })
+          .expect(403);
+      }
+    });
+  });
+
+  // Member 7's ITN-27 (Bonus) injects this token in his ItinerariesModule, so
+  // it must resolve in the real app and read a real paid booking.
+  it("provides HOTEL_BOOKINGS_FOR_ITINERARY for Member 7's ITN-27", async () => {
+    const { email } = await registerUser(ctx);
+    const cookie = await login(ctx, email);
+    const held = await ctx
+      .http()
+      .post('/api/hotel-bookings')
+      .set('Cookie', cookie)
+      .send(body({ checkIn: `${year}-07-20`, checkOut: `${year}-07-22` }))
+      .expect(201);
+    await ctx.app.get(HotelPaymentTarget).confirmPaid(held.body.id, 'pay_itn');
+    const user = await ctx.connection.collection('users').findOne({ email });
+    const bookings = ctx.app.get<HotelBookingsForItinerary>(
+      HOTEL_BOOKINGS_FOR_ITINERARY,
+    );
+
+    expect(
+      await bookings.findLinkable(user!._id.toString(), held.body.id),
+    ).toMatchObject({
+      id: held.body.id,
+      hotelId,
+      checkIn: `${year}-07-20`,
+      checkOut: `${year}-07-22`,
+      status: 'Confirmed',
+      reference: expect.stringMatching(/^HTL-/),
+    });
+    expect(
+      await bookings.findLinkableMany(new Types.ObjectId().toHexString(), [
+        held.body.id,
+      ]),
+    ).toEqual([]);
   });
 
   // Member 1 swaps his hotel stubs for these after the merge (ACC-12, ACC-17),

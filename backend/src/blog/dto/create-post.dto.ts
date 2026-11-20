@@ -4,9 +4,11 @@ import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { trim } from '../../common/transforms';
 import { IsOmittable } from '../../common/validation';
@@ -51,4 +53,15 @@ export class CreatePostDto {
   @IsOmittable()
   @IsEnum(PostStatus)
   status?: PostStatus;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'BLG-13 (bonus): the id of one of your own public itineraries to attach to the post. Leave it out or send null for none.',
+  })
+  @IsOmittable()
+  @ValidateIf((_dto, value: unknown) => value !== null)
+  @IsMongoId({ message: 'itineraryId must be a valid id' })
+  itineraryId?: string | null;
 }

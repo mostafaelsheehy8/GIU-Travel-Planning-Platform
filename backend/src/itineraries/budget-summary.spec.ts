@@ -1,4 +1,5 @@
 import { ActivityView } from './activity.views';
+import { BookingLinkView } from './booking-link.views';
 import {
   buildBudgetSummary,
   collectBudgetLines,
@@ -134,7 +135,76 @@ const MIXED: Partial<Input> = {
   transportCosts: [transport('d3', 30000)],
 };
 
+/** ITN-27: a linked booking as BookingLinksService returns it. */
+const booking = (
+  dayId: string,
+  type: 'hotel' | 'flight',
+  amount: number,
+  counted = true,
+): BookingLinkView => ({
+  id: id(),
+  type,
+  dayId,
+  dayNumber: days.find((day) => day.id === dayId)!.dayNumber,
+  date: days.find((day) => day.id === dayId)!.date,
+  status: counted ? 'Confirmed' : 'Cancelled',
+  counted,
+  reference: 'REF',
+  amount: { amount, currency: 'USD' },
+  hotel: null,
+  flight: null,
+});
+
 describe('budget summary (ITN-14, ITN-09, ITN-18)', () => {
+  describe('linked bookings (ITN-27)', () => {
+    it('counts a hotel stay under accommodation and a flight trip under intercity transport', () => {
+      const summary = summarize({
+        bookings: [
+          booking('d1', 'hotel', 36000),
+          booking('d3', 'flight', 50000),
+        ],
+      });
+
+      expect(summary.days[0].totals).toEqual([
+        {
+          currency: 'USD',
+          byCategory: { ...NO_CATEGORIES, accommodation: 36000 },
+          total: 36000,
+        },
+      ]);
+      expect(summary.days[2].totals[0].byCategory.intercityTransport).toBe(
+        50000,
+      );
+      expect(summary.converted.total).toBe(86000);
+    });
+
+    it('lists each booking on its day, counted or not, and leaves the others out of the totals', () => {
+      const cancelled = booking('d2', 'hotel', 99999, false);
+      const summary = summarize({
+        bookings: [booking('d1', 'hotel', 100), cancelled],
+      });
+
+      expect(summary.days[1].bookings).toEqual([cancelled]);
+      expect(summary.days[1].totals).toEqual([]);
+      expect(summary.converted.total).toBe(100);
+    });
+
+    it('adds up with the other costs of the day', () => {
+      const summary = summarize({
+        budgetEntries: [entry('d1', 'accommodation', 1000)],
+        bookings: [booking('d1', 'hotel', 2000)],
+      });
+
+      expect(summary.days[0].totals[0].byCategory.accommodation).toBe(3000);
+    });
+
+    it('lists no bookings when none are given (the public view)', () => {
+      const summary = summarize(MIXED);
+
+      expect(summary.days.every((day) => day.bookings.length === 0)).toBe(true);
+    });
+  });
+
   describe('totals as entered, one line per currency (ITN-14, ITN-09)', () => {
     it('totals by category, by day and by group', () => {
       const summary = summarize(MIXED);

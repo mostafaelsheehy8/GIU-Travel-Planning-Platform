@@ -9,6 +9,10 @@ describe('flights stubs (agreed values until the owners merge)', () => {
       ).resolves.toEqual([]);
     });
 
+    it('syncs no booking times', async () => {
+      await expect(bookingsStub.syncFlightSchedule('f1')).resolves.toBe(0);
+    });
+
     it('cancels nothing', async () => {
       await expect(bookingsStub.cancelAllForFlight('f1')).resolves.toEqual({
         cancelledCount: 0,

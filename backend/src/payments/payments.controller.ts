@@ -58,7 +58,10 @@ export class PaymentsController {
     description:
       'Returns a Stripe client secret for Stripe Elements. Card details go ' +
       'from the browser to Stripe and never reach this API. The booking is ' +
-      'confirmed only after the Stripe webhook verifies the payment.',
+      'confirmed only after the Stripe webhook verifies the payment. ' +
+      'FLT-27 (bonus): with `changeId`, pays the fare difference of a ' +
+      'pending flight change on that booking instead; the change is applied ' +
+      'when the webhook verifies it.',
   })
   @ApiCreatedResponse({ type: PaymentSessionDto })
   @ApiErrors({
@@ -75,7 +78,12 @@ export class PaymentsController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreatePaymentDto,
   ): Promise<PaymentSessionDto> {
-    return this.payments.create(user, dto.bookingType, dto.bookingId);
+    return this.payments.create(
+      user,
+      dto.bookingType,
+      dto.bookingId,
+      dto.changeId,
+    );
   }
 
   // Declared before the :id routes.

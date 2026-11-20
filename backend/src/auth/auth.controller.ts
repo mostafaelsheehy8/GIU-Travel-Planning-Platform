@@ -9,6 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -19,7 +20,6 @@ import {
 import { Request, Response } from 'express';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { CurrentUserDto, toCurrentUser } from '../users/dto/current-user.dto';
-import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './cookies';
 import {
@@ -28,7 +28,14 @@ import {
   CurrentUser,
   Public,
 } from './decorators';
-import { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/auth.dto';
 import { SessionsService } from './sessions/sessions.service';
 
 @ApiTags('Authentication')
@@ -36,20 +43,100 @@ import { SessionsService } from './sessions/sessions.service';
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
-    private readonly users: UsersService,
     private readonly sessions: SessionsService,
   ) {}
 
   @Public()
   @Post('register')
-  @ApiOperation({ summary: 'Register a new user (ACC-01)' })
+  @ApiOperation({
+    summary: 'Register a new user (ACC-01, ACC-02)',
+    description:
+      'Also emails a verification link (24 hours, single use). Booking is ' +
+      'blocked with 403 until the email is verified.',
+  })
   @ApiCreatedResponse({ type: CurrentUserDto })
   @ApiErrors({
     400: 'Invalid email, weak password or missing consent',
     409: 'Email is already registered',
   })
   async register(@Body() dto: RegisterDto): Promise<CurrentUserDto> {
-    return toCurrentUser(await this.users.register(dto));
+    return toCurrentUser(await this.auth.register(dto));
+  }
+
+  @Public()
+  @Post('verify-email')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Verify the email with the emailed link (ACC-02)',
+    description:
+      'Send the token from the link. Each link works once, for 24 hours, and ' +
+      'a newer link replaces it.',
+  })
+  @ApiNoContentResponse({ description: 'Email verified' })
+  @ApiErrors({ 400: 'The link is invalid, already used or expired' })
+  verifyEmail(@Body() dto: VerifyEmailDto): Promise<void> {
+    return this.auth.verifyEmail(dto.token);
+  }
+
+  @Post('resend-verification')
+  @HttpCode(204)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Email a new verification link (ACC-02)',
+    description: 'The previous link stops working.',
+  })
+  @ApiNoContentResponse({ description: 'Verification email sent' })
+  @ApiErrors({
+    401: NOT_LOGGED_IN,
+    409: 'Email is already verified',
+    503: 'The email could not be sent',
+  })
+  resendVerification(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.auth.resendVerification(user.id);
+  }
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(202)
+  @ApiOperation({
+    summary: 'Email a password reset link (ACC-07)',
+    description:
+      'The same answer is returned whether or not the email belongs to an ' +
+      'account. An active account receives a link that works once and ' +
+      'expires after 30 minutes; a newer request replaces it.',
+  })
+  @ApiAcceptedResponse({
+    schema: {
+      example: {
+        message:
+          'If an account exists for this email, a reset link has been sent.',
+      },
+    },
+  })
+  @ApiErrors({ 400: 'Invalid email' })
+  forgotPassword(@Body() dto: ForgotPasswordDto): { message: string } {
+    this.auth.requestPasswordReset(dto.email);
+    return {
+      message:
+        'If an account exists for this email, a reset link has been sent.',
+    };
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Set a new password with the emailed link (ACC-07)',
+    description:
+      'Every session of the account is signed out, and the failed-login ' +
+      'count and lock are cleared.',
+  })
+  @ApiNoContentResponse({ description: 'Password changed' })
+  @ApiErrors({
+    400: 'The link is invalid, already used or expired, or the password is weak',
+  })
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
+    return this.auth.resetPassword(dto);
   }
 
   @Public()

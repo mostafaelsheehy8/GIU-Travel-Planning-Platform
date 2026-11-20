@@ -22,7 +22,10 @@ export const ADMIN = { email: 'admin@test.local', password: 'Adm1n-test-pass' };
 export function createFakes() {
   return {
     currencies: { isSupported: jest.fn(async (c: string) => c !== 'XXX') },
-    bookings: { hasUpcomingConfirmedBookings: jest.fn(async () => false) },
+    bookings: {
+      hasUpcomingConfirmedBookings: jest.fn(async () => false),
+      hasLiveHolds: jest.fn(async () => false),
+    },
     adminBookings: { list: jest.fn(async () => ({ rows: [], total: 0 })) },
     providers: {
       exists: jest.fn(async () => true),
@@ -113,7 +116,30 @@ export async function registerUser(ctx: TestContext, email = uniqueEmail()) {
     .post('/api/auth/register')
     .send({ name: 'Test User', email, password: PASSWORD, consent: true })
     .expect(201);
+  // ACC-02 blocks booking until the email is verified; most tests are about
+  // other features, so their users are verified here. Use
+  // registerUnverifiedUser to test the verification itself.
+  await verifyEmailOf(ctx, email);
   return { id: res.body.id as string, email };
+}
+
+export async function registerUnverifiedUser(
+  ctx: TestContext,
+  email = uniqueEmail(),
+) {
+  const res = await ctx
+    .http()
+    .post('/api/auth/register')
+    .send({ name: 'Test User', email, password: PASSWORD, consent: true })
+    .expect(201);
+  return { id: res.body.id as string, email };
+}
+
+/** Marks a user's email as verified directly in the database. */
+export async function verifyEmailOf(ctx: TestContext, email: string) {
+  await ctx.connection
+    .collection('users')
+    .updateOne({ email }, { $set: { emailVerifiedAt: new Date() } });
 }
 
 export async function login(

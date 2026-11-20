@@ -24,8 +24,11 @@ import {
 } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryLookupsService } from './itinerary-lookups.service';
+import { ItineraryPdfService } from './itinerary-pdf.service';
 import { PublicItinerariesService } from './public-itineraries.service';
+import { BookingLinksService } from './booking-links.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
+import { BookingLink, BookingLinkSchema } from './schemas/booking-link.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
 import {
   ExchangeRate,
@@ -44,6 +47,8 @@ import { TransportCostsController } from './transport-costs.controller';
  * Member 6's ReferenceDataService. FlightsModule (Member 2) and
  * FlightBookingsModule (Member 3) provide the flight search reused by ITN-26,
  * and HotelBookingsModule (Member 5) the hotel search reused by ITN-25.
+ * For ITN-27 the two booking modules also provide read-only access to the
+ * user's bookings (FLIGHT_ and HOTEL_BOOKINGS_FOR_ITINERARY).
  * This module registers none of their schemas.
  */
 @Module({
@@ -54,6 +59,7 @@ import { TransportCostsController } from './transport-costs.controller';
       { name: BudgetEntry.name, schema: BudgetEntrySchema },
       { name: TransportCost.name, schema: TransportCostSchema },
       { name: ExchangeRate.name, schema: ExchangeRateSchema },
+      { name: BookingLink.name, schema: BookingLinkSchema },
     ]),
     // FXRATES_API_KEY for the exchange-rate client (ITN-18).
     ConfigModule,
@@ -75,6 +81,8 @@ import { TransportCostsController } from './transport-costs.controller';
     BudgetsService,
     PublicItinerariesService,
     ItineraryLookupsService,
+    ItineraryPdfService,
+    BookingLinksService,
     FxRatesService,
     // ITN-18: exchange rates come from FXRatesAPI; tests replace this client.
     { provide: FX_RATES_CLIENT, useClass: FxRatesApiClient },

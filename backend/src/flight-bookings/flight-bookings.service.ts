@@ -1,19 +1,25 @@
 import {
+  BadRequestException,
   ConflictException,
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   NotImplementedException,
   Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import {
+  ChangePayable,
+  ConfirmResult,
   NOTIFIER,
   PaymentTarget,
   REFUNDS,
   Refunds,
+  RefundReason,
+  RefundView,
 } from '../integration/payment.ports';
 import {
   AdminBookingRow,
@@ -29,10 +35,13 @@ import {
 import { ProviderPolicy } from '../integration/payment.ports';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { ProviderStatusService } from '../integration/provider-status.service';
+import { assertTransition } from '../integration/booking-lifecycle';
 import { ProviderType } from '../users/user.enums';
 import { FlightsService } from '../flights/flights.service';
 import { AirlinesService } from '../flights/airlines.service';
 import { daysRemaining, refundPercent } from '../flights/flight-policy';
+import { FlightStatus } from '../flights/flight.enums';
+import { Flight } from '../flights/schemas/flight.schema';
 import { SeatInventoryService } from './seat-inventory.service';
 import { FlightBooking, FlightBookingDocument } from './flight-booking.schema';
 import {
@@ -41,11 +50,28 @@ import {
   PassengerInput,
 } from './flight-booking.types';
 import { PassengerValidationService } from './passenger-validation.service';
+import { FlightBookingChangesService } from './flight-booking-changes.service';
+import { FlightBookingSeatsService } from './flight-booking-seats.service';
+import {
+  FlightBookingLegView,
+  FlightBookingTripView,
+  FlightLike,
+  FlightsById,
+  historyGroup,
+  liveDeparture,
+  orderLegs,
+  segmentFlight,
+  tripView,
+} from './flight-booking-views';
 
 export interface NotifierPort {
   notify(
     userIds: string[],
-    type: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'REFUND_UPDATED',
+    type:
+      | 'BOOKING_CONFIRMED'
+      | 'BOOKING_CANCELLED'
+      | 'REFUND_UPDATED'
+      | 'BOOKING_CHANGED',
     payload: Record<string, unknown>,
   ): Promise<void>;
 }
@@ -63,6 +89,32 @@ export interface CreateFlightBookingInput {
 
 export type BookingGroup = 'Upcoming' | 'Past' | 'Cancelled';
 
+/** FLT-26: what the user sees before confirming a cancellation. */
+export interface FlightCancellationQuote {
+  bookingId: string;
+  bookingIds: string[];
+  /** Live departure of the outbound flight, which decides the tier. */
+  departureTimeUtc: Date;
+  daysRemaining: number;
+  refundPercent: number;
+  /** Cents, rounded down. */
+  refundAmount: number;
+  /** What was paid for the whole trip, in cents. */
+  totalPaid: number;
+  currency: string;
+}
+
+export interface FlightCancellationResult {
+  cancelled: true;
+  refundPercent: number;
+  refundAmount: number;
+  currency: string;
+  refund: RefundView | null;
+}
+
+/** A round trip on one payment, or a one-way booking. */
+type Trip = { key: string; legs: FlightBookingDocument[] };
+
 /** FLT-29: what the airline moderator's booking list shows. */
 const VIEW_STATUSES: readonly FlightBookingViewStatus[] = [
   'Confirmed',
@@ -75,27 +127,57 @@ const FLYING_STATUSES: readonly FlightBookingViewStatus[] = [
   'Completed',
 ];
 
+const ACTIVE_STATUSES = ['Confirmed', 'Pending Payment'];
+
+function day(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 @Injectable()
 export class FlightBookingsService implements PaymentTarget, BookingsPort {
+  private readonly logger = new Logger(FlightBookingsService.name);
+
   constructor(
     @InjectModel(FlightBooking.name)
     private readonly bookings: Model<FlightBooking>,
+    @InjectModel(Flight.name)
+    private readonly flightModel: Model<Flight>,
     @Inject(forwardRef(() => FlightsService))
     private readonly flights: FlightsService,
     private readonly airlines: AirlinesService,
     private readonly providerStatus: ProviderStatusService,
     private readonly inventory: SeatInventoryService,
     private readonly passengerValidation: PassengerValidationService,
+    private readonly changes: FlightBookingChangesService,
     @Inject(NOTIFIER) private readonly notifier: NotifierPort,
     @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
+    // FLT-28 (Bonus): optional, so modules that stand in for parts of the app
+    // still build; booking without seats never needs it.
+    @Optional() private readonly seats?: FlightBookingSeatsService,
   ) {}
 
+  /** Any booking ever on the flight, including one moved off it (FLT-27). */
   async hasAnyBooking(flightId: string): Promise<boolean> {
+    const id = new Types.ObjectId(flightId);
     return Boolean(
       await this.bookings.exists({
-        'segments.flightId': new Types.ObjectId(flightId),
+        $or: [
+          { 'segments.flightId': id },
+          { 'changes.fromFlightId': id },
+          { 'changes.toFlightId': id },
+        ],
       }),
     );
+  }
+
+  /** FLT-27: PaymentTarget, for paying a change's fare difference. */
+  getChangePayable(changeId: string): Promise<ChangePayable | null> {
+    return this.changes.getChangePayable(changeId);
+  }
+
+  /** FLT-27: PaymentTarget, from the verified Stripe webhook. */
+  confirmChangePaid(changeId: string, paymentId: string) {
+    return this.changes.confirmChangePaid(changeId, paymentId);
   }
 
   async getConfirmedPassengerUserIds(flightId: string): Promise<string[]> {
@@ -188,24 +270,37 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     return segment!;
   }
 
+  /**
+   * FLT-19, FLT-22, FLT-12, FLT-21. Holds the seats and returns the booking
+   * summary: a one-way trip as one object, a round trip as its two legs. Each
+   * segment carries the flight number, airports, local times and cabin class,
+   * and `tripTotalAmount` is the total for the whole trip.
+   */
   async createPendingForUser(
     userId: string,
     input: {
-      segments: { flightId: string; cabinId: string }[];
+      segments: {
+        flightId: string;
+        cabinId: string;
+        seats?: { passenger: number; seat: string }[];
+      }[];
       passengers: PassengerInput[];
     },
-  ): Promise<FlightBookingDocument | FlightBookingDocument[]> {
-    if (input.segments.length > 2) {
-      throw new ConflictException('A round trip may contain only two segments');
+  ): Promise<FlightBookingTripView | FlightBookingLegView[]> {
+    if (input.segments.length < 1 || input.segments.length > 2) {
+      throw new BadRequestException(
+        'A booking has one segment (one-way) or two (round trip)',
+      );
     }
     const bookable = await Promise.all(
       input.segments.map((segment) =>
         this.flights.findBookable(segment.flightId, segment.cabinId),
       ),
     );
+    if (bookable.length === 2) {
+      this.assertRoundTrip(bookable[0].flight, bookable[1].flight);
+    }
     const first = bookable[0];
-    if (!first)
-      throw new ConflictException('At least one flight segment is required');
     const providerId = first.flight.airlineId.toString();
     const policy = {
       freeBags: first.cabin.freeBagsPerPassenger,
@@ -218,14 +313,21 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       flight: bookable[index].flight,
       cabin: bookable[index].cabin,
     }));
+    const flights: FlightsById = new Map(
+      bookable.map(({ flight }) => [
+        flight._id.toString(),
+        flight as unknown as FlightLike,
+      ]),
+    );
     if (segments.length === 1) {
-      return this.createPending({
+      const booking = await this.createPending({
         userId,
         providerId,
         segments,
         passengers: input.passengers,
         baggagePolicy: policy,
       });
+      return tripView([booking], flights);
     }
 
     const roundTripGroupId = new Types.ObjectId().toString();
@@ -243,12 +345,48 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           }),
         );
       }
-      return created;
     } catch (error) {
       await Promise.all(
         created.map((booking) => this.cancelPendingWithoutRefund(booking)),
       );
       throw error;
+    }
+    const trip = tripView(created, flights);
+    return trip.legs.map((leg) => ({
+      ...leg,
+      tripTotalAmount: trip.tripTotalAmount,
+      bookingIds: trip.bookingIds,
+    }));
+  }
+
+  /**
+   * FLT-12(a): the return leg flies the reverse route and leaves after the
+   * outbound flight lands.
+   */
+  private assertRoundTrip(
+    outbound: Pick<
+      Flight,
+      'departureAirport' | 'arrivalAirport' | 'arrivalTimeUtc'
+    >,
+    inbound: Pick<
+      Flight,
+      'departureAirport' | 'arrivalAirport' | 'departureTimeUtc'
+    >,
+  ): void {
+    if (
+      inbound.departureAirport !== outbound.arrivalAirport ||
+      inbound.arrivalAirport !== outbound.departureAirport
+    ) {
+      throw new BadRequestException(
+        'The return flight must fly the reverse route of the outbound flight',
+      );
+    }
+    if (
+      inbound.departureTimeUtc.getTime() < outbound.arrivalTimeUtc.getTime()
+    ) {
+      throw new BadRequestException(
+        'The return flight must depart after the outbound flight lands',
+      );
     }
   }
 
@@ -256,7 +394,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     input: CreateFlightBookingInput,
   ): Promise<FlightBookingDocument> {
     if (input.segments.length === 0) {
-      throw new ConflictException('At least one flight segment is required');
+      throw new BadRequestException('At least one flight segment is required');
     }
     await this.providerStatus.assertBookable(
       ProviderType.AIRLINE,
@@ -277,6 +415,24 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     const holdExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
     const heldSegments: BookableSegmentInput[] = [];
 
+    // FLT-28: ids come first, so the chosen seats can be reserved for this
+    // booking before it is stored, and the counts are checked (400) before
+    // anything is held.
+    const bookingId = new Types.ObjectId();
+    const passengers = pricing.passengers.map((passenger) => ({
+      _id: new Types.ObjectId(),
+      type: passenger.type,
+      passenger,
+    }));
+    const seatAssignments = input.segments.map((segment) => {
+      if (!segment.seats?.length) return [];
+      if (!this.seats) {
+        throw new NotImplementedException('Seat selection is not available');
+      }
+      return this.seats.assignmentsFor(passengers, segment.seats);
+    });
+    const seatFlights: string[] = [];
+
     try {
       for (const segment of input.segments) {
         await this.inventory.hold(
@@ -285,6 +441,17 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           pricing.seatsNeeded,
         );
         heldSegments.push(segment);
+      }
+      // After the counter hold (FLIGHTS-DESIGN 10.7): 409 if a seat is taken.
+      for (const [index, segment] of input.segments.entries()) {
+        if (seatAssignments[index].length === 0 || !this.seats) continue;
+        seatFlights.push(segment.flightId);
+        await this.seats.reserve(
+          bookingId.toString(),
+          segment.flightId,
+          segment.cabinId,
+          seatAssignments[index],
+        );
       }
 
       const datesStart = input.segments.reduce(
@@ -324,6 +491,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         : [];
 
       return await this.bookings.create({
+        _id: bookingId,
         userId: new Types.ObjectId(input.userId),
         providerId: input.providerId,
         status: 'Pending Payment',
@@ -340,7 +508,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         confirmedAt: null,
         cancelledAt: null,
         completedAt: null,
-        passengers: pricing.passengers.map((passenger) => ({
+        passengers: passengers.map(({ _id, passenger }) => ({
+          _id,
           fullName: passenger.passenger.fullName,
           dateOfBirth: passenger.passenger.dateOfBirth,
           passportOrIdNumber: passenger.passenger.passportOrIdNumber,
@@ -359,6 +528,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           seatsHeld: pricing.seatsNeeded,
           seatsBooked: 0,
           cabinFare: segment.cabin.price,
+          seatAssignments: seatAssignments[input.segments.indexOf(segment)],
         })),
         datesStart,
         datesEnd,
@@ -375,6 +545,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           ),
         ),
       );
+      await this.seats?.releaseReserved(bookingId.toString(), seatFlights);
       throw error;
     }
   }
@@ -396,6 +567,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         ),
       ),
     );
+    await this.seats?.release(booking);
   }
 
   async getPayable(bookingId: string) {
@@ -427,10 +599,17 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   async confirmPaid(
     bookingId: string,
     _paymentId: string,
-  ): Promise<'confirmed' | 'already_confirmed' | 'not_payable'> {
+  ): Promise<ConfirmResult> {
     const booking = await this.bookings.findById(bookingId);
     if (!booking) return 'not_payable';
-    if (booking.status === 'Confirmed') return 'already_confirmed';
+    if (booking.status === 'Confirmed' || booking.status === 'Completed') {
+      // A round trip has one payment. A second payment made under the other
+      // leg's id is not this booking's: payments refunds it in full as a
+      // duplicate instead of keeping the money.
+      return !booking.paidBookingId || booking.paidBookingId === bookingId
+        ? 'already_confirmed'
+        : 'paid_by_other_payment';
+    }
     if (
       booking.status !== 'Pending Payment' ||
       booking.holdExpiresAt.getTime() <= Date.now()
@@ -438,12 +617,27 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       return 'not_payable';
     }
 
-    const group = booking.roundTripGroupId
-      ? await this.bookings.find({
-          roundTripGroupId: booking.roundTripGroupId,
-          status: 'Pending Payment',
-        })
+    // The trip is claimed for this payment with one atomic update on its
+    // outbound leg, so when two legs are paid at the same time only one
+    // payment confirms the trip; the other is refunded.
+    const legs = booking.roundTripGroupId
+      ? await this.bookings.find({ roundTripGroupId: booking.roundTripGroupId })
       : [booking];
+    const anchor = orderLegs(legs)[0];
+    const claimed = await this.bookings.updateOne(
+      { _id: anchor._id, status: 'Pending Payment', paidBookingId: null },
+      { $set: { paidBookingId: bookingId } },
+    );
+    if (claimed.modifiedCount !== 1) {
+      const winner = await this.bookings.findById(anchor._id).lean();
+      if (winner?.paidBookingId && winner.paidBookingId !== bookingId) {
+        return 'paid_by_other_payment';
+      }
+      if (winner?.paidBookingId !== bookingId) return 'not_payable';
+      // The same payment again (a webhook retry): carry on.
+    }
+
+    const group = legs.filter((leg) => leg.status === 'Pending Payment');
     const reference = `FLT-${new Types.ObjectId().toString().slice(-10).toUpperCase()}`;
     const changed = await this.bookings.updateMany(
       {
@@ -455,6 +649,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           status: 'Confirmed',
           confirmedAt: new Date(),
           reference,
+          // The payment is stored under this id, so refunds go to it.
+          paidBookingId: booking._id.toString(),
         },
       },
     );
@@ -493,10 +689,26 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         ),
       ),
     );
+    // FLT-28: the chosen seats become booked with the counters.
+    for (const item of group) await this.seats?.confirm(item);
+    // FLT-23: the in-app notification carries the booking details.
+    const flights = await this.flightsFor(group);
+    const confirmed = orderLegs(group, flights);
     await this.notifier.notify(
       [booking.userId.toString()],
       'BOOKING_CONFIRMED',
-      { bookingId: booking.id, bookingIds: group.map((item) => item.id) },
+      {
+        bookingType: 'flight',
+        bookingId: booking.id,
+        bookingIds: confirmed.map((item) => item.id as string),
+        reference,
+        totalAmount: confirmed.reduce((sum, item) => sum + item.totalAmount, 0),
+        currency: booking.currency,
+        passengers: booking.passengers.map((passenger) => passenger.fullName),
+        flights: confirmed.flatMap((item) =>
+          item.segments.map((segment) => segmentFlight(segment, flights)),
+        ),
+      },
     );
     return 'confirmed';
   }
@@ -522,14 +734,43 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           ),
         ),
       );
+      await this.seats?.release(booking);
       ids.push(booking._id.toString());
     }
+    // FLT-27: changes waiting for payment expire on the same schedule; their
+    // ids let payments cancel the PaymentIntents stored under them.
+    ids.push(...(await this.changes.expireChanges(now)));
     return ids;
   }
 
+  /**
+   * PAY-02: the policies of every airline in the booking. A round trip on two
+   * airlines returns both, whichever leg's id is asked for.
+   */
   async getPolicies(bookingId: string): Promise<ProviderPolicy[]> {
     const booking = await this.bookings.findById(bookingId).lean();
     if (!booking) return [];
+    const legs = booking.roundTripGroupId
+      ? await this.bookings
+          .find({ roundTripGroupId: booking.roundTripGroupId })
+          .sort({ datesStart: 1, _id: 1 })
+          .lean()
+      : [booking];
+    const policies = new Map<string, ProviderPolicy>();
+    for (const leg of legs) {
+      for (const policy of await this.legPolicies(leg)) {
+        if (!policies.has(policy.providerId)) {
+          policies.set(policy.providerId, policy);
+        }
+      }
+    }
+    return [...policies.values()];
+  }
+
+  /** The leg's own snapshot, or the airline's current policy for old data. */
+  private async legPolicies(
+    booking: Pick<FlightBooking, 'policySnapshots' | 'providerId'>,
+  ): Promise<ProviderPolicy[]> {
     if (booking.policySnapshots?.length) {
       return booking.policySnapshots.map((policy) => ({
         providerId: policy.providerId,
@@ -585,39 +826,56 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     );
   }
 
+  /** ACC-12: a hold that could still be paid. */
+  async hasLiveHold(userId: string, now = new Date()): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    return Boolean(
+      await this.bookings.exists({
+        userId: new Types.ObjectId(userId),
+        status: 'Pending Payment',
+        holdExpiresAt: { $gt: now },
+      }),
+    );
+  }
+
+  /**
+   * FLT-25: the user's bookings in one history group, 10 per page, newest
+   * trip first. A round trip is one entry (API-CONTRACTS section 7). Groups
+   * use the flights' live times, so a rescheduled or departed flight is
+   * placed correctly. A user's own bookings are few, so they are grouped in
+   * memory.
+   */
   async listForUser(
     userId: string,
     group: BookingGroup,
     page: number,
-  ): Promise<Page<FlightBookingDocument>> {
-    const now = new Date();
-    const filter: Record<string, unknown> = {
-      userId: new Types.ObjectId(userId),
-      status: { $ne: 'Expired' },
-    };
-    if (group === 'Cancelled') {
-      filter.status = 'Cancelled';
-    } else if (group === 'Upcoming') {
-      filter.$or = [
-        { status: 'Pending Payment', holdExpiresAt: { $gt: now } },
-        { status: 'Confirmed', datesStart: { $gt: now } },
-      ];
-    } else {
-      filter.$or = [
-        { status: 'Completed' },
-        { status: 'Confirmed', datesEnd: { $lte: now } },
-      ];
-    }
-
-    const [rows, total] = await Promise.all([
-      this.bookings
-        .find(filter)
-        .sort({ datesStart: -1, _id: 1 })
-        .skip(pageOffset(page))
-        .limit(PAGE_SIZE),
-      this.bookings.countDocuments(filter),
-    ]);
-    return toPage(rows, total, page);
+    now = new Date(),
+  ): Promise<Page<FlightBookingTripView>> {
+    const rows = await this.bookings
+      .find({
+        userId: new Types.ObjectId(userId),
+        status: { $ne: 'Expired' },
+      })
+      .sort({ datesStart: 1, _id: 1 });
+    const flights = await this.flightsFor(rows);
+    const trips = this.groupTrips(rows)
+      .map((trip) => {
+        const legs = orderLegs(trip.legs, flights);
+        const start = liveDeparture(legs[0], flights);
+        return { legs, start, group: historyGroup(legs, start, now) };
+      })
+      .filter((trip) => trip.group === group)
+      .sort(
+        (left, right) =>
+          right.start.getTime() - left.start.getTime() ||
+          left.legs[0]._id
+            .toString()
+            .localeCompare(right.legs[0]._id.toString()),
+      );
+    const data = trips
+      .slice(pageOffset(page), pageOffset(page) + PAGE_SIZE)
+      .map((trip) => tripView(trip.legs, flights));
+    return toPage(data, trips.length, page);
   }
 
   async getOwnedBooking(
@@ -648,6 +906,28 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       .sort({ datesStart: 1, _id: 1 });
   }
 
+  /**
+   * FLT-25 details: the whole trip with flight details and local times, and
+   * the refund and its status (PAY-03) once the booking is cancelled.
+   */
+  async getOwnedTrip(
+    bookingId: string,
+    userId: string,
+  ): Promise<FlightBookingTripView> {
+    const group = await this.getOwnedBookingGroup(bookingId, userId);
+    const flights = await this.flightsFor(group);
+    const legs = orderLegs(group, flights);
+    const view = tripView(legs, flights);
+    view.refund = this.refunds
+      ? await this.refunds.findForBooking('flight', this.refundTarget(legs))
+      : null;
+    return view;
+  }
+
+  /**
+   * ACC-17: one row per trip, newest first. `from` and `to` are whole days
+   * (inclusive), compared with the outbound departure date, as hotels do.
+   */
   async listAdmin(
     query: AdminBookingsQuery,
   ): Promise<{ rows: AdminBookingRow[]; total: number }> {
@@ -657,23 +937,18 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     const bookings = await this.bookings
       .find(filter)
       .sort({ datesStart: -1, _id: 1 });
-    const grouped = new Map<string, FlightBookingDocument[]>();
-    for (const booking of bookings) {
-      const key = booking.roundTripGroupId ?? booking._id.toString();
-      const group = grouped.get(key) ?? [];
-      group.push(booking);
-      grouped.set(key, group);
-    }
-    const groups = [...grouped.values()].filter((group) => {
-      if (!query.from && !query.to) return true;
-      const outbound = group.reduce((earliest, booking) =>
-        booking.datesStart < earliest.datesStart ? booking : earliest,
-      );
-      return (
-        (!query.from || outbound.datesStart >= query.from) &&
-        (!query.to || outbound.datesStart <= query.to)
-      );
-    });
+    const groups = this.groupTrips(bookings)
+      .map((trip) => trip.legs)
+      .filter((group) => {
+        const outbound = group.reduce((earliest, booking) =>
+          booking.datesStart < earliest.datesStart ? booking : earliest,
+        );
+        const start = day(outbound.datesStart);
+        return (
+          (!query.from || start >= day(query.from)) &&
+          (!query.to || start <= day(query.to))
+        );
+      });
     const rows = groups
       .map((group) => {
         const ordered = [...group].sort(
@@ -712,209 +987,471 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     };
   }
 
-  async cancelConfirmed(
+  /**
+   * FLT-26: the refund the user would get if they cancelled now. Uses the
+   * outbound flight's live departure and the outbound airline's tiers, for
+   * the whole amount paid (both legs of a round trip, FLT-12).
+   */
+  async quoteCancellation(
     bookingId: string,
     userId: string,
-    refundAmount?: number,
     now = new Date(),
-  ): Promise<void> {
-    const booking = await this.bookings.findOne({
-      _id: bookingId,
-      userId: new Types.ObjectId(userId),
-    });
-    if (!booking) throw new NotFoundException('Flight booking not found');
-    if (
-      booking.status !== 'Confirmed' &&
-      booking.status !== 'Pending Payment'
-    ) {
-      throw new ConflictException('Only active bookings can be cancelled');
+  ): Promise<FlightCancellationQuote> {
+    const booking = await this.getOwnedBooking(bookingId, userId);
+    if (booking.status !== 'Confirmed') {
+      throw new ConflictException('Only a Confirmed booking can be cancelled');
     }
-    const group = booking.roundTripGroupId
-      ? await this.bookings.find({
-          roundTripGroupId: booking.roundTripGroupId,
-          userId: new Types.ObjectId(userId),
-          status: { $in: ['Confirmed', 'Pending Payment'] },
-        })
-      : [booking];
-    const outbound = group.reduce((earliest, candidate) =>
-      candidate.datesStart < earliest.datesStart ? candidate : earliest,
-    );
-    if (outbound.datesStart.getTime() <= now.getTime()) {
-      throw new ConflictException('A flight has already departed');
+    const group = await this.tripLegs(booking, ['Confirmed']);
+    const flights = await this.flightsFor(group);
+    return this.quote(orderLegs(group, flights), flights, now);
+  }
+
+  private async quote(
+    legs: FlightBookingDocument[],
+    flights: FlightsById,
+    now: Date,
+  ): Promise<FlightCancellationQuote> {
+    const outbound = legs[0];
+    const departure = liveDeparture(outbound, flights);
+    if (departure.getTime() <= now.getTime()) {
+      throw new ConflictException('The flight has already departed');
     }
-    const outboundPolicies = await this.getPolicies(outbound._id.toString());
+    const [policy] = await this.legPolicies(outbound);
+    const daysLeft = daysRemaining(departure, now);
     const percent = refundPercent(
-      outboundPolicies[0]?.cancellationTiers.map((tier) => ({
+      policy?.cancellationTiers.map((tier) => ({
         daysBeforeDeparture: tier.daysBefore,
         refundPercent: tier.refundPercent,
       })) ?? [],
-      daysRemaining(outbound.datesStart, now),
+      daysLeft,
     );
-    const cancelled: FlightBookingDocument[] = [];
-    for (const candidate of group) {
-      const changed = await this.bookings.updateOne(
-        { _id: candidate._id, status: candidate.status },
-        {
-          $set:
-            candidate.status === 'Pending Payment'
-              ? { status: 'Expired' }
-              : { status: 'Cancelled', cancelledAt: new Date() },
-        },
-      );
-      if (changed.modifiedCount !== 1) continue;
-      cancelled.push(candidate);
-      await Promise.all(
-        candidate.segments.map((segment) =>
-          candidate.status === 'Confirmed'
-            ? this.inventory.releaseBooked(
-                segment.flightId.toString(),
-                segment.cabinId.toString(),
-                segment.seatsBooked,
-              )
-            : this.inventory.releaseHold(
-                segment.flightId.toString(),
-                segment.cabinId.toString(),
-                segment.seatsHeld,
-              ),
-        ),
-      );
-    }
-
-    const paid = cancelled.filter((item) => item.status === 'Confirmed');
-    if (paid.length > 0) {
-      await this.refundGroup(
-        paid,
-        refundAmount !== undefined && group.length === 1
-          ? refundAmount
-          : paid.reduce(
-              (sum, item) =>
-                sum + Math.floor((item.totalAmount * percent) / 100),
-              0,
-            ),
-        'USER_CANCELLATION',
-      );
-    }
-    for (const candidate of cancelled) {
-      await this.notifier.notify([userId], 'BOOKING_CANCELLED', {
-        bookingId: candidate._id.toString(),
-      });
-    }
+    const totalPaid = legs.reduce((sum, leg) => sum + leg.totalAmount, 0);
+    return {
+      bookingId: outbound._id.toString(),
+      bookingIds: legs.map((leg) => leg._id.toString()),
+      departureTimeUtc: departure,
+      daysRemaining: daysLeft,
+      refundPercent: percent,
+      refundAmount: Math.floor((totalPaid * percent) / 100),
+      totalPaid,
+      currency: outbound.currency,
+    };
   }
 
   /**
-   * FLT-06, FLT-26, PAY-03: a round trip is two booking documents paid by one
-   * payment, stored under the id of the leg the user paid with. Refund the
-   * legs once, for their combined amount, against the leg that holds the
-   * payment. The refunds module answers 409 for a leg without a payment, so
-   * the next leg is tried.
+   * FLT-26. A Confirmed booking (both legs of a round trip) becomes
+   * Cancelled before departure, its seats return to inventory, and one refund
+   * for the quoted amount is created (PAY-03).
+   *
+   * - A Pending Payment booking becomes Expired at once and its held seats
+   *   are released (API-CONTRACTS section 7). A payment that still completes
+   *   afterwards finds it not payable, and payments refunds it in full.
+   * - Calling it again on a Cancelled booking whose refund failed sends the
+   *   refund again (PAY-03 retries are idempotent).
    */
-  private async refundGroup(
-    legs: FlightBookingDocument[],
-    amount: number,
-    reason: 'USER_CANCELLATION' | 'PROVIDER_CANCELLATION',
-  ): Promise<void> {
-    if (!this.refunds) {
-      throw new NotImplementedException('Refunds are not integrated yet');
-    }
-    let lastError: unknown;
-    for (const leg of legs) {
-      try {
-        await this.refunds.issueRefund({
-          bookingType: 'flight',
-          bookingId: leg._id.toString(),
-          amount,
-          reason,
-        });
-        return;
-      } catch (error) {
-        if (!(error instanceof ConflictException)) throw error;
-        lastError = error;
-      }
-    }
-    throw lastError;
-  }
+  async cancelConfirmed(
+    bookingId: string,
+    userId: string,
+    now = new Date(),
+  ): Promise<FlightCancellationResult> {
+    const booking = await this.getOwnedBooking(bookingId, userId);
 
-  async cancelAllForFlight(
-    flightId: string,
-  ): Promise<{ cancelledCount: number }> {
-    const matches = await this.bookings.find({
-      'segments.flightId': new Types.ObjectId(flightId),
-      status: { $in: ['Confirmed', 'Pending Payment'] },
-    });
-    const bookings: FlightBookingDocument[] = [];
-    const seen = new Set<string>();
-    for (const match of matches) {
-      const candidates = match.roundTripGroupId
-        ? await this.bookings.find({
-            roundTripGroupId: match.roundTripGroupId,
-            status: { $in: ['Confirmed', 'Pending Payment'] },
-          })
-        : [match];
-      for (const candidate of candidates) {
-        const id = candidate._id.toString();
-        if (!seen.has(id)) {
-          seen.add(id);
-          bookings.push(candidate);
-        }
-      }
+    if (booking.status === 'Pending Payment') {
+      const group = await this.tripLegs(booking, ['Pending Payment']);
+      await Promise.all(
+        group.map((leg) => this.cancelPendingWithoutRefund(leg)),
+      );
+      return this.cancellationResult(booking, null);
     }
-    const cancelled: string[] = [];
-    const refundedGroups = new Set<string>();
-    for (const booking of bookings) {
+
+    if (booking.status === 'Cancelled') {
+      const group = await this.tripLegs(booking, ['Cancelled']);
+      if (!this.refundOwed(group)) {
+        throw new ConflictException('The booking is already cancelled');
+      }
+      const refund = await this.issueTripRefund(group, 'USER_CANCELLATION');
+      return this.cancellationResult(group[0], refund);
+    }
+
+    if (booking.status !== 'Confirmed') {
+      throw new ConflictException('Only active bookings can be cancelled');
+    }
+    const group = await this.tripLegs(booking, ['Confirmed']);
+    const flights = await this.flightsFor(group);
+    const legs = orderLegs(group, flights);
+    const quote = await this.quote(legs, flights, now);
+    // FLT-27: a change still waiting for payment is dropped with the booking.
+    await this.changes.expirePendingFor(legs);
+
+    const cancelled: FlightBookingDocument[] = [];
+    for (const leg of legs) {
       const changed = await this.bookings.updateOne(
-        { _id: booking._id, status: booking.status },
+        { _id: leg._id, status: 'Confirmed' },
         {
-          $set:
-            booking.status === 'Pending Payment'
-              ? { status: 'Expired' }
-              : { status: 'Cancelled', cancelledAt: new Date() },
+          $set: {
+            status: 'Cancelled',
+            cancelledAt: now,
+            refundAmount: quote.refundAmount,
+            refundPercent: quote.refundPercent,
+            refundIssued: false,
+          },
         },
       );
       if (changed.modifiedCount !== 1) continue;
-      await Promise.all(
-        booking.segments.map((segment) =>
-          segment.seatsBooked > 0
-            ? this.inventory.releaseBooked(
-                segment.flightId.toString(),
-                segment.cabinId.toString(),
-                segment.seatsBooked,
-              )
-            : segment.seatsHeld > 0
-              ? this.inventory.releaseHold(
-                  segment.flightId.toString(),
-                  segment.cabinId.toString(),
-                  segment.seatsHeld,
-                )
-              : Promise.resolve(),
-        ),
+      await this.releaseBookedSeats(leg);
+      leg.status = 'Cancelled';
+      leg.refundAmount = quote.refundAmount;
+      leg.refundPercent = quote.refundPercent;
+      leg.refundIssued = false;
+      cancelled.push(leg);
+    }
+    // Another request cancelled it first: that one refunds and notifies.
+    if (cancelled.length === 0) {
+      throw new ConflictException('The booking is already cancelled');
+    }
+
+    await this.notifyCancelled(cancelled, 'USER_CANCELLATION', quote);
+    const refund = await this.issueTripRefund(legs, 'USER_CANCELLATION');
+    return this.cancellationResult(legs[0], refund);
+  }
+
+  /**
+   * FLT-06, called by Member 2 when an airline cancels a flight. Idempotent:
+   * it only changes bookings that are still Confirmed or Pending Payment, and
+   * a later call re-sends refunds that failed. If either flight of a round
+   * trip is cancelled, the whole trip is cancelled with a 100% refund
+   * (API-CONTRACTS section 7). One failing refund does not stop the others.
+   */
+  async cancelAllForFlight(
+    flightId: string,
+  ): Promise<{ cancelledCount: number }> {
+    // FLT-27: unpaid changes moving to this flight lose their held seats.
+    await this.changes.expirePendingToFlight(flightId);
+    const matches = await this.bookings.find({
+      'segments.flightId': new Types.ObjectId(flightId),
+      $or: [
+        { status: { $in: ACTIVE_STATUSES } },
+        // A refund that failed on an earlier call is sent again.
+        { status: 'Cancelled', refundIssued: false, refundAmount: { $gt: 0 } },
+      ],
+    });
+    const trips = new Map<string, FlightBookingDocument[]>();
+    for (const match of matches) {
+      const key = match.roundTripGroupId ?? match._id.toString();
+      if (trips.has(key)) continue;
+      trips.set(
+        key,
+        match.roundTripGroupId
+          ? await this.bookings.find({
+              roundTripGroupId: match.roundTripGroupId,
+            })
+          : [match],
       );
-      const groupId = booking.roundTripGroupId;
-      if (
-        booking.status === 'Confirmed' &&
-        !(groupId && refundedGroups.has(groupId))
-      ) {
-        // A round trip is refunded once, in full, for both legs.
-        const paidLegs = groupId
-          ? bookings.filter(
-              (item) =>
-                item.roundTripGroupId === groupId &&
-                item.status === 'Confirmed',
-            )
-          : [booking];
-        if (groupId) refundedGroups.add(groupId);
-        await this.refundGroup(
-          paidLegs,
-          paidLegs.reduce((sum, item) => sum + item.totalAmount, 0),
-          'PROVIDER_CANCELLATION',
+    }
+
+    let cancelledCount = 0;
+    const now = new Date();
+    for (const legs of trips.values()) {
+      const tripRefund = legs
+        .filter((leg) => leg.status === 'Confirmed')
+        .reduce((sum, leg) => sum + leg.totalAmount, 0);
+      await this.changes.expirePendingFor(legs);
+      const changed: FlightBookingDocument[] = [];
+      for (const leg of legs) {
+        if (!ACTIVE_STATUSES.includes(leg.status)) continue;
+        const wasConfirmed = leg.status === 'Confirmed';
+        const result = await this.bookings.updateOne(
+          { _id: leg._id, status: leg.status },
+          {
+            $set: wasConfirmed
+              ? {
+                  status: 'Cancelled',
+                  cancelledAt: now,
+                  refundAmount: tripRefund,
+                  refundPercent: 100,
+                  refundIssued: false,
+                }
+              : { status: 'Expired' },
+          },
+        );
+        if (result.modifiedCount !== 1) continue;
+        if (wasConfirmed) {
+          await this.releaseBookedSeats(leg);
+          leg.status = 'Cancelled';
+          leg.refundAmount = tripRefund;
+          leg.refundPercent = 100;
+          leg.refundIssued = false;
+        } else {
+          await this.releaseHeldSeats(leg);
+          leg.status = 'Expired';
+        }
+        changed.push(leg);
+      }
+      cancelledCount += changed.length;
+      if (changed.length > 0) {
+        await this.notifyCancelled(changed, 'PROVIDER_CANCELLATION', null);
+      }
+      if (!this.refundOwed(legs)) continue;
+      try {
+        await this.issueTripRefund(legs, 'PROVIDER_CANCELLATION');
+      } catch (error) {
+        // Left with refundIssued false, so the next call retries it.
+        this.logger.error(
+          `Refund failed for cancelled flight booking ${legs[0]._id.toString()}: ${(error as Error).message}`,
         );
       }
-      await this.notifier.notify(
-        [booking.userId.toString()],
-        'BOOKING_CANCELLED',
-        { bookingId: booking._id.toString(), reason: 'PROVIDER_CANCELLATION' },
-      );
-      cancelled.push(booking._id.toString());
     }
-    return { cancelledCount: cancelled.length };
+    return { cancelledCount };
+  }
+
+  /**
+   * FLT-05, called by Member 2 after a flight's times change. Copies the new
+   * times onto every booking of the flight (segment times, datesStart and
+   * datesEnd), so the admin list (ACC-17) and the upcoming-booking checks
+   * (ACC-12, ACC-15) see the new schedule. Cancel, the quote, history and
+   * the e-ticket already read the flight's live times. Safe to repeat.
+   * Returns how many bookings changed.
+   */
+  async syncFlightSchedule(flightId: string): Promise<number> {
+    const flight = await this.flightModel.findById(flightId).lean();
+    if (!flight) return 0;
+    const { departureTimeUtc, arrivalTimeUtc } = flight;
+    await this.bookings.updateMany(
+      { 'segments.flightId': flight._id },
+      {
+        $set: {
+          'segments.$[leg].departureTimeUtc': departureTimeUtc,
+          'segments.$[leg].arrivalTimeUtc': arrivalTimeUtc,
+          'segments.$[leg].startDate': departureTimeUtc,
+          'segments.$[leg].endDate': arrivalTimeUtc,
+        },
+      },
+      { arrayFilters: [{ 'leg.flightId': flight._id }] },
+    );
+
+    let changed = 0;
+    const affected = await this.bookings.find({
+      'segments.flightId': flight._id,
+    });
+    for (const booking of affected) {
+      const starts = booking.segments.map((s) => s.departureTimeUtc.getTime());
+      const ends = booking.segments.map((s) => s.arrivalTimeUtc.getTime());
+      const datesStart = new Date(Math.min(...starts));
+      const datesEnd = new Date(Math.max(...ends));
+      if (
+        datesStart.getTime() === booking.datesStart.getTime() &&
+        datesEnd.getTime() === booking.datesEnd.getTime()
+      ) {
+        continue;
+      }
+      await this.bookings.updateOne(
+        { _id: booking._id },
+        { $set: { datesStart, datesEnd } },
+      );
+      changed += 1;
+    }
+    return changed;
+  }
+
+  /**
+   * GEN-11 (with FLT-30): a Confirmed booking becomes Completed once every
+   * flight in it has Departed. A round trip completes as a whole, after its
+   * return flight departs. Run by FlightBookingCompletionJob; returns how
+   * many booking documents changed.
+   */
+  async completeDepartedBookings(now = new Date()): Promise<number> {
+    assertTransition('Confirmed', 'Completed');
+    const confirmed = await this.bookings.find({ status: 'Confirmed' });
+    if (confirmed.length === 0) return 0;
+    const flightIds = [
+      ...new Set(
+        confirmed.flatMap((booking) =>
+          booking.segments.map((segment) => segment.flightId.toString()),
+        ),
+      ),
+    ].map((id) => new Types.ObjectId(id));
+    const departed = new Set(
+      (
+        await this.flightModel
+          .find({ _id: { $in: flightIds }, status: FlightStatus.DEPARTED })
+          .distinct('_id')
+      ).map((id) => id.toString()),
+    );
+    const ids = this.groupTrips(confirmed)
+      .filter((trip) =>
+        trip.legs.every((leg) =>
+          leg.segments.every((segment) =>
+            departed.has(segment.flightId.toString()),
+          ),
+        ),
+      )
+      .flatMap((trip) => trip.legs.map((leg) => leg._id));
+    if (ids.length === 0) return 0;
+    const { modifiedCount } = await this.bookings.updateMany(
+      { _id: { $in: ids }, status: 'Confirmed' },
+      { $set: { status: 'Completed', completedAt: now } },
+    );
+    return modifiedCount;
+  }
+
+  // ---------------------------------------------------------------------------
+
+  private groupTrips(bookings: FlightBookingDocument[]): Trip[] {
+    const trips = new Map<string, FlightBookingDocument[]>();
+    for (const booking of bookings) {
+      const key = booking.roundTripGroupId ?? booking._id.toString();
+      const legs = trips.get(key) ?? [];
+      legs.push(booking);
+      trips.set(key, legs);
+    }
+    return [...trips.entries()].map(([key, legs]) => ({ key, legs }));
+  }
+
+  /** Every leg of the booking's trip that has one of these statuses. */
+  private async tripLegs(
+    booking: FlightBookingDocument,
+    statuses: string[],
+  ): Promise<FlightBookingDocument[]> {
+    if (!booking.roundTripGroupId) return [booking];
+    const legs = await this.bookings.find({
+      roundTripGroupId: booking.roundTripGroupId,
+      userId: booking.userId,
+      status: { $in: statuses },
+    });
+    return legs.length ? legs : [booking];
+  }
+
+  /** The flights of these bookings, read live, by id. */
+  private async flightsFor(
+    bookings: Pick<FlightBooking, 'segments'>[],
+  ): Promise<FlightsById> {
+    const ids = [
+      ...new Set(
+        bookings.flatMap((booking) =>
+          booking.segments.map((segment) => segment.flightId.toString()),
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const rows = (await this.flightModel
+      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .lean()) as unknown as FlightLike[];
+    return new Map(rows.map((flight) => [flight._id.toString(), flight]));
+  }
+
+  /** The booking id the trip's payment is stored under (PAY-03 refunds). */
+  private refundTarget(legs: FlightBookingDocument[]): string {
+    const paid = legs.find((leg) => leg.paidBookingId)?.paidBookingId;
+    if (paid) return paid;
+    // Bookings paid before paidBookingId existed: the outbound leg.
+    const outbound = legs.reduce((earliest, leg) =>
+      leg.datesStart < earliest.datesStart ? leg : earliest,
+    );
+    return outbound._id.toString();
+  }
+
+  private refundOwed(legs: FlightBookingDocument[]): boolean {
+    return legs.some(
+      (leg) =>
+        leg.status === 'Cancelled' &&
+        !leg.refundIssued &&
+        (leg.refundAmount ?? 0) > 0,
+    );
+  }
+
+  /**
+   * One refund for the whole trip, against the booking id the payment is
+   * stored under, so a round trip is refunded once for both legs.
+   */
+  private async issueTripRefund(
+    legs: FlightBookingDocument[],
+    reason: RefundReason,
+  ): Promise<RefundView | null> {
+    const cancelled = legs.filter((leg) => leg.status === 'Cancelled');
+    const amount = cancelled[0]?.refundAmount ?? 0;
+    if (amount === 0) return null;
+    if (!this.refunds) {
+      throw new NotImplementedException('Refunds are not integrated yet');
+    }
+    const refund = await this.refunds.issueRefund({
+      bookingType: 'flight',
+      bookingId: this.refundTarget(legs),
+      amount,
+      reason,
+    });
+    await this.bookings.updateMany(
+      { _id: { $in: cancelled.map((leg) => leg._id) } },
+      { $set: { refundIssued: true } },
+    );
+    return refund;
+  }
+
+  private async releaseBookedSeats(leg: FlightBookingDocument): Promise<void> {
+    await Promise.all(
+      leg.segments.map((segment) =>
+        segment.seatsBooked > 0
+          ? this.inventory.releaseBooked(
+              segment.flightId.toString(),
+              segment.cabinId.toString(),
+              segment.seatsBooked,
+            )
+          : segment.seatsHeld > 0
+            ? this.inventory.releaseHold(
+                segment.flightId.toString(),
+                segment.cabinId.toString(),
+                segment.seatsHeld,
+              )
+            : Promise.resolve(),
+      ),
+    );
+    // FLT-28: the chosen seats go with the counters.
+    await this.seats?.release(leg);
+  }
+
+  private async releaseHeldSeats(leg: FlightBookingDocument): Promise<void> {
+    await Promise.all(
+      leg.segments
+        .filter((segment) => segment.seatsHeld > 0)
+        .map((segment) =>
+          this.inventory.releaseHold(
+            segment.flightId.toString(),
+            segment.cabinId.toString(),
+            segment.seatsHeld,
+          ),
+        ),
+    );
+    await this.seats?.release(leg);
+  }
+
+  /** One notification per trip, to its owner. */
+  private async notifyCancelled(
+    legs: FlightBookingDocument[],
+    reason: RefundReason,
+    quote: FlightCancellationQuote | null,
+  ): Promise<void> {
+    const [first] = legs;
+    await this.notifier.notify([first.userId.toString()], 'BOOKING_CANCELLED', {
+      bookingType: 'flight',
+      bookingId: first._id.toString(),
+      bookingIds: legs.map((leg) => leg._id.toString()),
+      reference: first.reference,
+      reason,
+      refundPercent: quote?.refundPercent ?? first.refundPercent ?? 0,
+      refundAmount: quote?.refundAmount ?? first.refundAmount ?? 0,
+      currency: first.currency,
+    });
+  }
+
+  private cancellationResult(
+    booking: FlightBookingDocument,
+    refund: RefundView | null,
+  ): FlightCancellationResult {
+    return {
+      cancelled: true,
+      refundPercent: booking.refundPercent ?? 0,
+      refundAmount: booking.refundAmount ?? 0,
+      currency: booking.currency,
+      refund,
+    };
   }
 }

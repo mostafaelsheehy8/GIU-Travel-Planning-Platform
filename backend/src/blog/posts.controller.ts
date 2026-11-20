@@ -50,13 +50,13 @@ export class PostsController {
   @Roles(Role.USER)
   @ApiCookieAuth()
   @ApiOperation({
-    summary: 'Create a post as Draft or Published (BLG-01, BLG-08)',
+    summary: 'Create a post as Draft or Published (BLG-01, BLG-08, BLG-13)',
     description:
-      'Title and body are required. Tags are optional (at most 5, 30 characters each). Status defaults to DRAFT. Images are added afterwards with the image upload route.',
+      'Title and body are required. Tags are optional (at most 5, 30 characters each). Status defaults to DRAFT. Images are added afterwards with the image upload route. itineraryId optionally attaches one of your own public itineraries (BLG-13, bonus); readers see its public summary in `itinerary`.',
   })
   @ApiCreatedResponse({ type: PostDto })
   @ApiErrors({
-    400: 'A field failed validation',
+    400: 'A field failed validation, or itineraryId is not one of your own public itineraries',
     401: NOT_LOGGED_IN,
     403: NOT_A_USER,
   })
@@ -125,11 +125,14 @@ export class PostsController {
   @Roles(Role.USER)
   @ApiCookieAuth()
   @ApiOperation({
-    summary: 'Edit my post, its tags or its status (BLG-04, BLG-08)',
+    summary:
+      'Edit my post, its tags, its status or its itinerary (BLG-04, BLG-08, BLG-13)',
+    description:
+      'Only the fields sent are changed. itineraryId attaches one of your own public itineraries, null removes it, and re-sending the attached id keeps it even if it is no longer public (BLG-13, bonus).',
   })
   @ApiOkResponse({ type: PostDto })
   @ApiErrors({
-    400: 'Invalid id or a field failed validation',
+    400: 'Invalid id, a field failed validation, or itineraryId is not one of your own public itineraries',
     401: NOT_LOGGED_IN,
     403: 'Not a registered user, or the post belongs to someone else',
     404: 'Post not found',

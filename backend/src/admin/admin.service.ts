@@ -4,17 +4,24 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { FilterQuery, Types } from 'mongoose';
 import { hashPassword } from '../auth/password';
+import { PLATFORM_CURRENCY } from '../common/currency';
+import { MAILER, Mailer } from '../mail/mail.port';
 import { SessionsService } from '../auth/sessions/sessions.service';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
   AdminBookingRow,
+  AdminBookingsQuery,
   AdminBookingsSource,
   AuditLog,
+  BookingStatus,
   NOTIFICATIONS,
   Notifications,
   PROVIDER_DIRECTORY,
@@ -31,9 +38,27 @@ import {
   ListAccountsQueryDto,
   ListBookingsQueryDto,
 } from './dto/admin.dto';
+import {
+  ProviderAnalyticsDto,
+  ProviderAnalyticsQueryDto,
+  ProviderAnalyticsRowDto,
+} from './dto/admin-analytics.dto';
 
 /** GEN-05: every list uses a page size of 10. */
 const PAGE_SIZE = 10;
+
+/**
+ * BON-01: the bookings that were paid. Revenue is Confirmed + Completed only;
+ * a Cancelled booking is counted, but its refund share is not known here.
+ */
+const COUNTED_STATUSES: readonly BookingStatus[] = [
+  'Confirmed',
+  'Completed',
+  'Cancelled',
+];
+
+/** BON-01: how many rows to ask for first; more only if the total is larger. */
+const ANALYTICS_BATCH = 500;
 
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -48,6 +73,21 @@ function pageMeta(page: number, total: number) {
   };
 }
 
+/**
+ * ACC-17: `to=2026-02-01` arrives as midnight at the start of that day. Flights
+ * compare a departure time, so the whole day is included by moving a date-only
+ * value to its last millisecond. Hotels compare the date part, which stays the
+ * same. A value with a time is kept as sent.
+ */
+export function endOfDayIfDateOnly(to: Date): Date {
+  const midnight =
+    to.getUTCHours() === 0 &&
+    to.getUTCMinutes() === 0 &&
+    to.getUTCSeconds() === 0 &&
+    to.getUTCMilliseconds() === 0;
+  return midnight ? new Date(to.getTime() + 24 * 60 * 60 * 1000 - 1) : to;
+}
+
 @Injectable()
 export class AdminService {
   constructor(
@@ -58,7 +98,11 @@ export class AdminService {
     @Inject(NOTIFICATIONS) private readonly notifications: Notifications,
     @Inject(AUDIT_LOG) private readonly audit: AuditLog,
     @Inject(PROVIDER_NAMES) private readonly names: ProviderNames,
+    @Optional() @Inject(MAILER) private readonly mailer?: Mailer,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  private readonly logger = new Logger(AdminService.name);
 
   async createModerator(dto: CreateModeratorDto): Promise<UserDocument> {
     const type =
@@ -68,12 +112,48 @@ export class AdminService {
     if (!(await this.providers.exists(type, dto.providerId))) {
       throw new NotFoundException(`The ${type} does not exist`);
     }
-    return this.users.createModerator({
+    const moderator = await this.users.createModerator({
       name: dto.name,
       email: dto.email,
       role: dto.role,
       temporaryPassword: dto.temporaryPassword,
       assignedProvider: { type, id: new Types.ObjectId(dto.providerId) },
+    });
+    // GEN-01-B: the invitation is sent after the answer, so a mail failure
+    // never undoes the account; the admin can still share the password.
+    void this.sendInvitation(moderator, type, dto).catch((error: unknown) =>
+      this.logger.error(
+        `Invitation to moderator ${moderator.id} failed`,
+        error,
+      ),
+    );
+    return moderator;
+  }
+
+  private async sendInvitation(
+    moderator: UserDocument,
+    type: ProviderType,
+    dto: CreateModeratorDto,
+  ): Promise<void> {
+    if (!this.mailer) return;
+    const provider = (await this.names.findName(type, dto.providerId)) ?? type;
+    const origin = (this.config?.get<string>('CLIENT_ORIGIN') ?? '').replace(
+      /\/+$/,
+      '',
+    );
+    await this.mailer.send({
+      to: moderator.email,
+      subject: `You are invited to manage ${provider}`,
+      text: [
+        `Hello ${moderator.name},`,
+        '',
+        `An administrator created a ${type} moderator account for you to manage ${provider}.`,
+        '',
+        `Log in at ${origin}/login with this email and the temporary password:`,
+        dto.temporaryPassword,
+        '',
+        'You will be asked to choose a new password at your first login.',
+      ].join('\n'),
     });
   }
 
@@ -202,7 +282,7 @@ export class AdminService {
       type: query.type,
       status: query.status,
       from: query.from,
-      to: query.to,
+      to: query.to && endOfDayIfDateOnly(query.to),
       page: query.page,
       pageSize: PAGE_SIZE,
     });
@@ -218,19 +298,7 @@ export class AdminService {
     const userNames = await this.users.findNames(
       rows.map((row) => row.user.id),
     );
-    const providerKeys = [
-      ...new Set(rows.map((row) => `${row.type}:${row.provider.id}`)),
-    ];
-    const providerNames = new Map(
-      await Promise.all(
-        providerKeys.map(async (key) => {
-          const [type, id] = key.split(':');
-          const providerType =
-            type === 'flight' ? ProviderType.AIRLINE : ProviderType.HOTEL;
-          return [key, await this.names.findName(providerType, id)] as const;
-        }),
-      ),
-    );
+    const providerNames = await this.findProviderNames(rows);
     return rows.map((row) => ({
       ...row,
       user: {
@@ -244,6 +312,119 @@ export class AdminService {
           row.provider.name,
       },
     }));
+  }
+
+  /**
+   * Airline or hotel names for the rows, keyed "type:id" (one lookup per
+   * provider). Used by ACC-17 and BON-01.
+   */
+  private async findProviderNames(
+    rows: AdminBookingRow[],
+  ): Promise<Map<string, string | null>> {
+    const keys = [
+      ...new Set(rows.map((row) => `${row.type}:${row.provider.id}`)),
+    ];
+    return new Map(
+      await Promise.all(
+        keys.map(async (key) => {
+          const [type, id] = key.split(':');
+          const providerType =
+            type === 'flight' ? ProviderType.AIRLINE : ProviderType.HOTEL;
+          return [key, await this.names.findName(providerType, id)] as const;
+        }),
+      ),
+    );
+  }
+
+  /**
+   * BON-01: bookings and revenue per airline and hotel over a period, from the
+   * same booking sources as ACC-17. The period is by booking start date
+   * (departure or check-in), like the ACC-17 filter.
+   */
+  async providerAnalytics(
+    query: ProviderAnalyticsQueryDto,
+  ): Promise<ProviderAnalyticsDto> {
+    if (query.from > query.to) {
+      throw new BadRequestException('from must not be after to');
+    }
+    const to = endOfDayIfDateOnly(query.to);
+    const rows = (
+      await Promise.all(
+        COUNTED_STATUSES.map((status) =>
+          this.allBookings({ type: query.type, status, from: query.from, to }),
+        ),
+      )
+    ).flat();
+
+    const byProvider = new Map<string, ProviderAnalyticsRowDto>();
+    for (const row of rows) {
+      const key = `${row.type}:${row.provider.id}`;
+      const entry = byProvider.get(key) ?? {
+        provider: { type: row.type, id: row.provider.id, name: '' },
+        bookings: 0,
+        confirmed: 0,
+        completed: 0,
+        cancelled: 0,
+        revenue: 0,
+      };
+      entry.bookings += 1;
+      if (row.status === 'Confirmed') entry.confirmed += 1;
+      if (row.status === 'Completed') entry.completed += 1;
+      if (row.status === 'Cancelled') entry.cancelled += 1;
+      if (row.status !== 'Cancelled') entry.revenue += row.amount.value;
+      byProvider.set(key, entry);
+    }
+
+    const names = await this.findProviderNames(rows);
+    const providers = [...byProvider.entries()].map(([key, entry]) => ({
+      ...entry,
+      provider: { ...entry.provider, name: names.get(key) ?? '' },
+    }));
+    providers.sort(
+      (a, b) =>
+        b.revenue - a.revenue ||
+        b.bookings - a.bookings ||
+        a.provider.name.localeCompare(b.provider.name) ||
+        a.provider.id.localeCompare(b.provider.id),
+    );
+
+    const sum = (pick: (row: ProviderAnalyticsRowDto) => number) =>
+      providers.reduce((total, row) => total + pick(row), 0);
+    const offset = (query.page - 1) * PAGE_SIZE;
+    return {
+      from: query.from,
+      to,
+      totals: {
+        bookings: sum((row) => row.bookings),
+        confirmed: sum((row) => row.confirmed),
+        completed: sum((row) => row.completed),
+        cancelled: sum((row) => row.cancelled),
+        revenue: sum((row) => row.revenue),
+        currency: PLATFORM_CURRENCY,
+      },
+      providers: {
+        data: providers.slice(offset, offset + PAGE_SIZE),
+        ...pageMeta(query.page, providers.length),
+      },
+    };
+  }
+
+  /** Every booking matching the filter: one call, a second if there are more. */
+  private async allBookings(
+    filter: Omit<AdminBookingsQuery, 'page' | 'pageSize'>,
+  ): Promise<AdminBookingRow[]> {
+    const first = await this.bookings.list({
+      ...filter,
+      page: 1,
+      pageSize: ANALYTICS_BATCH,
+    });
+    if (first.total <= first.rows.length) return first.rows;
+    const all = await this.bookings.list({
+      ...filter,
+      page: 1,
+      pageSize: first.total,
+    });
+    return all.rows;
   }
 
   /** ACC-07a, ACC-15, ACC-16 cover users and moderators, not other admins. */

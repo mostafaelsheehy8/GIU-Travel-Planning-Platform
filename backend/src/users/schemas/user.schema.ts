@@ -47,6 +47,14 @@ export class User {
   @Prop()
   consentAcceptedAt?: Date;
 
+  /**
+   * ACC-02: null for a self-registered user who has not opened the
+   * verification link yet. Missing (undefined) for accounts created before
+   * ACC-02 and for admins and moderators, who count as verified.
+   */
+  @Prop({ type: Date })
+  emailVerifiedAt?: Date | null;
+
   /** Temporary password in use (ACC-07a, ACC-13). */
   @Prop({ default: false })
   mustChangePassword!: boolean;

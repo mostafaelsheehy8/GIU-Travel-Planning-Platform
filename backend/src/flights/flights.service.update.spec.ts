@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   HttpException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -75,6 +76,7 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
     getConfirmedPassengerUserIds: jest.fn(
       async (_flightId: string): Promise<string[]> => [],
     ),
+    syncFlightSchedule: jest.fn(async (_flightId: string) => 0),
     cancelAllForFlight: jest.fn(),
     seatsNeeded: jest.fn(),
   };
@@ -130,6 +132,7 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
     jest.clearAllMocks();
     bookings.hasAnyBooking.mockImplementation(async () => false);
     bookings.getConfirmedPassengerUserIds.mockImplementation(async () => []);
+    bookings.syncFlightSchedule.mockImplementation(async () => 0);
     notifier.notify.mockImplementation(async () => undefined);
     await Promise.all([flights.deleteMany({}), airlines.deleteMany({})]);
   });
@@ -443,7 +446,7 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
   });
 
   describe('update: schedule-change notification', () => {
-    it('notifies Confirmed passengers with the old and new UTC times', async () => {
+    it('notifies Confirmed passengers with the old and new UTC and local times (GEN-06)', async () => {
       const { actor, flightId } = await newFlight();
       bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
         'user-1',
@@ -469,7 +472,49 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
           newDeparture: `${YEAR}-12-01T09:00:00.000Z`,
           oldArrival: `${YEAR}-12-01T10:30:00.000Z`,
           newArrival: `${YEAR}-12-01T11:30:00.000Z`,
+          // Cairo is UTC+2 and Dubai UTC+4: each uses its own airport's zone.
+          oldDepartureLocal: `${YEAR}-12-01T10:00:00`,
+          newDepartureLocal: `${YEAR}-12-01T11:00:00`,
+          oldArrivalLocal: `${YEAR}-12-01T14:30:00`,
+          newArrivalLocal: `${YEAR}-12-01T15:30:00`,
+          departureTimeZone: 'Africa/Cairo',
+          arrivalTimeZone: 'Asia/Dubai',
         },
+      );
+    });
+
+    it('gives each local time at its own offset across a daylight-saving change (GEN-06)', async () => {
+      // London is GMT (UTC+0) the day before the March change, BST (UTC+1) on it.
+      const dayBefore = DateTime.fromISO(GAP_DAY)
+        .minus({ days: 1 })
+        .toFormat('yyyy-MM-dd');
+      const { actor, flightId } = await newFlight({
+        departureAirport: 'LHR',
+        departureLocal: `${dayBefore}T10:00`,
+        arrivalLocal: `${dayBefore}T20:00`,
+      });
+      bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
+        'user-1',
+      ]);
+
+      await service.update(actor, flightId, {
+        departureLocal: `${GAP_DAY}T10:00`,
+        arrivalLocal: `${GAP_DAY}T20:00`,
+      });
+
+      expect(notifier.notify).toHaveBeenCalledWith(
+        ['user-1'],
+        'FLIGHT_SCHEDULE_CHANGED',
+        expect.objectContaining({
+          oldDeparture: `${dayBefore}T10:00:00.000Z`,
+          newDeparture: `${GAP_DAY}T09:00:00.000Z`,
+          oldDepartureLocal: `${dayBefore}T10:00:00`,
+          newDepartureLocal: `${GAP_DAY}T10:00:00`,
+          oldArrivalLocal: `${dayBefore}T20:00:00`,
+          newArrivalLocal: `${GAP_DAY}T20:00:00`,
+          departureTimeZone: 'Europe/London',
+          arrivalTimeZone: 'Asia/Dubai',
+        }),
       );
     });
 
@@ -545,6 +590,78 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
         }),
       ).resolves.toBeDefined();
       expect(notifier.notify).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("update: booking time sync (FLT-05, Member 3's syncFlightSchedule)", () => {
+    it('syncs the bookings once with the flight id, before notifying', async () => {
+      const { actor, flightId } = await newFlight();
+      bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
+        'user-1',
+      ]);
+
+      await service.update(actor, flightId, {
+        departureLocal: `${YEAR}-12-01T11:00`,
+      });
+
+      expect(bookings.syncFlightSchedule).toHaveBeenCalledTimes(1);
+      expect(bookings.syncFlightSchedule).toHaveBeenCalledWith(flightId);
+      expect(notifier.notify).toHaveBeenCalledTimes(1);
+      expect(
+        bookings.syncFlightSchedule.mock.invocationCallOrder[0],
+      ).toBeLessThan(notifier.notify.mock.invocationCallOrder[0]);
+    });
+
+    it('does not sync when only an airport in the same time zone changes', async () => {
+      const { actor, flightId } = await newFlight();
+
+      await service.update(actor, flightId, { arrivalAirport: 'AUH' });
+
+      expect(bookings.syncFlightSchedule).not.toHaveBeenCalled();
+    });
+
+    it('does not sync when the same local time is sent again', async () => {
+      const { actor, flightId } = await newFlight();
+
+      await service.update(actor, flightId, {
+        departureLocal: `${YEAR}-12-01T10:00`,
+      });
+
+      expect(bookings.syncFlightSchedule).not.toHaveBeenCalled();
+    });
+
+    it('logs a failed sync, still saves the edit and still notifies', async () => {
+      const logError = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      try {
+        const { actor, flightId } = await newFlight();
+        bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
+          'user-1',
+        ]);
+        bookings.syncFlightSchedule.mockImplementation(async () => {
+          throw new Error('bookings are down');
+        });
+
+        const updated = await service.update(actor, flightId, {
+          departureLocal: `${YEAR}-12-01T11:00`,
+        });
+
+        expect(updated.departureTimeUtc.toISOString()).toBe(
+          `${YEAR}-12-01T09:00:00.000Z`,
+        );
+        const stored = await flights.findById(flightId);
+        expect(stored?.departureTimeUtc.toISOString()).toBe(
+          `${YEAR}-12-01T09:00:00.000Z`,
+        );
+        expect(logError).toHaveBeenCalledWith(
+          `Booking time sync failed for flight ${flightId}`,
+          expect.stringContaining('bookings are down'),
+        );
+        expect(notifier.notify).toHaveBeenCalledTimes(1);
+      } finally {
+        logError.mockRestore();
+      }
     });
   });
 

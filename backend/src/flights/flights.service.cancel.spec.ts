@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   NotFoundException,
@@ -15,14 +16,15 @@ import { Connection, Model, Types } from 'mongoose';
 import { NOTIFIER } from '../integration/payment.ports';
 import { ProviderType, Role } from '../users/user.enums';
 import { SearchFlightsDto } from './dto/search-flights.dto';
-import { FlightStatus } from './flight.enums';
+import { CabinClass, FlightStatus } from './flight.enums';
+import { FlightSeatsService } from './flight-seats.service';
 import { FlightsModule } from './flights.module';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { AirportView, BOOKINGS, REFERENCE_DATA } from './flights.ports';
 import { FlightsService } from './flights.service';
 import { Airline } from './schemas/airline.schema';
 import { Flight } from './schemas/flight.schema';
-import { flightData } from '../../test/flights/fixtures';
+import { cabinData, flightData } from '../../test/flights/fixtures';
 import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
 
 const AIRPORTS: Record<string, Partial<AirportView>> = {
@@ -37,6 +39,7 @@ describe('FlightsService cancel (FLT-06)', () => {
   const bookings = {
     hasAnyBooking: jest.fn(),
     getConfirmedPassengerUserIds: jest.fn(),
+    syncFlightSchedule: jest.fn(async (_flightId: string) => 0),
     cancelAllForFlight: jest.fn(async (_flightId: string) => ({
       cancelledCount: 0,
     })),
@@ -216,6 +219,103 @@ describe('FlightsService cancel (FLT-06)', () => {
     const { actor, flightId } = await newFlight({}, { isActive: false });
     const { flight } = await service.cancel(actor, flightId);
     expect(flight.status).toBe(FlightStatus.CANCELLED);
+  });
+
+  describe('chosen seats (FLT-28)', () => {
+    const seats = () => moduleRef.get(FlightSeatsService);
+    const chosen = async (flightId: string) =>
+      (await flights.findById(flightId))!.cabins.map((cabin) =>
+        cabin.seatAssignments.map((s) => s.seat),
+      );
+
+    it('clears every cabin in the same update that cancels the flight', async () => {
+      const { actor, flightId } = await newFlight({
+        cabins: [
+          cabinData({ seatsHeld: 1, seatsBooked: 1 }),
+          cabinData({
+            class: CabinClass.BUSINESS,
+            totalSeats: 8,
+            seatsHeld: 1,
+          }),
+        ],
+      });
+      const [economy, business] = (await flights.findById(flightId))!.cabins;
+      const paid = new Types.ObjectId().toString();
+      await seats().reserveSeats(
+        flightId,
+        economy._id.toString(),
+        ['1A'],
+        paid,
+      );
+      await seats().confirmSeats(flightId, paid);
+      await seats().reserveSeats(
+        flightId,
+        economy._id.toString(),
+        ['2B'],
+        new Types.ObjectId().toString(),
+      );
+      await seats().reserveSeats(
+        flightId,
+        business._id.toString(),
+        ['1C'],
+        new Types.ObjectId().toString(),
+      );
+      // Seats are already cleared when Member 3 runs, so his
+      // releaseSeats calls find nothing left to free.
+      bookings.cancelAllForFlight.mockImplementation(async () => {
+        expect(await chosen(flightId)).toEqual([[], []]);
+        return { cancelledCount: 0 };
+      });
+
+      await service.cancel(actor, flightId);
+
+      expect(bookings.cancelAllForFlight).toHaveBeenCalledTimes(1);
+      expect(await chosen(flightId)).toEqual([[], []]);
+    });
+
+    it('leaves the seat counters to Member 3', async () => {
+      const { actor, flightId } = await newFlight({
+        cabins: [cabinData({ seatsHeld: 2, seatsBooked: 3 })],
+      });
+
+      await service.cancel(actor, flightId);
+
+      expect((await flights.findById(flightId))!.cabins[0]).toMatchObject({
+        seatsHeld: 2,
+        seatsBooked: 3,
+        seatsAvailable: 95,
+      });
+    });
+
+    it('cancels a flight saved before seat selection', async () => {
+      const { actor, flightId } = await newFlight();
+      await flights.collection.updateOne(
+        { _id: new Types.ObjectId(flightId) },
+        { $unset: { 'cabins.$[].seatAssignments': '' } },
+      );
+
+      const { flight } = await service.cancel(actor, flightId);
+
+      expect(flight.status).toBe(FlightStatus.CANCELLED);
+      expect(flight.cabins[0].seatAssignments).toEqual([]);
+    });
+
+    it('a retry on a Cancelled flight still works and no seat can be chosen', async () => {
+      const { actor, flightId } = await newFlight();
+      const cabinId = (await flights.findById(flightId))!.cabins[0]._id;
+      await service.cancel(actor, flightId);
+
+      await expect(service.cancel(actor, flightId)).resolves.toBeDefined();
+      await expect(
+        seats().reserveSeats(
+          flightId,
+          cabinId.toString(),
+          ['1A'],
+          new Types.ObjectId().toString(),
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(await chosen(flightId)).toEqual([[]]);
+    });
   });
 
   describe('safe retry', () => {

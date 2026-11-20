@@ -37,6 +37,7 @@ import {
 import { FlightBookingsResponseDto } from './dto/flight-bookings-view.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
 import { toPassengerCsv } from './passenger-csv';
+import { removedLabels } from './seat-map';
 import {
   CabinClass,
   FlightSortBy,
@@ -105,6 +106,14 @@ const WRITE_ATTEMPTS = 2;
 
 function isDuplicateKey(error: unknown): boolean {
   return (error as { code?: number })?.code === 11000;
+}
+
+/** FLT-05: a time change is a different UTC departure or arrival. */
+function scheduleChanged(before: FlightDocument, after: FlightDocument) {
+  return (
+    before.departureTimeUtc.getTime() !== after.departureTimeUtc.getTime() ||
+    before.arrivalTimeUtc.getTime() !== after.arrivalTimeUtc.getTime()
+  );
 }
 
 @Injectable()
@@ -194,6 +203,9 @@ export class FlightsService {
    *   so changing only an airport keeps the local time and recomputes UTC.
    * - Everything is re-validated as on creation, and the duplicate rule
    *   (airline + flight number + local departure date) is checked again (409).
+   * - When a UTC time changes, Member 3's syncFlightSchedule first copies the
+   *   new times onto the flight's bookings. A failed sync is logged and does
+   *   not fail the edit; it is not retried (see syncBookingTimes).
    * - When a UTC time changes, passengers with Confirmed bookings are notified.
    *   A failed notification is logged and does not fail the edit.
    *
@@ -240,6 +252,9 @@ export class FlightsService {
       if (matchedCount === 0) continue;
 
       const updated = await this.reload(flightId);
+      if (scheduleChanged(flight, updated)) {
+        await this.syncBookingTimes(flightId);
+      }
       await this.notifyScheduleChange(flight, updated);
       return updated;
     }
@@ -257,6 +272,9 @@ export class FlightsService {
    *   that is already Cancelled skips the update and only runs
    *   cancelAllForFlight again, which is idempotent. This works after the
    *   departure time too, so unfinished refunds can always be completed.
+   * - FLT-28: the same update clears every cabin's chosen seats, so the flight
+   *   and its seat map change together. No seat can be chosen afterwards
+   *   (reserveSeats needs a Scheduled flight), so the retry path needs nothing.
    */
   async cancel(
     actor: AirlineActor,
@@ -275,7 +293,11 @@ export class FlightsService {
       const { matchedCount } = await this.flights.updateOne(
         editableFilter(flightId),
         {
-          $set: { status: FlightStatus.CANCELLED, cancelledAt: new Date() },
+          $set: {
+            status: FlightStatus.CANCELLED,
+            cancelledAt: new Date(),
+            'cabins.$[].seatAssignments': [],
+          },
         },
       );
       // Changed in between: carry on only if another request cancelled it.
@@ -337,6 +359,11 @@ export class FlightsService {
    * that only matches while seatsAvailable >= the seats removed, and while
    * totalSeats is still the value this request read. A price change does not
    * touch existing bookings, which keep their own price.
+   * - FLT-28 (team decision, FLIGHTS-DESIGN.md §10.8): lowering totalSeats
+   *   removes the last seat labels, and it is refused with 409 when a
+   *   passenger chose one of them. The same update only matches while those
+   *   labels are still free, so a seat chosen at the same moment cannot slip
+   *   through: the retry reads it and answers 409.
    */
   async updateCabin(
     actor: AirlineActor,
@@ -363,6 +390,24 @@ export class FlightsService {
         );
       }
 
+      const lostSeats =
+        removed > 0
+          ? removedLabels(
+              cabin.class,
+              cabin.totalSeats,
+              cabin.totalSeats - removed,
+            )
+          : [];
+      const chosen = new Set(
+        (cabin.seatAssignments ?? []).map((item) => item.seat),
+      );
+      const chosenLost = lostSeats.filter((seat) => chosen.has(seat));
+      if (chosenLost.length > 0) {
+        throw new ConflictException(
+          `totalSeats cannot remove seats chosen by passengers: ${chosenLost.join(', ')}`,
+        );
+      }
+
       const update: Record<string, Record<string, number>> = {};
       if (removed !== 0) {
         update.$inc = {
@@ -383,6 +428,9 @@ export class FlightsService {
               _id: cabin._id,
               totalSeats: cabin.totalSeats,
               seatsAvailable: { $gte: Math.max(removed, 0) },
+              ...(lostSeats.length > 0 && {
+                'seatAssignments.seat': { $nin: lostSeats },
+              }),
             },
           },
         },
@@ -753,6 +801,23 @@ export class FlightsService {
   }
 
   /**
+   * FLT-05, agreed with Member 3: copy the flight's new times onto its
+   * bookings. The flight is already saved, so a failure is logged and the
+   * edit still succeeds (same as the notification). Not retried: the
+   * bookings keep the old times until the flight's times change again.
+   */
+  private async syncBookingTimes(flightId: string): Promise<void> {
+    try {
+      await this.bookings.syncFlightSchedule(flightId);
+    } catch (error) {
+      this.logger.error(
+        `Booking time sync failed for flight ${flightId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  /**
    * FLT-05: tells passengers with Confirmed bookings that a UTC time changed.
    * A failure is logged and never fails the edit, which is already saved.
    */
@@ -760,16 +825,19 @@ export class FlightsService {
     before: FlightDocument,
     after: FlightDocument,
   ): Promise<void> {
-    const timesChanged =
-      before.departureTimeUtc.getTime() !== after.departureTimeUtc.getTime() ||
-      before.arrivalTimeUtc.getTime() !== after.arrivalTimeUtc.getTime();
-    if (!timesChanged) return;
+    if (!scheduleChanged(before, after)) return;
 
     try {
       const userIds = await this.bookings.getConfirmedPassengerUserIds(
         after.id as string,
       );
       if (userIds.length === 0) return;
+      // GEN-06: UTC times (unchanged keys) plus the wall-clock times at each
+      // airport. Flat fields, so the email copy prints one line per value.
+      // The zones cannot differ before and after here: notifying needs
+      // Confirmed bookings, and bookings lock the airports (FLT-05).
+      const local = (utc: Date, timeZone: string) =>
+        toZonedTime(utc, timeZone).local;
       await this.notifier.notify(userIds, 'FLIGHT_SCHEDULE_CHANGED', {
         flightId: after.id as string,
         flightNumber: after.flightNumber,
@@ -777,6 +845,18 @@ export class FlightsService {
         newDeparture: after.departureTimeUtc.toISOString(),
         oldArrival: before.arrivalTimeUtc.toISOString(),
         newArrival: after.arrivalTimeUtc.toISOString(),
+        oldDepartureLocal: local(
+          before.departureTimeUtc,
+          before.departureTimeZone,
+        ),
+        newDepartureLocal: local(
+          after.departureTimeUtc,
+          after.departureTimeZone,
+        ),
+        oldArrivalLocal: local(before.arrivalTimeUtc, before.arrivalTimeZone),
+        newArrivalLocal: local(after.arrivalTimeUtc, after.arrivalTimeZone),
+        departureTimeZone: after.departureTimeZone,
+        arrivalTimeZone: after.arrivalTimeZone,
       });
     } catch (error) {
       this.logger.error(
@@ -877,7 +957,11 @@ function editableFilter(flightId: string): FilterQuery<Flight> {
   };
 }
 
-/** A new cabin has no bookings or holds, so every seat is available. */
+/**
+ * A new cabin has no bookings or holds, so every seat is available, and no
+ * seat is chosen yet (FLT-28). Its rows start at 1, so adding it changes no
+ * other cabin's seat labels.
+ */
 function newCabin(dto: CabinDto) {
   return {
     _id: new Types.ObjectId(),
@@ -889,5 +973,6 @@ function newCabin(dto: CabinDto) {
     price: dto.price,
     freeBagsPerPassenger: dto.freeBagsPerPassenger,
     maxBagWeightKg: dto.maxBagWeightKg,
+    seatAssignments: [],
   };
 }

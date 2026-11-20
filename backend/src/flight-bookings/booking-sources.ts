@@ -13,6 +13,10 @@ export class FlightBookingActivitySource implements BookingActivity {
   async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
     return this.bookings.hasUpcomingConfirmedBooking(userId);
   }
+
+  async hasLiveHolds(userId: string): Promise<boolean> {
+    return this.bookings.hasLiveHold(userId);
+  }
 }
 
 @Injectable()

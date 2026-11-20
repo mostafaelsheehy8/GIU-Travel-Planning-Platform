@@ -1,3 +1,4 @@
+import { AuthenticatedUser } from '../auth/decorators';
 import { Page } from '../common/pagination';
 
 /** What the blog module needs from other members' modules. */
@@ -29,4 +30,13 @@ export interface PublicItineraries {
     userId: string,
     page: number,
   ): Promise<Page<PublicItinerarySummary>>;
+
+  /** BLG-13: 404 if the itinerary is missing, 403 if it is not the user's. */
+  assertOwned(user: AuthenticatedUser, id: string): Promise<void>;
+
+  /** BLG-13: PUBLIC, not hidden, and its owner not deactivated (ITN-21). */
+  isPublic(id: string): Promise<boolean>;
+
+  /** BLG-13: the summaries of those ids that are still public; others left out. */
+  findPublicSummaries(ids: string[]): Promise<PublicItinerarySummary[]>;
 }

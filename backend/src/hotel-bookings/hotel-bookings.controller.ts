@@ -18,7 +18,12 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  RequireVerifiedEmail,
+  Roles,
+} from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
@@ -54,6 +59,7 @@ export class HotelBookingsController {
 
   @Post()
   @Roles(Role.USER)
+  @RequireVerifiedEmail()
   @ApiOperation({
     summary: 'Hold rooms for 10 minutes before payment (HTL-16, HTL-18)',
     description:
@@ -69,7 +75,7 @@ export class HotelBookingsController {
   @ApiErrors({
     400: 'Invalid dates, rooms or guests',
     401: NOT_LOGGED_IN,
-    403: 'Only registered users can book',
+    403: 'Only registered users can book, after verifying their email (ACC-02)',
     404: 'Hotel not found',
     409: 'A room is taken, blocked or not bookable on a night, or the hotel is deactivated',
   })

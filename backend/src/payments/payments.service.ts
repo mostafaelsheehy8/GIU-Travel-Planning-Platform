@@ -9,7 +9,7 @@ import { Model } from 'mongoose';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import { PLATFORM_CURRENCY } from '../common/currency';
 import type { BookingType } from '../integration/integration.ports';
-import { Payable } from '../integration/payment.ports';
+import { ChangePayable, Payable } from '../integration/payment.ports';
 import { ProviderStatusService } from '../integration/provider-status.service';
 import { ProviderType, Role } from '../users/user.enums';
 import {
@@ -107,7 +107,9 @@ export class PaymentsService {
     actor: Actor,
     type: BookingType,
     bookingId: string,
+    changeId?: string,
   ): Promise<PaymentSessionDto> {
+    if (changeId) return this.createForChange(actor, type, bookingId, changeId);
     const booking = await this.findOwnBooking(actor, type, bookingId);
     assertAwaitingPayment(booking);
     assertPlatformAmount(booking);
@@ -150,6 +152,62 @@ export class PaymentsService {
   }
 
   /**
+   * FLT-27 (Bonus): pays the fare difference of a pending booking change. The
+   * payment is stored under the change id (so the one-payment-per-id index
+   * still holds) with `changeOf` naming the trip's original payment. No new
+   * policy acceptance: a change stays on the same airline, whose policies
+   * were accepted before the first payment (PAY-02).
+   */
+  private async createForChange(
+    actor: Actor,
+    type: BookingType,
+    bookingId: string,
+    changeId: string,
+  ): Promise<PaymentSessionDto> {
+    const change = await this.findOwnChange(actor, type, changeId);
+    if (change.bookingId !== bookingId) {
+      throw new NotFoundException('Booking change not found');
+    }
+    assertAwaitingPayment(change);
+    assertPlatformAmount(change);
+    await this.assertProvidersBookable(type, change);
+    if (
+      await this.payments.exists({ bookingType: type, bookingId: changeId })
+    ) {
+      throw new ConflictException(ALREADY_STARTED);
+    }
+
+    const intent = await this.stripe.createPaymentIntent({
+      amount: change.totalAmount,
+      currency: PLATFORM_CURRENCY,
+      metadata: { bookingType: type, bookingId, changeId, userId: actor.id },
+      idempotencyKey: `payment-${type}-change-${changeId}`,
+    });
+    let payment: PaymentDocument;
+    try {
+      payment = await this.payments.create({
+        bookingType: type,
+        bookingId: changeId,
+        changeOf: change.changeOf,
+        userId: actor.id,
+        stripePaymentIntentId: intent.id,
+        amount: change.totalAmount,
+        currency: PLATFORM_CURRENCY,
+      });
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        throw new ConflictException(ALREADY_STARTED);
+      }
+      throw error;
+    }
+    return {
+      ...toPaymentDto(payment),
+      clientSecret: intent.clientSecret,
+      holdExpiresAt: change.holdExpiresAt,
+    };
+  }
+
+  /**
    * PAY-01: after a failed attempt, pay again on the same PaymentIntent while
    * the hold lasts. Blocked for a deactivated provider, like a new payment.
    */
@@ -163,11 +221,18 @@ export class PaymentsService {
         'This payment was cancelled because the hold expired',
       );
     }
-    const booking = await this.findOwnBooking(
-      actor,
-      payment.bookingType,
-      payment.bookingId.toString(),
-    );
+    // FLT-27: a change payment is retried against its change's hold.
+    const booking = payment.changeOf
+      ? await this.findOwnChange(
+          actor,
+          payment.bookingType,
+          payment.bookingId.toString(),
+        )
+      : await this.findOwnBooking(
+          actor,
+          payment.bookingType,
+          payment.bookingId.toString(),
+        );
     assertAwaitingPayment(booking);
     await this.assertProvidersBookable(payment.bookingType, booking);
 
@@ -219,6 +284,21 @@ export class PaymentsService {
     if (!booking) throw new NotFoundException('Booking not found');
     assertOwnerOrThrow(actor, booking.userId);
     return booking;
+  }
+
+  /** FLT-27: the user's pending change; 404 if missing or not theirs. */
+  private async findOwnChange(
+    actor: Actor,
+    type: BookingType,
+    changeId: string,
+  ): Promise<ChangePayable> {
+    const target = this.targets.get(type);
+    const change = target.getChangePayable
+      ? await target.getChangePayable(changeId)
+      : null;
+    if (!change) throw new NotFoundException('Booking change not found');
+    assertOwnerOrThrow(actor, change.userId);
+    return change;
   }
 
   /** ACC-15: no payment starts or retries at a deactivated or unknown provider. */

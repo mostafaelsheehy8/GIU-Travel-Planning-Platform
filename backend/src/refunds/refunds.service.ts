@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import type { BookingType } from '../integration/integration.ports';
 import {
@@ -17,7 +17,7 @@ import {
   RefundStatus,
   RefundView,
 } from '../integration/payment.ports';
-import { Payment } from '../payments/schemas/payment.schema';
+import { Payment, PaymentDocument } from '../payments/schemas/payment.schema';
 import { STRIPE_GATEWAY, StripeGateway } from '../payments/stripe.gateway';
 import { Role } from '../users/user.enums';
 import { RefundResponseDto, toRefundDto, toRefundView } from './dto/refund.dto';
@@ -46,14 +46,20 @@ export class RefundsService implements Refunds {
   ) {}
 
   async issueRefund(input: IssueRefundInput): Promise<RefundView | null> {
-    const { bookingType, bookingId, amount, reason } = input;
+    const { bookingType, bookingId, amount, reason, changeId } = input;
     if (!Number.isInteger(amount) || amount < 0) {
       throw new ConflictException('A refund must be a whole number of cents');
     }
     // PAY-03 applies only to cancellations with a positive refund amount.
     if (amount === 0) return null;
 
-    const existing = await this.refunds.findOne({ bookingType, bookingId });
+    // FLT-27: a change to a cheaper flight is refunded under the change id,
+    // so the booking can still be cancelled (and refunded) later.
+    const key = changeId ?? bookingId;
+    const existing = await this.refunds.findOne({
+      bookingType,
+      bookingId: key,
+    });
     if (existing) {
       // Retry only a request Stripe never accepted (no Stripe refund id);
       // anything else is returned as it is, so a repeat never refunds twice.
@@ -64,39 +70,123 @@ export class RefundsService implements Refunds {
       return toRefundView(existing);
     }
 
-    const payment = await this.payments.findOne({
-      bookingType,
-      bookingId,
-      status: 'Succeeded',
+    const parts = await this.planRefund(bookingType, bookingId, amount, key, {
+      singlePayment: Boolean(changeId),
     });
-    if (!payment) {
+
+    let main: RefundView | null = null;
+    for (const part of parts) {
+      let refund: RefundDocument;
+      try {
+        refund = await this.refunds.create({
+          paymentId: part.payment._id,
+          bookingType,
+          bookingId: part.key,
+          userId: part.payment.userId,
+          amount: part.amount,
+          currency: part.payment.currency,
+          reason,
+        });
+      } catch (error) {
+        // Another call created it first: return that one.
+        if ((error as { code?: number }).code === 11000) {
+          const winner = await this.refunds.findOne({
+            bookingType,
+            bookingId: part.key,
+          });
+          if (winner) {
+            main ??= toRefundView(winner);
+            continue;
+          }
+        }
+        throw error;
+      }
+      const view = await this.submit(
+        refund,
+        part.payment.stripePaymentIntentId,
+      );
+      main ??= view;
+    }
+    return main;
+  }
+
+  /**
+   * Which payments a refund is drawn from. Normally the booking has one
+   * payment. After FLT-27 changes it can also have fare-difference payments
+   * (`changeOf` = this booking) and earlier partial refunds, so the amount
+   * still refundable on each payment is what was paid minus what was already
+   * refunded. A Stripe refund cannot exceed its own payment, so a larger
+   * refund is split: the original payment first, then the change payments.
+   * The first part is recorded under `key`, each further part under its
+   * payment's own booking id (a change id), which keeps one refund per id.
+   */
+  private async planRefund(
+    bookingType: BookingType,
+    bookingId: string,
+    amount: number,
+    key: string,
+    options: { singlePayment: boolean },
+  ): Promise<{ payment: PaymentDocument; amount: number; key: string }[]> {
+    const payments = await this.payments
+      .find({
+        bookingType,
+        status: 'Succeeded',
+        $or: [{ bookingId }, { changeOf: bookingId }],
+      })
+      .sort({ createdAt: 1, _id: 1 });
+    if (payments.length === 0) {
       throw new ConflictException('This booking has no successful payment');
     }
-    if (amount > payment.amount) {
+    // The booking's own payment first.
+    payments.sort(
+      (left, right) =>
+        Number(Boolean(left.changeOf)) - Number(Boolean(right.changeOf)),
+    );
+
+    const refunded = await this.refunds.aggregate<{
+      _id: Types.ObjectId;
+      total: number;
+    }>([
+      {
+        $match: { paymentId: { $in: payments.map((payment) => payment._id) } },
+      },
+      { $group: { _id: '$paymentId', total: { $sum: '$amount' } } },
+    ]);
+    const left = new Map(
+      payments.map((payment) => [
+        payment.id as string,
+        payment.amount -
+          (refunded.find((row) => row._id.equals(payment._id))?.total ?? 0),
+      ]),
+    );
+
+    if (options.singlePayment) {
+      const payment = payments.find((p) => (left.get(p.id) ?? 0) >= amount);
+      if (!payment) {
+        throw new ConflictException('A refund cannot exceed the amount paid');
+      }
+      return [{ payment, amount, key }];
+    }
+
+    const available = [...left.values()].reduce((sum, value) => sum + value, 0);
+    if (amount > available) {
       throw new ConflictException('A refund cannot exceed the amount paid');
     }
-
-    let refund: RefundDocument;
-    try {
-      refund = await this.refunds.create({
-        paymentId: payment._id,
-        bookingType,
-        bookingId,
-        userId: payment.userId,
-        amount,
-        currency: payment.currency,
-        reason,
+    const parts: { payment: PaymentDocument; amount: number; key: string }[] =
+      [];
+    let remaining = amount;
+    for (const payment of payments) {
+      const share = Math.min(remaining, left.get(payment.id) ?? 0);
+      if (share <= 0) continue;
+      parts.push({
+        payment,
+        amount: share,
+        key: parts.length === 0 ? key : payment.bookingId.toString(),
       });
-    } catch (error) {
-      // Another call created it first: return that one.
-      if ((error as { code?: number }).code === 11000) {
-        const winner = await this.refunds.findOne({ bookingType, bookingId });
-        if (winner) return toRefundView(winner);
-      }
-      throw error;
+      remaining -= share;
+      if (remaining === 0) break;
     }
-
-    return this.submit(refund, payment.stripePaymentIntentId);
+    return parts;
   }
 
   /**

@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Min } from 'class-validator';
 
@@ -9,6 +10,13 @@ export const PAGE_SIZE = 10;
 
 /** Extend this in a list endpoint's query DTO to accept `?page=`. */
 export class PageQueryDto {
+  // Explicit: the Swagger CLI plugin only reads *.dto.ts files, so without
+  // this `?page` was missing from every list endpoint in Swagger UI.
+  @ApiPropertyOptional({
+    minimum: 1,
+    default: 1,
+    description: 'Page number, starting at 1 (10 items per page)',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

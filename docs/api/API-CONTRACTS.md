@@ -340,9 +340,177 @@ Baraa (Member 7) audited the backend on 2026-11-20. Mostafa Elsheehy (Member 1) 
 | Decision | Owner | Affected modules |
 |---|---|---|
 | `POST /api/flight-bookings` is the FLT-22 seat hold (the description's `POST /flight-bookings/hold`): it holds the seats and creates the Pending Payment booking. | Member 3 | |
-| `/api/flight-bookings/:id`, `/:id/cancel` and `/:id/e-ticket` answer 400 for an id that is not an ObjectId, instead of 500. | Member 3 | |
-| A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against the leg that holds the payment. | Member 3 | Member 6 |
+| `/api/flight-bookings/:id`, `/:id/cancel`, `/:id/e-ticket` and `/:id/cancellation-quote` answer 400 for an id that is not an ObjectId, instead of 500. | Member 3 | |
+| A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. `confirmPaid` records that id as `paidBookingId` on both legs. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against `paidBookingId`. | Member 3 | Member 6 |
 | The unique index on `refunds.stripeRefundId` only covers refunds that have a Stripe id (`partialFilterExpression`), so several Failed refunds without one no longer collide. An existing database keeps its old `stripeRefundId_1` index until it is dropped (`db.refunds.dropIndex('stripeRefundId_1')`). | Member 6 | |
+
+**Itinerary fixes from the audit (ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26)**
+
+Decided and built by Baraa (Member 7) from the 2026-11-20 audit.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `PATCH /api/itineraries/:id/days/reorder` saves the new order only if the days are unchanged since it read them. If another request added, deleted or moved a day in the meantime, it answers 409 and that change is kept, instead of being overwritten. `PATCH /api/itineraries/:id/days/:dayId` answers 409 too if the days were reordered in the meantime, instead of editing the wrong day. The client reloads and tries again. | Member 7 | |
+| A day's date cannot be after 9999-12-31, the last date with a 4-digit year: adding such a day answers 400, and so does a new start date that would put the last day after it. | Member 7 | |
+| An activity cost, budget entry or transport cost is at most 100,000,000,000 in the currency's smallest unit (1 billion USD); more answers 400 on `amount` (`cost.amount` for an activity). Totals of many amounts then stay exact. | Member 7 | |
+| ITN-26: when no `returnDate` is sent and the default (the last day's date) is before `departureDate`, the 400 on `returnDate` says the date came from the last day and asks for a `returnDate`. The default itself is unchanged. | Member 7 | |
+
+### Team decisions (2026-11-20, bonus)
+
+**Email verification and password reset (ACC-02, ACC-07)**
+
+Built by Mostafa Elsheehy (Member 1) after Milestone 1 was submitted. The workbook does not specify the points below; Mostafa decided them.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Registration emails a verification link to `CLIENT_ORIGIN/verify-email?token=…`. It works once, for 24 hours, and `POST /api/auth/resend-verification` sends a new one that replaces it (409 if already verified). `POST /api/auth/verify-email {token}` answers 204, or 400 for an unknown, used or expired link. | Member 1 | |
+| Only users who register themselves need to verify. The admin, moderators the admin creates, and accounts that existed before ACC-02 count as verified (`emailVerifiedAt` is missing). `GET /api/auth/me` returns `emailVerified`. | Member 1 | |
+| Booking is blocked when it is created: `@RequireVerifiedEmail()` on `POST /api/flight-bookings` and `POST /api/hotel-bookings` answers 403 `Email not verified`. Everything else, including reading bookings, still works. | Member 1 | Members 3 and 5 |
+| `POST /api/auth/forgot-password {email}` always answers 202 with the same message; the email is sent after the answer, so neither the body nor the timing reveals whether the account exists. Only `ACTIVE` accounts get a link. The link works once, for 30 minutes, and a newer request replaces it. | Member 1 | |
+| `POST /api/auth/reset-password {token, newPassword}` sets the password (same rules as ACC-01), signs out every session, clears the failed-login count and lock, and clears `mustChangePassword`. | Member 1 | |
+| Link tokens are stored only as SHA-256 hashes in `auth_tokens`, removed when used and by a TTL index when expired. | Member 1 | |
+| Email is sent through the `MAILER` port (`backend/src/mail`) by SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). Without `SMTP_HOST` outside production, emails are printed in the server log. Member 6 can reuse `MailModule` for GEN-01-B instead of adding a second sender. | Member 1 | Member 6 |
+| Tests: `registerUser` in `test/helpers.ts` marks the user verified so existing tests keep booking; `registerUnverifiedUser` is for verification tests. | Member 1 | All |
+
+**Notifications by email and the ACC-12 hold check (GEN-01-B, ACC-12)**
+
+Built by Mostafa Elsheehy (Member 1) on 2026-11-20 with the team's agreement as reported by Mostafa. GEN-01-B is Member 6's (Ahmed's) bonus requirement, built in his module at the team lead's request.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Every in-app notification (GEN-01) is also emailed to each recipient through the `MAILER` port, with a subject per type and the notification data as `key: value` lines. Deactivated accounts get no email; suspended ones do, like their in-app notifications. | Member 6 | Members 1, 2, 3, 5 |
+| The email is sent after the action, so a slow or failing mail server never fails or delays a booking, refund or admin action; failures are logged. | Member 6 | |
+| Creating a moderator (ACC-13) emails an invitation with the provider's name, the login link (`CLIENT_ORIGIN/login`) and the temporary password the admin chose, which must be changed at first login. | Member 1 | Member 6 |
+| ACC-12: deactivation is also blocked (409) while the user has a Pending Payment flight or hotel booking whose hold has not expired, because it could still be paid afterwards. `BookingActivity` gains an optional `hasLiveHolds(userId)`, implemented by Members 3 and 5's sources and combined like `hasUpcomingConfirmedBookings`. | Member 1 | Members 3 and 5 |
+
+**Member 1 audit items (ACC-01, ACC-08, ACC-09, ACC-17)**
+
+Decided and built by Mostafa Elsheehy (Member 1) on 2026-11-20 from Baraa's audit.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A duplicate email on registration answers 409 with `details: [{ field: 'email', messages: ['Email is already registered'] }]`, the same shape as a validation error. | Member 1 | |
+| `PATCH /api/users/me` with `phone: ""` removes the saved phone number; `null` is still rejected. | Member 1 | |
+| A wrong current password in `PATCH /api/auth/change-password` counts toward the ACC-05 lock. The fifth in a row answers 423, locks the account for 15 minutes and signs out every session. A correct password resets the count. | Member 1 | |
+| `GET /api/admin/bookings`: a date-only `to` covers that whole day (UTC), so a flight departing later that day is listed, as hotel stays already were. A `to` with a time is used as sent. | Member 1 | Member 3 |
+
+**Itinerary PDF export (ITN-28)**
+
+Built by Baraa (Member 7) after the team lead approved the bonus split. The workbook only says "export or print an itinerary as PDF"; Baraa decided the points below.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/:id/pdf?currency=` is for the itinerary's owner only: 403 for another user or an admin, 404 for an unknown itinerary, 400 for a malformed id or an unsupported currency. A hidden itinerary can still be exported by its owner. | Member 7 | |
+| The PDF has the title, countries, dates, length and visibility (and the credit for a clone); each day with its city, notes, activities (time, name, description, cost), budget entries, transport costs and day total; each city group with its subtotal; and the budget totals per currency as entered and converted to the display currency with the rate date. The display currency follows ITN-18: `?currency=`, else the preferred currency, else USD. | Member 7 | |
+| Activity images are not included, only their activities' text. | Member 7 | |
+| If no exchange rates are available, the PDF is still produced with the totals as entered and a line saying conversion is unavailable, as in the public view, instead of the 503 the budget summary answers. | Member 7 | |
+| The file is sent as an attachment named after the title: ASCII letters and digits only, accents removed (`Café à Paris` becomes `cafe-a-paris.pdf`), at most 60 characters, and `itinerary.pdf` when nothing is left. | Member 7 | |
+| The text is set in Noto Sans (SIL Open Font License, `backend/src/itineraries/fonts/`), which covers Latin with accents, Greek and Cyrillic. Characters it cannot draw, such as Arabic and emoji, are printed as `?`; Arabic is a known limitation. Converted totals read "(about 30.00 USD)" because the font has no "≈" sign. | Member 7 | |
+| `nest-cli.json` copies the font files into `dist` (`compilerOptions.assets`); nothing else in the build changes. The team lead was told before the change. | Member 7 | All |
+
+**Linked bookings (ITN-27)**
+
+Built by Baraa (Member 7) on Member 5's `HOTEL_BOOKINGS_FOR_ITINERARY` (#68) and Member 3's `FLIGHT_BOOKINGS_FOR_ITINERARY` (#74), agreed with Mohamed and Ali Issa. The workbook only says "allow booked flights and hotels to be linked to itinerary days, feeding the budget"; Baraa decided the points below.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/itineraries/:id/bookings` with `{ type: 'flight' \| 'hotel', bookingId }` links one of the owner's own bookings: 404 for an unknown booking or another user's, 409 unless it is Confirmed or Completed, 409 if it is already linked to this itinerary. Another itinerary may link the same booking. `GET /api/itineraries/:id/bookings` lists the links in day order; `DELETE /api/itineraries/:id/bookings/:linkId` unlinks (204) without touching the booking. Owner only, like the other itinerary routes. | Member 7 | Members 3, 5 |
+| The server picks the day by date: a hotel stay goes on the day dated its check-in, a flight trip on the day dated its outbound departure in the departure airport's local time. If the itinerary has no day on that date: 400. | Member 7 | Members 3, 5 |
+| A round trip is one link, from either leg's id, on the outbound day, counted once at what was paid for both legs. The list also gives the day of the return flight (`flight.returnDayNumber`) when the itinerary has one, shown as a note there (and in the PDF), never counted again. | Member 7 | Member 3 |
+| Only the reference is stored. The booking is read again every time the list, budget summary or PDF is opened, in one batched call per booking module, so its status, amount and dates are always current. A booking cancelled after linking stays listed but is no longer counted; one the module no longer returns is shown as `Unavailable`, not counted, and can be unlinked. | Member 7 | Members 3, 5 |
+| Counted bookings feed the owner's budget summary and PDF: a hotel stay under `accommodation`, a flight trip under `intercityTransport`, in the platform currency (USD) and converted like any other amount. Each summary day lists its `bookings`. | Member 7 | |
+| Bookings are personal: the public view never shows them or counts them, and a clone never copies them. Deleting a day or an itinerary deletes its links; moving a day moves its links with it; changing the start date keeps each link on the same day even though the dates no longer match the booking. | Member 7 | |
+
+**Member 3 audit items (FLT-05, FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, PAY-02, PAY-03)**
+
+Decided and built by Ali Issa (Member 3) on 2026-11-20 from Baraa's audit (PR #65). The `syncFlightSchedule` call in FLT-05 was agreed with Kareem (Member 2, PR #70).
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| FLT-26: `GET /api/flight-bookings/:id/cancellation-quote` shows the refund before cancelling: `{ bookingId, bookingIds, departureTimeUtc, daysRemaining, refundPercent, refundAmount, totalPaid, currency }`. It uses the outbound airline's tiers and the outbound flight's current departure, on the amount paid for the whole trip, rounded down to a whole cent. 409 if the booking is not Confirmed or the flight has departed. Nothing is changed. | Member 3 | |
+| `POST /api/flight-bookings/:id/cancel` returns `{ cancelled, refundPercent, refundAmount, currency, refund }`. On a cancelled booking whose refund failed, calling it again sends the refund again (PAY-03, idempotent); otherwise it answers 409. A Pending Payment booking still becomes Expired at once. | Member 3 | Member 6 |
+| FLT-05: cancel, the quote, history and the e-ticket read the flight's current departure and arrival, not the copy kept on the booking. `syncFlightSchedule(flightId)` on the `BookingsPort` copies a flight's new times onto its bookings; Member 2 calls it from `FlightsService.update` when the time changes, before the notification, and logs a failure without failing the edit. | Member 3 | Member 2 |
+| GEN-11: `FlightBookingCompletionJob` runs every 5 minutes and makes a Confirmed booking Completed once every flight in it is Departed (FLT-30). A round trip completes as a whole, after its return flight departs. | Member 3 | Member 2 |
+| FLT-25: a round trip is one history entry, with the outbound leg's fields at the top level. The outbound leg decides the group: Upcoming while its flight has not departed (or the hold is live), Past once it has departed or the booking is Completed, so a flight in the air is Past. Newest trip first, 10 per page. | Member 3 | |
+| FLT-21, FLT-23, FLT-25, GEN-06: booking responses add `tripTotalAmount`, `bookingIds` and `legs`, and each segment has `flight: { flightNumber, departureAirport, arrivalAirport, departure, arrival, cabinClass, status }` with times as `{ utc, local, timeZone }`. `GET /:id` also returns `refund` (PAY-03). `POST` still returns one object for a one-way trip and an array of two legs for a round trip. | Member 3 | |
+| FLT-12: a booking has 1 or 2 segments (400 otherwise). The second must fly the reverse route of the first and leave after the first lands (400). | Member 3 | Member 2 |
+| PAY-02: `getPolicies` for either leg of a round trip returns the policies of every airline in it. | Member 3 | Member 6 |
+| PAY-01: a round trip has one payment. `confirmPaid` first claims the trip on its outbound leg with one conditional update, so if both legs are paid (two tabs) only one payment confirms it; the other gets `paid_by_other_payment` and the webhook refunds it in full with reason `DUPLICATE_PAYMENT`. | Member 3 | Member 6 |
+| The e-ticket shows each flight's current times and the total in dollars (`150.00 USD`). | Member 3 | |
+
+**Changing a confirmed flight booking (FLT-27, bonus)**
+
+Built by Ali Issa (Member 3) on 2026-11-20, including the payments and refunds parts in Member 6's module, following the contract discussed with Ahmed (Member 6). The workbook says only: change "a Confirmed flight booking's date or flight (same route and cabin), paying any fare difference via Stripe or receiving a refund of a lower fare, subject to seat availability". The rest are team decisions.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/flight-bookings/:id/change-quote?flightId=` shows the old and new flight, the seats moved, the old and new fares and the difference, without changing anything. `PATCH /api/flight-bookings/:id/change-flight { flightId, confirm: true }` (the description's FLT-27 route) makes the change. `:id` is the leg being changed; a round trip changes one leg at a time. | Member 3 | |
+| The new flight must fly the same route, in the same cabin class, with the **same airline**, so the policies accepted before the first payment (PAY-02) and the refund tiers stay valid. Only a Confirmed booking, before its current flight departs; on a round trip the outbound must still land before the return leaves (400). One change waiting for payment per leg at a time (409). | Member 3 | |
+| The difference is the passengers' fares on the new cabin minus the old one (infants 10%, FLT-12b); baggage fees do not change. The new seats are held atomically like FLT-22 (409 if too few). | Member 3 | Member 2 |
+| Same or lower fare: applied at once. A lower fare refunds the difference with reason `FLIGHT_CHANGE`, recorded under the change id; a failed one is retried by the completion job. Higher fare: the change is `Pending Payment` for 10 minutes with the seats held, and is applied when its payment is verified. An unpaid change expires with the hold-expiry job, a user or airline cancellation, or the airline cancelling the new flight, and its seats are released. | Member 3 | Member 6 |
+| Every change is kept on the leg (`changes`, with its id, status, flights, fares and difference). After a change the booking's `totalAmount` is what was paid in total, so FLT-26 and FLT-06 refunds use it. `BOOKING_CHANGED` notifies the user. `hasAnyBooking` also counts a booking moved off a flight. | Member 3 | Members 2, 6 |
+| Payments: `POST /api/payments { bookingType, bookingId, changeId }` pays a change's difference. The payment is stored under the change id with `changeOf` = the booking id the trip's original payment is under, so the one-payment-per-booking index is unchanged. No new policy acceptance (same airline). Retry works the same way; the webhook calls `confirmChangePaid(changeId, paymentId)` instead of `confirmPaid`, and refunds a `not_payable` change payment in full (`HOLD_EXPIRED`). The hold-expiry worker cancels a change's PaymentIntent with no change: expired change ids come back from `expireHolds`. | Member 6 | Member 3 |
+| `PaymentTarget` gains optional `getChangePayable(changeId)` (a `Payable` plus `bookingId` and `changeOf`) and `confirmChangePaid(changeId, paymentId)`; hotels leave them out. `IssueRefundInput` gains optional `changeId`; `RefundReason` gains `FLIGHT_CHANGE`; `NotificationType` gains `BOOKING_CHANGED`. | Member 6 | Members 3, 5 |
+| Refunds draw on every successful payment of a booking (its own and its change payments), each limited to what is left after earlier refunds. A refund larger than one payment is split, the booking's own payment first; each extra part is recorded under that payment's change id, so there is still one refund per id. A `FLIGHT_CHANGE` refund comes from a single payment. | Member 6 | Member 3 |
+
+**Member 3: seats in flight bookings (FLT-28, bonus)**
+
+Ali Issa (Member 3)'s side of Kareem's seat selection (FLIGHTS-DESIGN.md section 10, PR #73), built on 2026-11-20 against his `BOOKING_SEATS` port.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/flight-bookings`: each segment may list `seats: [{ passenger, seat }]`, `passenger` being the 0-based position in `passengers`. Optional: any, some or no adults and children may have a seat; infants never do; each passenger and seat at most once (400). The seats are reserved right after the counter hold; a taken seat is 409, and the counters and any seats already reserved (the first leg of a round trip too) are released. | Member 3 | Member 2 |
+| Each segment stores `seatAssignments: [{ passengerId, seat }]`, shown in booking views and on the e-ticket. | Member 3 | |
+| `confirmPaid` books the seats (`confirmSeats`) with the counters. Every place that releases counters also releases the seats (`releaseSeats`): hold expiry, a cancelled pending booking, user cancellation and the airline cancelling a flight. A release that fails leaves `seatsReleased` false and the completion job retries it, so a seat is never left held by a dead booking (closes the gap in FLIGHTS-DESIGN 10.9). | Member 3 | Member 2 |
+| `PATCH /api/flight-bookings/:id/seat { seats: [{ passengerId, seat }] }` sets one leg's seats to that list (empty removes them), while the hold is live or on a Confirmed booking before departure. The new seats are reserved first, so a taken seat (409) leaves the old ones; a Confirmed booking's new seats are booked at once; seats no longer used are freed. Swapping two passengers' seats only changes who sits where. | Member 3 | Member 2 |
+| FLT-27 with FLT-28: when a flight change is applied (at once, or after its difference is paid), the leg's seats on the old flight are freed and its `seatAssignments` emptied, since the new flight has its own seat map; the user picks new seats with `PATCH /seat`. A change still waiting for payment keeps the old seats. The change records `oldSeats` and `oldSeatsReleased`; a failed release is retried by the completion job. | Member 3 | Member 2 |
+
+
+### Authentication contract for other modules (Member 1)
+
+**Member 3: flight trips for itineraries (ITN-27, bonus)**
+
+Agreed by Ali Issa (Member 3) and Baraa (Member 7) on 2026-11-20, the flight counterpart of Member 5's `HOTEL_BOOKINGS_FOR_ITINERARY`.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `FLIGHT_BOOKINGS_FOR_ITINERARY` (`ItineraryBookingsService`, `flight-bookings/itinerary-bookings.port.ts`), exported by `FlightBookingsModule`, read-only. `findLinkable(userId, bookingId)` returns `{ id, reference, flightNumbers, departureLocalDate, returnLocalDate, totalAmount, currency, status }`, or `null` for a missing, another user's or an invalid id, without throwing. `findLinkableMany(userId, bookingIds)` does the same for many ids in at most three queries, in any order. | Member 3 | Member 7 |
+| A round trip is one trip: either leg's id finds it, `findLinkableMany` returns it once, `id` is the outbound leg's id, `flightNumbers` is outbound first, and `totalAmount` is both legs in cents (what was paid). `status` is the stored status of any kind (both legs share it); `reference` is `null` until Confirmed. | Member 3 | Member 7 |
+| `departureLocalDate` and `returnLocalDate` (`null` for one-way) are each flight's current departure date (`YYYY-MM-DD`) in its departure airport's time zone, so they follow the flight if the airline moves it. Member 7 links the trip once, on the outbound day, counts it once in the budget, and shows the return date only as a note. | Member 3 | Member 7 |
+
+**Admin analytics per provider (BON-01)**
+
+Built by Mostafa Elsheehy (Member 1) in the admin module on 2026-11-20. The workbook says "bookings and revenue per provider over a selected period"; the points below are team decisions. It reads the same booking sources as ACC-17 (`ADMIN_BOOKINGS`), so no other module changed.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/admin/analytics/providers?from=&to=&type=&page=` (ADMIN only). `from` and `to` are required and inclusive, `from` must not be after `to` (400), and a date-only `to` covers that whole day (UTC), as in ACC-17. `type` is `flight` or `hotel`. | Member 1 | |
+| The period is by booking start date (departure or check-in), like the ACC-17 filter; a round trip counts once, by its outbound date, with both legs in its amount. | Member 1 | Members 3, 5 |
+| Counted bookings are Confirmed, Completed and Cancelled (they were paid); Pending Payment and Expired are not counted. Revenue is the total of Confirmed and Completed bookings, in cents of USD. | Member 1 | |
+| The response has `totals` for the whole period and `providers`, a page of 10 (GEN-05) with each provider's type, id, name, counts and revenue, by revenue, then number of bookings, then name. Only providers with a counted booking in the period are listed. | Member 1 | |
+
+**Itinerary on a blog post (BLG-13)**
+
+Built by Mostafa Elsheehy (Member 1, team lead) in Member 8's blog module, with Ali Sherif's (Member 8) agreement, on 2026-11-20. The workbook only says "an author attaches an itinerary to a post"; the points below are team decisions. Nothing changed in Member 7's module: the blog uses his existing `assertOwned`, `isPublic` and `findPublicSummaries` through the `PUBLIC_ITINERARIES` port.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A post has at most one itinerary, `itineraryId`, set with the existing `POST /api/posts` and `PATCH /api/posts/:id`. On `PATCH`, `null` removes it and leaving it out keeps it. | Member 8 | Member 7 |
+| Only one of the author's own **public** itineraries can be attached. A private, hidden, deleted, unknown or someone else's itinerary gets the same 400 on `itineraryId`, so a private itinerary's existence is never revealed. Re-sending the id already attached keeps it without checking it again. | Member 8 | Member 7 |
+| Post responses (`POST`, `PATCH`, `GET /api/posts/:id`, image upload) include `itinerary`: Member 7's public summary (the one public search and the author page use), or `null`. It is read each time, so it is `null` while the itinerary is private, hidden, deleted or its author deactivated, and shows again if it becomes public. The post itself is never affected. Post lists (cards) are unchanged. | Member 8 | Member 7 |
+
+**Favourites (BON-02)**
+
+Built by Mostafa Ayman (Member 4) in `backend/src/favourites` from the bonus split proposed on 2026-11-20. The workbook only says a registered user saves hotels and public itineraries and views the list; the points below were decided by Member 4.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Only the `USER` role has favourites. Admins and moderators get 403. | Member 4 | |
+| `PUT /api/favourites/:type/:id` (`type` is `hotels` or `itineraries`) saves and answers 204; saving it again changes nothing. `DELETE` on the same path removes it and answers 204, also when it was not saved. | Member 4 | |
+| A hotel can be saved only while it is active (shown in search, HTL-11), and an itinerary only while Member 7's `isPublic(id)` is true. Otherwise 404, the same as an unknown id, so a private itinerary is never revealed. | Member 4 | Member 7 |
+| `GET /api/favourites?type=&page=` lists newest first, 10 per page. A hotel shows its name, city, country, star class and first photo; an itinerary shows Member 7's public summary (the one public search uses). No rating is shown. | Member 4 | Member 7 |
+| A favourite is kept when its item stops being visible (a deactivated hotel; an itinerary made private, hidden, deleted, or whose author is deactivated). It is listed as `{ type, id, savedAt, available: false }` with no details, can still be removed, and shows its details again if the item becomes visible again. | Member 4 | Members 1, 7 |
+| Itineraries come from Member 7's `ItinerariesService` (`isPublic` to save, `findPublicSummaries` for one page of ids to list), bound with `useExisting` to the `FAVOURITE_ITINERARIES` port. An id it leaves out is listed as unavailable. | Member 4 | Member 7 |
 
 ### Authentication contract for other modules (Member 1)
 
@@ -362,7 +530,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 }
 ```
 
-- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
+- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `emailVerified`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
 - **Roles:** `USER`, `ADMIN`, `HOTEL_MODERATOR`, `AIRLINE_MODERATOR`.
 - **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
 - **Status codes:** 401 not logged in or session expired; 403 wrong role, not the owner, or a password change is required; 423 account locked.
@@ -452,7 +620,7 @@ The photo routes use Member 6's upload service (field `images`, at most 5 per ho
 | Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` | Bound to `ReservationInventoryService` |
 | Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` | Bound to `ReferenceDataService` |
 
-**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
+**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed and Completed reservations and unexpired holds, never blocks. Completed was added by Member 5 so past stays stay Booked in the HTL-08 grid; a stay is only Completed once its check-out is before today, so checks from today on never see it. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
 
 **Team decisions for hotels** (not workbook rules):
 
@@ -496,16 +664,16 @@ Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audi
 2. The user reads `GET .../policies`, then sends `POST .../accept-policies` with `{ "accepted": true }`. Accepting again keeps the first time.
 3. `POST /api/payments` with `{ bookingType, bookingId }` checks the owner, Pending Payment, an active hold, the accepted policies and `ProviderStatusService.assertBookable` for every `providerIds` entry. It returns a Stripe `clientSecret` and `holdExpiresAt`. One payment per booking: a second request returns 409.
 4. The browser confirms the card with Stripe Elements. Card details never reach the API.
-5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`.
+5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`; a second payment for a booking another payment already confirmed is refunded in full with reason `DUPLICATE_PAYMENT`. `already_confirmed` (a resent event for the payment that confirmed it) is never refunded.
 6. After a failed attempt, `POST /api/payments/:id/retry` reuses the same PaymentIntent while the hold lasts, with the same provider check.
-7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents.
+7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents. The same run cancels any other payment still Pending or Failed whose booking no longer awaits payment (cancelled while unpaid, already Confirmed by another payment, or gone), so it cannot be charged; a booking whose hold is still running is left alone.
 
 Payment status: `Pending`, `Succeeded`, `Failed`, `Cancelled`. Refund status: `Pending`, `Refunded`, `Failed`. Amounts are integer cents of `PLATFORM_CURRENCY` (`USD`, `backend/src/common/currency.ts`).
 
 **Members 3 and 5 implement** `PaymentTarget` from `backend/src/integration/payment.ports.ts`, registered as `FLIGHT_PAYMENT_TARGET` or `HOTEL_PAYMENT_TARGET`, for example `{ provide: HOTEL_PAYMENT_TARGET, useExisting: HotelReservationsService }`. Member 1 does the final wiring.
 
 - `getPayable`: `totalAmount` in cents, `holdExpiresAt`, and `providerIds` with every airline or hotel (two for a round trip on different airlines).
-- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; otherwise return `not_payable`.
+- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; return `already_confirmed` for the payment that confirmed it, `paid_by_other_payment` when a different payment confirmed it (a round trip paid on each leg), and otherwise `not_payable`.
 - `expireHolds(now)`: Pending Payment to Expired, release seats or rooms, return the expired ids.
 - `getPolicies`: the policies as snapshotted when the hold was created.
 - `findUserIdsWithUpcomingConfirmedBookings`: for provider notices (ACC-15).
@@ -531,7 +699,7 @@ Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `
 | `listCities()` / `listCountries()` | Every city or country, sorted by name | Member 7 (ITN-21, ITN-26) |
 | `isSupportedCurrency(code)` | Whether the code is in `Countries.csv` | Members 1, 7 (ACC-09, ITN-18) |
 
-Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
+Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`. Extend `PageQueryDto` for `?page` instead of declaring your own: it carries the Swagger metadata (`@ApiPropertyOptional`, minimum 1, default 1), which the Swagger CLI plugin does not add for `common/pagination.ts` because it only reads `*.dto.ts` files (2026-11-20; `test/pagination-swagger.e2e-spec.ts` checks every paged list).
 
 **Uploads (GEN-08)**
 
@@ -594,7 +762,7 @@ Member 2 (Kareem Hany, Jira GPS-5) owns airlines, flights, airports and flight s
 
 ### Contract for other modules (Member 5)
 
-Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.
+Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24, and the bonus HTL-26 (approved by Member 1 on 2026-11-20). The code is in `backend/src/hotel-bookings`.
 
 **Endpoints in `/api/hotel-bookings`** (`@Roles(Role.USER)`; another user's reservation returns 404)
 
@@ -609,6 +777,14 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 | PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
 | DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |
 
+**Endpoints in `/api/reviews`** (bonus, `@Roles(Role.HOTEL_MODERATOR)`, only for reviews of the moderator's own hotel; the path is the one in the project specification)
+
+| Method | Endpoint | Requirement | Main errors |
+|---|---|---|---|
+| POST | `/api/reviews/:id/reply` with `{ "text": "…" }` | HTL-26 | 400, 401, 403 (another hotel), 404 (not found, hidden or deleted), 409 (already has a reply) |
+| PATCH | `/api/reviews/:id/reply` with `{ "text": "…" }` | HTL-26 | 400, 401, 403, 404 (also when there is no reply) |
+| DELETE | `/api/reviews/:id/reply` (204) | HTL-26 | 400, 401, 403, 404 |
+
 The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews`) are in Member 4's `HotelsController`; see the Hotels contract above. Swagger at `/api/docs` lists every response shape.
 
 **Reservation flow**
@@ -617,7 +793,7 @@ The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `
 2. Each room's name, type, beds and price per night, and the hotel's policy (tiers and check-in/out times), are copied into the reservation. Later changes to the hotel don't affect it.
 3. Member 6's payments call `confirmPaid` (Confirmed, `HTL-XXXXXX` reference, `BOOKING_CONFIRMED`) or `expireHolds` (Expired, rooms released).
 4. A user cancels a Confirmed reservation as a whole before its check-in date: Cancelled, rooms released, refund through `REFUNDS`, `BOOKING_CANCELLED`.
-5. A daily job at 00:05 Africa/Cairo makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed.
+5. A daily job at 00:05 Africa/Cairo, and once when the app starts, makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed; a review posted for a stay whose check-out has passed completes it first, so it never waits for the job.
 
 **What Member 5 provides** (all exported by `HotelBookingsModule`)
 
@@ -628,6 +804,7 @@ The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `
 | `HotelSearchService.search(query)` | Member 4's `GET /hotels/search`, Member 7's ITN-25 | Async, one plain object. `rooms` defaults to 1, `sortBy` to `price`, `order` to `asc`, `page` to 1. |
 | `HotelDetailsService`, `HotelModeratorViewService`, `HotelReviewsService.listForHotel` | Member 4's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews` | Each checks the hotel exists (404 before 403). |
 | `HotelReviewsService.exists / isPublic / hide / unhide / delete` | Member 8 (GEN-09, GEN-10) | `boolean` (true even when hidden); `boolean` (true only if not hidden and not deleted, so a hidden review can't be reported); `'changed' \| 'unchanged' \| 'not_found'`; `boolean`. No user needed, no audit log (Member 8 records it). An invalid id counts as not found. |
+| `HOTEL_BOOKINGS_FOR_ITINERARY` (`ItineraryBookingsService`, `hotel-bookings/itinerary-bookings.port.ts`) | Member 7's ITN-27 (bonus, agreed with Baraa on 2026-11-20) | `findLinkable(userId, reservationId)` returns `{ id, reference, hotelId, hotelName, checkIn, checkOut, totalAmount, currency, status }`, or `null` if it doesn't exist or is another user's (also for an invalid id). Every status is returned: Member 7 links only Confirmed and Completed stays and reads the status again each time, so a stay cancelled later shows as Cancelled. `findLinkableMany(userId, reservationIds)` returns the same objects in one query, leaving out missing and other users' ids; the order is not guaranteed. Read-only. |
 | `HotelBookingActivitySource`, `HotelAdminBookingsSource` | Member 1's `CombinedBookingActivity` and `CombinedAdminBookings` (ACC-12, ACC-17) | Member 1 swaps his hotel stubs for these. `list` ignores `type` and leaves the user and hotel names empty for Member 1's adapter. |
 
 **What Member 5 uses**: Member 4's `HotelsService` and `RoomsService` (through `HOTEL_CATALOG`), Member 6's `REFUNDS`, `NOTIFIER`, `assertTransition` and `ReferenceDataService` (city and country names), Member 1's `ProviderStatusService`, `assertProviderModeratorOrThrow` and `toPublicAuthor`.
@@ -640,7 +817,7 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 |---|---|---|
 | Children (ages 0-17) count toward a room's maximum occupancy. Every room needs at least one guest, and a reservation at least one adult. | HTL-16 | |
 | A Confirmed stay stays in Upcoming while it is in progress, including on the check-out day. | HTL-20 | |
-| A stay becomes Completed from the day after its check-out date. | HTL-23 | |
+| A stay becomes Completed from the day after its check-out date: by the 00:05 job, by a run at app startup (so downtime doesn't delay it), or when its owner posts a review. | HTL-23 | |
 | The refund uses the tiers copied at hold time, on the full total, rounded down to a whole cent. | HTL-21 | Member 6 |
 | If creating the refund fails, the reservation stays Cancelled and a repeated cancel only retries the refund. | HTL-21 | Member 6 |
 | The average rating is rounded to 1 decimal place. Hidden and admin-deleted reviews are not counted (agreed with Member 8). | HTL-24 | Member 8 |
@@ -649,6 +826,9 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 | A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
 | Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
 | ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
+| A review has at most one reply. Any moderator of the hotel may post, edit or delete it, because it speaks for the hotel. The reply is shown with the review (`reply: { text, createdAt, updatedAt }` or `null`) everywhere the review is shown, including `GET /hotels/:id/reviews`; which moderator wrote it is stored but never shown. | HTL-26 | Member 4 |
+| A hidden or admin-deleted review can't get a reply, and its reply can't be edited or deleted while it is hidden (404, as for a review that does not exist). Hiding a review hides its reply with it. A reply is 1-1000 characters after trimming; blank is 400. The review's author is not notified. | HTL-26 | Member 8 |
+| The reply stays when the author edits the review, and is removed with the review when the author deletes it. It does not affect the rating. | HTL-26 | |
 
 ### Member 8: blog, community, reports and content moderation (2026-11-12)
 
@@ -714,7 +894,7 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 
 ### Contract for other modules (Member 7)
 
-Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
+Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26, and the bonus ITN-27 and ITN-28. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
 
 **Endpoints** (login required and owner only, unless the table says otherwise; another user's itinerary returns 403 and an unknown one 404). Swagger at `/api/docs` lists every response shape and error.
 
@@ -743,6 +923,10 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 | GET | `/api/itineraries/:id/budget-summary?currency=` | ITN-14, ITN-09, ITN-18 |
 | GET | `/api/itineraries/:id/flights?from=&tripType=&departureDate=&returnDate=&adults=&children=&infants=&cabinClass=&page=` | ITN-26 |
 | GET | `/api/itineraries/:id/hotels?group=&guests=&rooms=&page=` | ITN-25 |
+| GET | `/api/itineraries/:id/pdf?currency=` (returns `application/pdf`) | ITN-28 (Bonus) |
+| POST | `/api/itineraries/:id/bookings` with `{ type, bookingId }` | ITN-27 (Bonus) |
+| GET | `/api/itineraries/:id/bookings` | ITN-27 (Bonus) |
+| DELETE | `/api/itineraries/:id/bookings/:linkId` (204) | ITN-27 (Bonus) |
 
 **How itineraries behave**
 
@@ -761,12 +945,13 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 | `hide(id)` / `unhide(id)` | Member 8 (GEN-10) | `'changed' \| 'unchanged' \| 'not_found'`. |
 | `delete(id)` | Member 8 (GEN-10) | `boolean`; false if it did not exist. Deletes its activities, budget entries, transport costs and image files too. |
 | `findPublicByOwner(userId, page)` | Member 8 (BLG-12 author page) | A page of public summaries, most recently updated first. Empty for a deactivated or unknown owner. |
+| `findPublicSummaries(ids)` | Member 4 (BON-02 favourites, bonus) | The same summaries for the given ids, in the order given, each once. Only itineraries that `isPublic` would accept (public, not hidden, owner not deactivated); every other id, including a malformed one, is left out without an error. No paging: pass one page of ids. Two queries however many ids. |
 
 None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
 
-**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded`; Member 5's `HotelSearchService.search`; Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
+**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded` and `FLIGHT_BOOKINGS_FOR_ITINERARY` (ITN-27); Member 5's `HotelSearchService.search` and `HOTEL_BOOKINGS_FOR_ITINERARY` (ITN-27); Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
 
-**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows.
+**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows. The PDF fonts in `src/itineraries/fonts/` are copied into `dist` by `nest-cli.json`; no setting is needed.
 
 ## 8. Updated project-description clarifications (2026-11-04)
 
@@ -789,15 +974,6 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 
 | Area | Limitation | Requirement |
 |---|---|---|
-| Flight bookings | No refund preview before a flight cancellation (hotels have `GET /hotel-bookings/:id/cancellation-quote`). | FLT-26 |
-| Flight bookings | No job moves a flight booking to Completed after the flight, so finished flights stay Confirmed. | GEN-11 |
-| Flight bookings | A booking keeps a copy of the departure time; when an airline moves a flight the copy is not updated, so the "already departed" check and the refund tier use the old time. | FLT-05, FLT-26 |
-| Flight bookings | A round trip shows as two rows in the user's history; rows show flight and cabin ids, not flight number and class; a flight in the air is in neither Upcoming nor Past. | FLT-25 |
-| Flight bookings | The second flight of a round trip is not checked to be the reverse route departing after the first lands. | FLT-12 |
-| Flight bookings | Booking details do not show the refund status, and a round trip on two airlines shows only one airline's policies before payment. | PAY-02, PAY-03 |
-| Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment, and a failed refund cannot be retried from the cancel route because the status changes first. | PAY-01, PAY-03 |
-| Flights | Flight booking views and schedule-change notifications give times in UTC, without the airport time zone. | GEN-06 |
-| Admin | The flight part of the admin booking list reads `to` as the start of that day, so flights later that day are left out. | ACC-17 |
-| Admin | A user with a booking awaiting payment can be deactivated. | ACC-12 |
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
+| Admin analytics | A Cancelled booking adds nothing to revenue, because the share kept after a partial refund is not known through the ACC-17 sources. | BON-01 |

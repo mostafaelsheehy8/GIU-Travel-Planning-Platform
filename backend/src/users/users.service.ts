@@ -44,6 +44,19 @@ export class UsersService {
     return this.users.findById(id).select('+passwordHash');
   }
 
+  findByEmail(email: string): Promise<UserDocument | null> {
+    return this.users.findOne({ email: email.trim().toLowerCase() });
+  }
+
+  /** ACC-02: returns false if the account was already verified. */
+  async markEmailVerified(id: string): Promise<boolean> {
+    const changed = await this.users.updateOne(
+      { _id: id, emailVerifiedAt: null },
+      { emailVerifiedAt: new Date() },
+    );
+    return changed.modifiedCount === 1;
+  }
+
   findByEmailWithPassword(email: string): Promise<UserDocument | null> {
     return this.users.findOne({ email }).select('+passwordHash');
   }
@@ -55,6 +68,8 @@ export class UsersService {
       passwordHash: await hashPassword(dto.password),
       role: Role.USER,
       consentAcceptedAt: new Date(),
+      // ACC-02: booking stays blocked until the emailed link is opened.
+      emailVerifiedAt: null,
     });
   }
 
@@ -151,7 +166,12 @@ export class UsersService {
     ) {
       throw new BadRequestException('preferredCurrency is not supported');
     }
-    const user = await this.users.findByIdAndUpdate(id, dto, { new: true });
+    const { phone, ...rest } = dto;
+    const update =
+      phone === ''
+        ? { $set: rest, $unset: { phone: 1 } }
+        : { $set: phone === undefined ? rest : { ...rest, phone } };
+    const user = await this.users.findByIdAndUpdate(id, update, { new: true });
     if (!user) throw new NotFoundException('Account not found');
     return user;
   }
@@ -161,6 +181,12 @@ export class UsersService {
     if (await this.bookings.hasUpcomingConfirmedBookings(id)) {
       throw new ConflictException(
         'Account cannot be deactivated while it has upcoming confirmed bookings',
+      );
+    }
+    // A hold could still be paid after deactivation, so it blocks too.
+    if (await this.bookings.hasLiveHolds?.(id)) {
+      throw new ConflictException(
+        'Account cannot be deactivated while a booking is awaiting payment; pay for it, cancel it or wait for the hold to expire',
       );
     }
     await this.users.updateOne(
@@ -182,6 +208,25 @@ export class UsersService {
       })
       .select('_id');
     return moderators.map((moderator) => moderator.id);
+  }
+
+  /**
+   * GEN-01-B (Member 6): who gets the email copy of a notification. Deactivated
+   * accounts get none; suspended ones do, like their in-app notifications.
+   */
+  async findEmailRecipients(
+    ids: string[],
+  ): Promise<{ id: string; email: string; name: string }[]> {
+    const valid = ids.filter((id) => isValidObjectId(id));
+    if (valid.length === 0) return [];
+    const users = await this.users
+      .find({ _id: { $in: valid }, status: { $ne: AccountStatus.DEACTIVATED } })
+      .select('email name');
+    return users.map((user) => ({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    }));
   }
 
   /** Moves an account between statuses; null if it is not in the expected one. */
@@ -226,7 +271,16 @@ export class UsersService {
       return await this.users.create(data);
     } catch (error) {
       if (isDuplicateKey(error)) {
-        throw new ConflictException('Email is already registered');
+        // The same shape as a validation error, so the form can show it
+        // inline under the email field (ACC-01).
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Email is already registered',
+          error: 'Conflict',
+          details: [
+            { field: 'email', messages: ['Email is already registered'] },
+          ],
+        });
       }
       throw error;
     }

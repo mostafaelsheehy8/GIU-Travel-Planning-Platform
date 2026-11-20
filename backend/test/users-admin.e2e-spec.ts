@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { todayInPlatformZone } from '../src/common/time';
+import { MAILER, Mailer } from '../src/mail/mail.port';
 import { ProviderType } from '../src/users/user.enums';
 import { UsersService } from '../src/users/users.service';
 import {
@@ -84,6 +85,17 @@ describe('Users and administration', () => {
       expect(read.body.name).toBe('Test User');
     });
 
+    it('clears the saved phone number with an empty string', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      await patch(cookie, { phone: '+20 100 123 4567' }).expect(200);
+      const cleared = await patch(cookie, { phone: '' }).expect(200);
+      expect(cleared.body.phone).toBeUndefined();
+      const read = await ctx.http().get('/api/users/me').set('Cookie', cookie);
+      expect(read.body.phone).toBeUndefined();
+      expect(read.body.name).toBe('Test User');
+    });
+
     it('requires login', async () => {
       await ctx.http().get('/api/users/me').expect(401);
       await ctx.http().patch('/api/users/me').send({}).expect(401);
@@ -112,6 +124,16 @@ describe('Users and administration', () => {
       expect(
         ctx.fakes.bookings.hasUpcomingConfirmedBookings,
       ).toHaveBeenCalledWith(id);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('is blocked while a booking is awaiting payment', async () => {
+      const { id, email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      ctx.fakes.bookings.hasLiveHolds.mockResolvedValueOnce(true);
+      const res = await remove(cookie, { confirm: true }).expect(409);
+      expect(res.body.message).toContain('awaiting payment');
+      expect(ctx.fakes.bookings.hasLiveHolds).toHaveBeenCalledWith(id);
       await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
     });
 
@@ -154,6 +176,25 @@ describe('Users and administration', () => {
   });
 
   describe('ACC-13 moderators', () => {
+    it('emails the moderator an invitation with the temporary password (GEN-01-B)', async () => {
+      const send = jest
+        .spyOn(ctx.app.get<Mailer>(MAILER), 'send')
+        .mockResolvedValue(undefined);
+      const email = uniqueEmail();
+      await createModerator({ email }).expect(201);
+
+      for (let i = 0; i < 50 && send.mock.calls.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(send).toHaveBeenCalledTimes(1);
+      const message = send.mock.calls[0][0];
+      expect(message.to).toBe(email);
+      expect(message.subject).toContain('invited');
+      expect(message.text).toContain(TEMP_PASSWORD);
+      expect(message.text).toContain('/login');
+      send.mockRestore();
+    });
+
     it('links the moderator to one provider and forces a password change', async () => {
       const providerId = objectId();
       const email = uniqueEmail();
@@ -485,7 +526,8 @@ describe('Users and administration', () => {
         type: 'flight',
         status: 'Confirmed',
         from: new Date('2026-01-01'),
-        to: new Date('2026-02-01'),
+        // A date-only `to` covers the whole day (ACC-17).
+        to: new Date('2026-02-01T23:59:59.999Z'),
         page: 2,
         pageSize: 10,
       });
@@ -666,6 +708,27 @@ describe('Real integration with the other modules (no fakes)', () => {
         .expect(200);
       expect(confirmed.body.total).toBe(1);
       expect(confirmed.body.data[0].reference).toBe('FLT-ONEWAY');
+    });
+
+    it('includes a flight departing later on the `to` day (ACC-17)', async () => {
+      const user = await registerUser(ctx);
+      await insertFlightBooking({
+        userId: user.id,
+        providerId: objectId(),
+        status: 'Confirmed',
+        reference: 'FLT-LASTDAY',
+        start: new Date('2031-03-15T10:00:00Z'),
+        end: new Date('2031-03-15T14:00:00Z'),
+        totalAmount: 100,
+      });
+      const res = await ctx
+        .http()
+        .get('/api/admin/bookings?type=flight&from=2031-03-15&to=2031-03-15')
+        .set('Cookie', adminCookie)
+        .expect(200);
+      expect(
+        res.body.data.map((r: { reference: string }) => r.reference),
+      ).toEqual(['FLT-LASTDAY']);
     });
 
     it('blocks deactivation while the user has an upcoming Confirmed flight', async () => {

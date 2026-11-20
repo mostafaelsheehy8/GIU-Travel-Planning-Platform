@@ -102,6 +102,8 @@ export interface BookingsPort {
   listPassengersForFlight(flightId: string): Promise<FlightPassengerView[]>;
   /** Users with Confirmed bookings, for the FLT-05 schedule-change notice. */
   getConfirmedPassengerUserIds(flightId: string): Promise<string[]>;
+  /** FLT-05: copies a flight's new times onto its bookings. Safe to repeat. */
+  syncFlightSchedule(flightId: string): Promise<number>;
   /** FLT-06: cancels bookings, refunds, releases holds, notifies. Idempotent. */
   cancelAllForFlight(flightId: string): Promise<{ cancelledCount: number }>;
   /** Seats a search needs. Also owns the passenger rules (FLT-12b). */

@@ -11,6 +11,7 @@ import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelCompletionJob } from './hotel-completion.job';
 import { HotelDetailsService } from './hotel-details.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
+import { HotelReviewRepliesController } from './hotel-review-replies.controller';
 import { HotelReviewsService } from './hotel-reviews.service';
 import { HotelSearchService } from './hotel-search.service';
 import { PLACE_DIRECTORY, PlaceDirectoryAdapter } from './place-directory';
@@ -19,6 +20,8 @@ import { HotelCatalogAdapter } from './hotel-catalog.adapter';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelPaymentTarget } from './hotel-payment-target';
 import { HotelReservationsService } from './hotel-reservations.service';
+import { HOTEL_BOOKINGS_FOR_ITINERARY } from './itinerary-bookings.port';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
 import { ReservationInventoryService } from './reservation-inventory.service';
 import { RoomLocksService } from './room-locks.service';
 import {
@@ -48,7 +51,8 @@ import {
     // Member 6's city and country names for search (GEN-12).
     ReferenceDataModule,
   ],
-  controllers: [HotelBookingsController],
+  // HotelReviewRepliesController: /api/reviews/:id/reply (HTL-26, Bonus).
+  controllers: [HotelBookingsController, HotelReviewRepliesController],
   providers: [
     HotelReservationsService,
     HotelCancellationsService,
@@ -69,8 +73,15 @@ import {
     // Member 6's payments module calls this; Member 1 connects it at
     // integration (payment.ports.ts).
     { provide: HOTEL_PAYMENT_TARGET, useExisting: HotelPaymentTarget },
+    ItineraryBookingsService,
+    {
+      provide: HOTEL_BOOKINGS_FOR_ITINERARY,
+      useExisting: ItineraryBookingsService,
+    },
   ],
   exports: [
+    // Member 7's ITN-27 (Bonus): link a user's stays to itinerary days.
+    HOTEL_BOOKINGS_FOR_ITINERARY,
     HOTEL_PAYMENT_TARGET,
     // Member 4 binds RESERVATION_INVENTORY to this (hotels/hotels.ports.ts).
     ReservationInventoryService,

@@ -50,6 +50,14 @@ export class BlogPost {
   @Prop({ type: [PostImageSchema], default: [] })
   images!: PostImage[];
 
+  /**
+   * BLG-13 (bonus): one of the author's own public itineraries, or null. Kept
+   * when the itinerary stops being public; it is shown again if it becomes
+   * public again (see PostsService.toDto).
+   */
+  @Prop({ type: MongooseSchema.Types.ObjectId, default: null })
+  itineraryId!: Types.ObjectId | null;
+
   /** Kept in step with the likes collection (BLG-06). */
   @Prop({ default: 0, min: 0 })
   likeCount!: number;

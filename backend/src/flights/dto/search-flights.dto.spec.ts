@@ -79,6 +79,7 @@ describe('SearchFlightsDto (FLT-11, FLT-12, FLT-15)', () => {
     ['date in another format', { date: '01/12/2026' }, 'date'],
     ['impossible date', { date: '2026-02-30' }, 'date'],
     ['impossible returnDate', { returnDate: '2026-13-01' }, 'returnDate'],
+    ['returnDate before date', { returnDate: '2026-11-30' }, 'returnDate'],
     ['unknown cabinClass', { cabinClass: 'Luxury' }, 'cabinClass'],
     ['negative minPrice', { minPrice: '-1' }, 'minPrice'],
     ['fractional maxPrice', { maxPrice: '10.5' }, 'maxPrice'],
@@ -107,5 +108,50 @@ describe('SearchFlightsDto (FLT-11, FLT-12, FLT-15)', () => {
     const { fields } = await check(query({ adults: '2', infants: '2' }));
 
     expect(fields).toEqual([]);
+  });
+
+  describe('returnDate is not before date (FLT-12a)', () => {
+    const messagesFor = async (overrides: Record<string, string>) => {
+      const errors = await validate(
+        plainToInstance(SearchFlightsDto, query(overrides)),
+      );
+      return errors.flatMap((error) => Object.values(error.constraints ?? {}));
+    };
+
+    it('rejects a returnDate before date with its message', async () => {
+      expect(await messagesFor({ returnDate: '2026-11-30' })).toEqual([
+        'returnDate cannot be before date',
+      ]);
+    });
+
+    it('accepts a returnDate on the same day as date', async () => {
+      const { fields } = await check(query({ returnDate: '2026-12-01' }));
+
+      expect(fields).toEqual([]);
+    });
+
+    it('accepts no returnDate', async () => {
+      const { instance, fields } = await check(query());
+
+      expect(fields).toEqual([]);
+      expect(instance.returnDate).toBeUndefined();
+    });
+
+    it('gives only the format message for an impossible returnDate', async () => {
+      expect(await messagesFor({ returnDate: '2026-11-31' })).toEqual([
+        'returnDate must be a real date like 2026-12-01 (YYYY-MM-DD)',
+      ]);
+    });
+
+    it('does not compare against an invalid date', async () => {
+      const errors = await validate(
+        plainToInstance(
+          SearchFlightsDto,
+          query({ date: '2026-02-30', returnDate: '2026-01-01' }),
+        ),
+      );
+
+      expect(errors.map((error) => error.property)).toEqual(['date']);
+    });
   });
 });

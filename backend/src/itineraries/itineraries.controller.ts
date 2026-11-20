@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
@@ -16,6 +17,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -58,7 +60,12 @@ import {
   ItineraryHotelsQueryDto,
 } from './dto/lookups.dto';
 import { ItinerariesService } from './itineraries.service';
+import { LAST_SUPPORTED_DATE } from './itinerary-dates';
 import { ItineraryLookupsService } from './itinerary-lookups.service';
+import { ItineraryPdfService } from './itinerary-pdf.service';
+import { BookingLinkView } from './booking-link.views';
+import { BookingLinksService } from './booking-links.service';
+import { LinkBookingDto } from './dto/booking-link.dto';
 import { ItineraryFlightsView, ItineraryHotelsView } from './lookups.views';
 import {
   ItineraryDetail,
@@ -74,6 +81,8 @@ import { MAX_ITINERARY_DAYS } from './schemas/itinerary.schema';
 const NOT_OWNER = 'Not your itinerary, or a password change is required';
 const NOT_FOUND = 'Itinerary not found';
 const INVALID_ID = 'Invalid itinerary id';
+const DAYS_CHANGED =
+  'The days were changed by another request at the same time; reload the itinerary and try again';
 
 /**
  * The single controller for /api/itineraries (Member 7). Every route needs a
@@ -91,6 +100,8 @@ export class ItinerariesController {
     private readonly budgets: BudgetsService,
     private readonly publicItineraries: PublicItinerariesService,
     private readonly lookups: ItineraryLookupsService,
+    private readonly pdfs: ItineraryPdfService,
+    private readonly bookingLinks: BookingLinksService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -225,7 +236,7 @@ export class ItinerariesController {
   @ApiParam({ name: 'id', description: 'Itinerary id' })
   @ApiOkResponse({ type: ItineraryDetail })
   @ApiErrors({
-    400: 'Invalid id, a field failed validation, or a country is not in the reference data',
+    400: `Invalid id, a field failed validation, a country is not in the reference data, or the new startDate would put the last day after ${LAST_SUPPORTED_DATE}`,
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
@@ -274,7 +285,7 @@ export class ItinerariesController {
   @ApiParam({ name: 'id', description: 'Itinerary id' })
   @ApiCreatedResponse({ type: ItineraryDetail })
   @ApiErrors({
-    400: `Invalid id, a field failed validation, the city is not in the reference data, or the itinerary already has ${MAX_ITINERARY_DAYS} days`,
+    400: `Invalid id, a field failed validation, the city is not in the reference data, the itinerary already has ${MAX_ITINERARY_DAYS} days, or the new day would fall after ${LAST_SUPPORTED_DATE}`,
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
@@ -301,6 +312,7 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Itinerary or day not found',
+    409: DAYS_CHANGED,
   })
   reorderDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -320,6 +332,7 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Itinerary or day not found',
+    409: DAYS_CHANGED,
   })
   updateDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -506,5 +519,113 @@ export class ItinerariesController {
     @Query() query: ItineraryHotelsQueryDto,
   ): Promise<ItineraryHotelsView> {
     return this.lookups.hotels(user, id, query);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Linked bookings (ITN-27, Bonus)
+  // ---------------------------------------------------------------------------
+
+  @Post(':id/bookings')
+  @ApiOperation({
+    summary:
+      'Link a booked flight or hotel stay to its itinerary day (ITN-27, Bonus)',
+    description:
+      'Send one of your own Confirmed or Completed bookings. A hotel stay is linked to the day dated its check-in; a flight trip to the day dated its outbound departure (the airport’s local date), and either leg of a round trip links the whole trip once. It then counts in the budget at what was paid: a hotel stay under accommodation, a flight trip under intercityTransport. The booking is read again every time, so if it is cancelled later it stays listed but stops counting.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiCreatedResponse({ type: BookingLinkView })
+  @ApiErrors({
+    400: 'Invalid id, a field failed validation, or the itinerary has no day on the date the booking starts',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary not found, or no such booking of yours',
+    409: 'The booking is not Confirmed or Completed, or it is already linked to this itinerary',
+  })
+  linkBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: LinkBookingDto,
+  ): Promise<BookingLinkView> {
+    return this.bookingLinks.link(user, id, dto);
+  }
+
+  @Get(':id/bookings')
+  @ApiOperation({
+    summary: 'List the bookings linked to the itinerary (ITN-27, Bonus)',
+    description:
+      'In day order, each read again from the booking: its status, whether it counts in the budget, and its details. A round trip also gives the day of its return flight, if the itinerary has one.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiOkResponse({ type: [BookingLinkView] })
+  @ApiErrors({
+    400: INVALID_ID,
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+  })
+  listBookings(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<BookingLinkView[]> {
+    return this.bookingLinks.list(user, id);
+  }
+
+  @Delete(':id/bookings/:linkId')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Unlink a booking from the itinerary (ITN-27, Bonus)',
+    description:
+      'Removes only the link; the booking itself is not changed or cancelled.',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiParam({ name: 'linkId', description: 'The link id from the list' })
+  @ApiNoContentResponse({ description: 'Unlinked' })
+  @ApiErrors({
+    400: 'Invalid itinerary or link id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Itinerary or linked booking not found',
+  })
+  unlinkBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('linkId', ParseObjectIdStringPipe) linkId: string,
+  ): Promise<void> {
+    return this.bookingLinks.unlink(user, id, linkId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Export (ITN-28, Bonus)
+  // ---------------------------------------------------------------------------
+
+  @Get(':id/pdf')
+  @ApiOperation({
+    summary: 'Download an itinerary as a PDF (ITN-28, Bonus)',
+    description:
+      'The days with their activities and costs, the city groups, and the budget totals as entered and converted to the display currency (?currency=, else your preferred currency, else USD). Activity images are not included. If no exchange rates are available, the PDF still has the totals as entered. Text in scripts the font does not cover, such as Arabic, is shown as "?".',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description:
+      'The PDF, as an attachment named after the itinerary title (for example five-days-in-egypt.pdf)',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiErrors({
+    400: 'Invalid id, or ?currency= is not a supported currency',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+  })
+  async pdf(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: BudgetSummaryQueryDto,
+  ): Promise<StreamableFile> {
+    const { fileName, pdf } = await this.pdfs.export(user, id, query.currency);
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 }

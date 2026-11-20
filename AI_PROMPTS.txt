@@ -321,6 +321,25 @@ How the output was used:
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
 
+Date: 2026-11-18
+Student: Ali Issa
+Tool: Copilot SDK in VS Code
+Related Requirement: FLT-29
+
+Prompt:
+Implement FLT-29 airline-moderator booking listing and passenger CSV export
+in FlightBookingsService, remove the stale refund Swagger 501, add tests,
+and validate against the latest develop.
+
+How the output was used:
+- Added service-level airline booking rows, seat availability by cabin,
+  ownership enforcement, and escaped passenger CSV output.
+- Added focused unit tests for booking mapping and CSV escaping.
+- Removed the obsolete 501 Swagger error and ran lint, typecheck, Prettier,
+  and the focused service test suite.
+- The /api/flights controller routes remain with Kareem as the owning member.
+================================================
+
 ================================================
 Date: 2026-11-10
 Student: Mostafa Ayman (Member 4)
@@ -508,6 +527,118 @@ How the output was used:
   reported it to Members 1 and 6.
 - Added my contract section to API-CONTRACTS.md.
 - I ran the tests, reviewed the changes and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-18
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-09, GEN-10 (isPublic for Member 8); HTL-23, HTL-24
+
+Prompt:
+After Member 1 asked for an isPublic check so hidden reviews cannot be
+reported, asked Claude Code to add it, check it through Member 8's real
+moderation adapter, then do a read-only review of my part and of the
+whole project against the workbook and report the problems without
+editing.
+
+How the output was used:
+- Added isPublic(id) to HotelReviewsService: false for an invalid id,
+  a hidden review or one deleted by an admin. It uses the same visible
+  filter as the public list and the average.
+- Added unit tests and an e2e test through Member 8's real
+  REVIEW_MODERATION, so a hidden review can no longer be reported.
+  Updated my rows in API-CONTRACTS.md and removed Member 8's open
+  question.
+- The read-only review found Swagger gaps and dead 501 code in other
+  members' modules; I sent them to Member 1 instead of changing their
+  code.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-23, HTL-08 (RESERVATION_INVENTORY for Member 4)
+
+Prompt:
+Baraa (Member 7) found two issues: a review posted after check-out but
+before the 00:05 job got 409, and past stays showed as Available in
+Member 4's room grid once they were Completed. Asked Claude Code to
+explain the options, then fix both with tests, and to draft my message
+to Member 4 before touching anything his code relies on.
+
+How the output was used:
+- HTL-23 (my choice of two options): the completion job also runs once
+  when the app starts, and posting a review completes that one stay on
+  the spot if its check-out date is before today (Cairo). A stay that
+  has not ended still gets 409. The 00:05 job is unchanged.
+- HTL-08: findOverlapping now also returns Completed stays, so past
+  nights show as Booked with the reference. Claude checked that Member
+  4's deactivate check is unaffected (it looks from today on, and a
+  stay is only Completed after check-out); a test covers it.
+- Member 4 agreed and asked me to update his comments, the Swagger enum
+  on reservationStatus and HOTELS-DESIGN.md, and to add a grid test; I
+  did, and he reviews that part of the PR.
+- I ran the tests (unit 1326/1326, e2e 1191/1191), reviewed the
+  changes and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-26 (bonus)
+
+Prompt:
+After Member 1 approved the bonus split, asked Claude Code to explain
+HTL-26 (a hotel moderator replies to a review), list the rules the
+workbook leaves open as options, and build it with tests once I had
+decided them.
+
+How the output was used:
+- My decisions: one reply per review; it can be edited and deleted;
+  any moderator of the hotel may do so, since the reply speaks for the
+  hotel; no reply on a hidden or deleted review; the author is not
+  notified; at most 1000 characters, like review text.
+- Added POST, PATCH and DELETE /api/reviews/:id/reply (the path in the
+  project specification) for hotel moderators, checked with Member 1's
+  assertProviderModeratorOrThrow: 404 before 403, 409 for a second
+  reply. The reply is stored on the review and shown with it, also in
+  Member 4's GET /hotels/:id/reviews; the moderator's id is not shown.
+- The reply is added with one conditional update, so of 5 simultaneous
+  replies exactly one wins (tested).
+- Unit and e2e tests with real moderator accounts, and Swagger for
+  every response. Recorded the routes and decisions in API-CONTRACTS.md.
+- I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
+  changes and made the commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (bonus, Member 5's side for Member 7)
+
+Prompt:
+Asked Claude Code to draft the contract Member 7 needs from my module
+for ITN-27 (linking booked hotels to itinerary days and the budget),
+then, after Baraa replied, to build exactly what he asked for with
+tests.
+
+How the output was used:
+- Agreed with Baraa: only Confirmed and Completed stays can be linked
+  (he checks that), he reads the status again each time so a cancelled
+  stay drops out of the budget, and no list method is needed (the app
+  uses HTL-20).
+- Added the HOTEL_BOOKINGS_FOR_ITINERARY token with findLinkable and,
+  at his request, findLinkableMany (one query for the budget summary).
+  Both return the stay whatever its status, and only the user's own.
+- Unit tests on a real database (statuses, other users, invalid ids,
+  one query for many), and an e2e test that the token works in the real
+  app on a paid booking. Recorded it in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
 ================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
@@ -979,4 +1110,637 @@ How the output was used:
   decisions and a Known limitations section for the audit items not
   fixed in time.
 - I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-02, ACC-07 (bonus)
+
+Prompt:
+After Milestone 1 was submitted, asked Claude Code to plan my two bonus
+requirements: email verification before booking (ACC-02) and a
+forgot-password email link (ACC-07). Approved the plan and its answers
+to the points the workbook leaves open, then asked it to build them
+with tests.
+
+How the output was used:
+- Decided: verification links last 24 hours; only self-registered users
+  must verify (admin, moderators and older accounts count as verified);
+  booking is blocked when it is created; a password reset signs out
+  every session and clears the lock; a logged-in unverified user can ask
+  for a new link.
+- Added POST /api/auth/verify-email, /resend-verification,
+  /forgot-password and /reset-password, an auth_tokens collection that
+  stores only token hashes (single use, TTL, a newer link replaces the
+  old one) and emailVerified on /auth/me.
+- Added @RequireVerifiedEmail() and put it on POST /flight-bookings and
+  POST /hotel-bookings (Members 3 and 5 told first).
+- Added a MAILER port with an SMTP sender (nodemailer); without
+  SMTP_HOST in development the emails are printed in the server log.
+  Member 6 can reuse it for GEN-01-B.
+- registerUser in test/helpers.ts now verifies the user so other
+  members' tests keep working; added 13 e2e tests for both requirements.
+- Recorded the decisions in API-CONTRACTS.md, the env variables in
+  .env.example and the setup in the README.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01-B (bonus, Member 6's module), ACC-12
+
+Prompt:
+Asked Claude Code to finish the work Member 6 and I share: notifications
+by email (GEN-01-B, using the MAILER I built for ACC-02/ACC-07) and the
+ACC-12 limitation from Baraa's audit (deactivation while a booking is
+awaiting payment).
+
+How the output was used:
+- ACC-12: chose to block deactivation while a Pending Payment hold has
+  not expired. Added an optional hasLiveHolds to the BookingActivity
+  port, implemented in the flight and hotel sources (Members 3 and 5
+  told), combined by my adapter.
+- GEN-01-B: NotificationsService now emails a copy of every
+  notification after storing it, without failing the action if the
+  email fails. Creating a moderator emails an invitation with the
+  temporary password.
+- Tests: unit tests for the hold checks, the adapter and the email
+  copies; e2e tests for the 409 and the invitation.
+- Recorded the decisions in API-CONTRACTS.md and removed the ACC-12 row
+  from Known limitations.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-01, ACC-08, ACC-09, ACC-17
+
+Prompt:
+Asked Claude Code to finish the Member 1 items still open from Baraa's
+audit and to bring MEMBER_1_TRACEABILITY.md up to date.
+
+How the output was used:
+- ACC-17: a date-only "to" in the admin booking list now covers the
+  whole day, so flights later that day are listed (removed from Known
+  limitations).
+- ACC-01: a duplicate email answers 409 with details naming the email
+  field. ACC-09: an empty phone removes the saved number. ACC-08: wrong
+  current passwords count toward the ACC-05 lock.
+- Added e2e tests for each change and updated the existing filter test.
+- MEMBER_1_TRACEABILITY.md: status as of 2026-11-20, ACC-11 and ACC-15
+  now Done, rows for ACC-02, ACC-07 and GEN-01-B; decisions recorded in
+  API-CONTRACTS.md.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12(a), FLT-06 (Milestone 1 audit fixes)
+
+Prompt:
+Asked Claude Code to fix two items from Baraa's M1 audit on a new branch
+fix/flights-search-return-date from develop: (1) SearchFlightsDto accepted a
+returnDate before date; add a validator like infantsNotMoreThanAdults so it
+returns 400 with the shared error shape, same day allowed; (2) remove the 501
+still listed on flight cancel in Swagger if it was on my route, or tell me
+if it was on Ali's. Plan first, flights files and tests only, unit and e2e
+tests, then typecheck, lint, prettier, npm test and npm run test:e2e. No
+commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added the ReturnDateNotBeforeDate validator to SearchFlightsDto: a
+  returnDate before date gives 400 "returnDate cannot be before date", the
+  same day is allowed, and an invalid date only gets its format message.
+  Checked with Ali's ownership of the rule first and told him.
+- The 501 was not on my POST /api/flights/:id/cancel. It was on Ali's
+  booking cancel route and Mostafa already removed it in f0969e5, so no
+  change; my Swagger test already checks the cancel responses.
+- Added unit tests and e2e tests (before date 400, same day 200, no
+  returnDate 200) and updated FLIGHTS-DESIGN.md.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, FLT-05, PAY-02, PAY-03, ACC-17
+
+Prompt:
+Asked Claude Code to read my earlier Copilot session and the team
+documents, merge the latest develop, fix the Member 3 items from Baraa's
+Milestone 1 audit, crosscheck all my requirements against the workbook
+and the code, and add a method that syncs booking times when a flight is
+rescheduled.
+
+How the output was used:
+- Merged develop into my branch and resolved the conflicts in my own
+  files, keeping PR #58's fixes, PR #60's email-verification guard and
+  the ACC-12 hasLiveHold check.
+- Round trips: one refund for both legs against the leg that was paid
+  (paidBookingId); an airline cancellation no longer stops when one
+  refund fails, and a failed refund is retried.
+- FLT-26: added GET /api/flight-bookings/:id/cancellation-quote; cancel,
+  the quote, history and the e-ticket use the flight's live times.
+- GEN-11: added a job that moves Confirmed bookings to Completed once
+  their flights have Departed.
+- FLT-25, FLT-21, FLT-23: a round trip is one history entry; views,
+  the booking summary and the confirmation notification show flight
+  number, airports, local times, cabin class and the trip total.
+- FLT-12: the return flight must be the reverse route and leave after
+  the outbound lands. PAY-02/PAY-03: both airlines' policies and the
+  refund status on details.
+- The crosscheck found a double charge when both legs of a round trip
+  were paid separately; confirmPaid now claims the trip atomically and
+  the second payment is refunded. The e-ticket shows live times and the
+  total in dollars.
+- FLT-05: syncFlightSchedule(flightId) for Kareem to call after a time
+  change; agreed with him on the call and on logging a failure.
+- Tests: a real-database unit spec, age-boundary tests and e2e tests,
+  including 25 concurrent holds on a 20-seat cabin.
+- I reviewed the changes and ran lint, typecheck, build, unit and e2e
+  tests before the pull request.
+================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06, FLT-05, PAY-04 (Milestone 1 audit fixes)
+
+Prompt:
+Asked Claude Code to fix the two Member 2 items from Baraa's M1 audit on a
+new branch fix/flights-audit-m1 from develop: (1) MEDIUM, GEN-06: add the
+local departure and arrival times with the airport time zones to the FLT-05
+FLIGHT_SCHEDULE_CHANGED notification, keeping the existing UTC fields;
+(2) LOW: use PLATFORM_CURRENCY from src/common/currency.ts instead of the
+flights copy. Plan first, flights files and tests only, then run typecheck,
+lint, prettier, unit and e2e tests. No commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added oldDepartureLocal, newDepartureLocal, oldArrivalLocal,
+  newArrivalLocal, departureTimeZone and arrivalTimeZone to the payload using
+  my existing toZonedTime helper; the six UTC fields are unchanged. Plain
+  top-level fields so Member 6's email copy prints one line per value.
+- Removed the duplicate PLATFORM_CURRENCY from airline-response.dto.ts and
+  imported the shared constant in the three flights DTOs. Kept the 'USD'
+  checks in tests on purpose, since they check the exact value the API returns.
+- Updated the unit and e2e notification tests and added a daylight-saving
+  test (London). Updated the Swagger description and FLIGHTS-DESIGN.md.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
+================================================
+Date: 2026-11-20
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01, HTL-03, HTL-04, HTL-05, HTL-06, HTL-08, HTL-09, HTL-10
+
+Prompt:
+After my PRs were merged, asked Claude Code to check each of my
+requirements against Official_Requirements.xlsx on the latest develop,
+including the parts done in other members' code, and to write a
+traceability document like Members 1 and 7.
+
+How the output was used:
+- Claude read each requirement from the workbook and checked the code,
+  including Member 5's price and policy copies on reservations, his
+  use of the FLT-09 refund rule, and that search reads only active
+  rooms (HTL-06).
+- Ran the hotel unit and e2e tests on develop; they passed after
+  installing Member 1's new nodemailer dependency locally.
+- Added docs/MEMBER_4_TRACEABILITY.md. HTL-08 is Partial until
+  Member 5 shows Completed stays as Booked (agreed 2026-11-20).
+- Updated the open items in HOTELS-DESIGN.md (search is done).
+- I reviewed the document and made the commit myself.
+================================================
+
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-05, FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, PAY-02, PAY-03
+
+Prompt:
+Asked Claude Code to update API-CONTRACTS.md after my audit PR (#65)
+and Kareem's sync PR (#70): record the flight-booking decisions and
+remove the section 9 rows they fixed.
+
+How the output was used:
+- Added the Member 3 audit decisions to the 2026-11-20 team decisions:
+  the cancellation quote, the cancel response and refund retry, live
+  times and syncFlightSchedule, the Completed job, one history entry
+  per round trip, the new response fields, the round-trip checks, both
+  airlines' policies and the double-payment rule.
+- Updated the round-trip refund row to use paidBookingId and added the
+  quote route to the invalid-id row.
+- Removed the fixed flight rows from section 9; the unpaid-booking
+  Stripe item stays until Member 6's fix lands.
+- I checked every statement against the merged code before the pull
+  request.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5, with seven read-only review agents)
+Related Requirement: Milestone 1 audit of all 104 mandatory and 11 bonus requirements
+
+Prompt:
+Asked Claude Code to pull the latest develop and main, check every
+requirement of every member against the workbook, its edge cases and
+its tests without changing anything, split the work across agents, and
+check submission readiness and the bonus requirements. Then asked for a
+PDF report and a WhatsApp message for the team.
+
+How the output was used:
+- Seven read-only agents each reviewed one area (accounts, flights,
+  hotels, payments and general rules, blog and moderation, itineraries,
+  and the specification and bonus). Claude ran the full test suites
+  itself and checked every high-severity finding in the code before
+  reporting it.
+- Result: no missing requirements; 12 partly done, most in flight
+  bookings; 5 serious problems (round-trip refunds, the refund index,
+  no refund preview, flight times not copied to bookings, flight
+  bookings never Completed); none of the bonus requirements done.
+- I sent the PDF report to the team. The owners fixed the items in
+  PRs #56, #58, #62, #63, #65 and #66, and the team split the bonus
+  requirements by module.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-28 (Bonus); API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to plan ITN-27 and ITN-28, with a traceability table
+and the open points as questions with a recommendation, then to build
+ITN-28 in small commits on a new branch, checking the latest develop and
+the open pull requests first.
+
+How the output was used:
+- I agreed to all 13 recommended answers. ITN-28 is owner only, has
+  no images, is still produced when exchange rates are down, and is
+  named after the title. Arabic is a known limitation.
+- The content of the PDF is built by a pure function with unit tests,
+  then drawn with pdfkit, which the project already used for e-tickets.
+- I chose to embed Noto Sans so accented Latin, Greek and Cyrillic
+  print correctly. Claude checked the font's characters, found it has
+  no Arabic and no "≈", and replaced unsupported characters with "?".
+- The shared nest-cli.json copies the fonts into dist; I told the team
+  lead first, and Claude checked a real build.
+- Claude made a sample PDF from the real code so I could check the
+  layout. One e2e test failed because it used the wrong placeholder
+  currency; the test was fixed, not the code.
+- For ITN-27, I agreed the hotel provider with Member 5 (Mohamed),
+  who built it in his module.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-05 (with Member 3's syncFlightSchedule)
+
+Prompt:
+Asked Claude Code to call Ali's new FlightBookingsService.syncFlightSchedule
+from FLT-05 on a new branch feat/flights-sync-booking-times from develop,
+after checking it exists on develop. As agreed with Ali: add it to
+BookingsPort, call it only when a departure or arrival time changes, after
+the reload and before the notification, and log a failure without failing
+the edit. Update bookingsStub and my test doubles, add unit and e2e tests,
+update FLIGHTS-DESIGN.md, then run typecheck, lint, prettier, npm test and
+npm run test:e2e. Flights files only, no commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added syncFlightSchedule to BookingsPort and bookingsStub; BOOKINGS was
+  already bound to Ali's FlightBookingsService, so no module change.
+- update() calls it through syncBookingTimes when scheduleChanged(before,
+  after) is true; the notification uses the same helper. A failure is
+  logged, the edit still returns 200 and the notification is still sent.
+- Added the mock to my bookings doubles and tests: called once with the
+  flight id before notify, not called without a time change, and a failing
+  sync is logged while the edit saves and notifies.
+- Recorded in FLIGHTS-DESIGN.md that a failed sync is not retried. Left
+  API-CONTRACTS.md row 844 for Ali, since it is a shared file.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
+================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (bonus), with FLT-04, FLT-05, FLT-06
+
+Prompt:
+Asked Claude Code to read FLT-28 in the workbook and the specification, my
+flights module and Ali's flight-bookings hold/confirm/cancel flow, and to
+design seat selection as agreed with Ali (Member 3): a seat map per cabin,
+public GET /api/flights/:id/seats?cabinId=, and the BOOKING_SEATS port
+(reserveSeats, confirmSeats, releaseSeats), covering seat labels, flights
+created before the change, FLT-04/05/06 edits, atomicity and concurrency,
+Swagger and tests. After approval, implement it step by step on
+feature/FLT-28-seat-selection, showing the diff and tests after each step.
+Flights files only, no commit or push.
+
+How the output was used:
+- Answered the design's open questions: A-F for Economy and Premium
+  Economy and A-D for Business and First, rows starting at 1 in each
+  cabin, 409 when lowering totalSeats over a chosen seat, cabinId
+  required, and the map shown in any flight status.
+- Added two rules agreed with Ali (409 only for another booking's seats;
+  release frees only this booking's seats). Ali approved the port and its
+  use on 2026-11-20, and closes the failed-release gap with his
+  seatsReleased flag and completion job.
+- Only taken seats are stored, in the embedded cabin, so every seat change
+  is one atomic update with no transaction. The seat map never changes the
+  seat counters.
+- Waited for my PR #70 before changing flights.service.ts, then added the
+  hooks: a new cabin starts with no seats, lowering totalSeats over a
+  chosen seat gives 409 in the same atomic update, and cancelling a flight
+  clears its seats in the same update.
+- Added section 10 to FLIGHTS-DESIGN.md. Left API-CONTRACTS.md for after
+  telling the team, since it is a shared file.
+- Checked the e2e warning "A worker process has failed to exit gracefully":
+  the new specs show no open handles, and clean develop prints the same
+  warning, so it is not from this change.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed), reviewed every diff, and I made the commit myself.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5, with two read-only review agents)
+Related Requirement: ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26 (audit fixes)
+
+Prompt:
+Asked Claude Code to re-check every item of the Milestone 1 audit
+report against the latest develop, say what each member had fixed, and
+recommend whether to fix my own items. Then asked it to fix all of mine
+on a separate branch.
+
+How the output was used:
+- The re-check found most items fixed by their owners. I sent the open
+  ones to the team, including the shared Swagger ?page fix.
+- Fixed my four items:
+  - Moving a day only saves if the days are unchanged, otherwise 409,
+    so a day added at the same moment is never lost. Editing a day
+    after a move also answers 409 instead of changing the wrong day.
+  - No day after 9999-12-31.
+  - Amounts are at most 100,000,000,000 in the smallest unit (I chose
+    the limit).
+  - A clearer ITN-26 message when the default return date is too early.
+- The race tests were run against the old code first, to check that
+  they fail without the fix. A date bug in the first version (text
+  comparison of "+010000-01-01") was caught by the e2e tests and fixed.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (Member 4's bonus); ItinerariesService for other modules
+
+Prompt:
+Member 4 asked for a method returning the summaries of saved public
+itineraries. Asked Claude Code to plan it with the open points as
+questions, then build it on its own branch.
+
+How the output was used:
+- I agreed to the recommended answers:
+  - results in the order of the ids, each once;
+  - any id that is not public is left out without an error;
+  - no paging inside the method.
+- Added findPublicSummaries to ItinerariesService. It reuses the
+  isPublic rule and the findPublicByOwner summary, in two queries.
+- 6 unit tests on a real database. One checks that it agrees with
+  isPublic for every id; another checks the number of queries.
+- Recorded it in my "What Member 7 provides" table in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-05 (Swagger for paged lists); ACC-14, ACC-17 (admin lists)
+
+Prompt:
+Baraa reported that ?page might be missing from Swagger because of the
+shared common/pagination.ts. Asked Claude Code to fix it now as team lead.
+
+How the output was used:
+- Claude built the real app and listed what Swagger shows: 19 paged list
+  endpoints had no ?page, because the Swagger CLI plugin only reads
+  *.dto.ts files, and my two admin lists showed page as required because
+  admin.dto.ts had its own copy of PageQueryDto.
+- Added @ApiPropertyOptional (minimum 1, default 1) to the shared
+  PageQueryDto, and made admin.dto.ts use the shared class.
+- Added test/pagination-swagger.e2e-spec.ts, which checks that every paged
+  list shows an optional ?page; it fails on the old code. The author page
+  keeps its own postsPage and itinerariesPage (BLG-12).
+- Told Ahmed first, since pagination.ts is his file. I ran all the checks
+  before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (Bonus, Member 7)
+
+Prompt:
+Asked Claude Code to build the read-only provider Baraa asked for, so
+ITN-27 can link a user's booked flights to itinerary days, in the same
+shape as Mohamed's hotel provider, with the round-trip rules we agreed.
+
+How the output was used:
+- Added FLIGHT_BOOKINGS_FOR_ITINERARY (ItineraryBookingsService) to
+  FlightBookingsModule with findLinkable and findLinkableMany.
+- A round trip is one trip from either leg's id, with the outbound id,
+  both flight numbers, the whole amount and both local dates
+  (departureLocalDate, returnLocalDate) taken from the flights' current
+  times, so they follow a reschedule.
+- Unit tests on a real database: one-way, round trip from either leg,
+  rescheduled flights, every status, missing/foreign/invalid ids, and
+  each trip once in findLinkableMany.
+- Recorded the contract in API-CONTRACTS.md. I reviewed the code and ran
+  all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (bonus)
+
+Prompt:
+Shared the team's proposed bonus split, which gives me BON-02
+(favourites), and asked Claude Code to do my part. Claude planned it
+first; I chose USER role only, unavailable items kept and flagged,
+and no rating, then approved the plan.
+
+How the output was used:
+- Added backend/src/favourites: save (PUT), remove (DELETE) and list
+  (GET) favourite hotels and public itineraries, with a unique index
+  so an item is saved once; registered it in app.module.ts.
+- Hotels come from my HotelsService. Saving an itinerary uses Member
+  7's isPublic; listing them uses his findPublicSummaries, which I
+  asked for and he added in his own PR. Until it merged I used a 501
+  placeholder (same approach as the city lookup), then bound his
+  service directly.
+- E2e tests with a fake for Member 7 and one test on his real service,
+  plus unit tests for saving the same item at once.
+- Recorded the decisions in API-CONTRACTS.md and a BON-02 row in my
+  traceability, and marked HTL-08 Done now that Member 5's Completed
+  change is merged.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-01 (Bonus, Accounts & Admin; uses ACC-17)
+
+Prompt:
+Asked Claude Code to plan BON-01 (an admin analytics dashboard with
+bookings and revenue per provider over a selected period) with a
+traceability table and recommended answers for the points the workbook
+leaves open, then to build it after my approval.
+
+How the output was used:
+- I approved the plan: the period by booking start date as in ACC-17,
+  revenue from Confirmed and Completed bookings only, Cancelled bookings
+  counted but not in revenue (recorded as a known limitation), from and to
+  required, and providers paged 10 at a time with totals for the period.
+- Claude added GET /api/admin/analytics/providers to my admin module. It
+  reads the same ADMIN_BOOKINGS sources as ACC-17 and reuses its date and
+  name helpers (the provider name lookup is now one shared helper), so no
+  other module changed.
+- Added test/admin-analytics.e2e-spec.ts with the real booking sources
+  (bookings inserted into Members 3 and 5's collections): counts, revenue,
+  round trips, the period edges, the type filter, paging, validation and
+  admin-only access. Recorded the decisions in API-CONTRACTS.md.
+- I ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-03, GEN-11
+
+Prompt:
+Asked Claude Code to fix the two payment items from Baraa's audit that
+Ahmed and I agreed on, both his side and mine: cancel a Stripe payment
+left open on a booking that no longer awaits it, and refund a duplicate
+round-trip payment with its own reason instead of HOLD_EXPIRED.
+
+How the output was used:
+- Hold-expiry worker: after expiring holds, cancels any Pending or
+  Failed payment whose booking is no longer Pending Payment with a live
+  hold (cancelled while unpaid, Confirmed by another payment, or gone).
+  FLT-27 change payments are left to their own expiry.
+- ConfirmResult gains paid_by_other_payment and RefundReason gains
+  DUPLICATE_PAYMENT; the webhook refunds it in full and still never
+  refunds already_confirmed, so a resent event cannot refund a real
+  payment. My confirmPaid returns it for the other leg's payment.
+- Tests: the double-payment race, the webhook mapping, a resent event,
+  and the worker cancelling stale payments but not a live one.
+- Updated API-CONTRACTS.md and removed the last flight row from the
+  known-limitations section. I reviewed the code and ran all the checks
+  before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-27 (Bonus), PAY-01, PAY-03
+
+Prompt:
+Asked Claude Code to plan and build FLT-27 end to end on its own branch:
+changing a Confirmed flight booking to another flight, paying a higher
+fare difference through Stripe or refunding a lower one, including the
+payments and refunds parts in Member 6's module.
+
+How the output was used:
+- Booking side: GET /api/flight-bookings/:id/change-quote and PATCH
+  /api/flight-bookings/:id/change-flight, same route, cabin class and
+  airline, seats held atomically, round-trip order kept, one unpaid
+  change at a time, change history on the leg, BOOKING_CHANGED, unpaid
+  changes expired by the hold job and by cancellations.
+- Payments side: change payments stored under the change id with
+  changeOf (no index change), webhook routes them to confirmChangePaid,
+  retry works on the change hold; refunds can draw on several payments
+  and a FLIGHT_CHANGE refund is recorded under the change id.
+- Tests: real-database unit tests for all three fare cases, expiry,
+  rules, cancellations and refund retry; e2e tests for the routes and
+  for change payments, the webhook and split refunds.
+- Recorded the decisions in API-CONTRACTS.md. I reviewed the code and
+  ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5; a Sonnet sub-agent for one test file)
+Related Requirement: ITN-27 (Bonus); API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to agree read-only booking providers with Member 5
+(Mohamed) and Member 3 (Ali Issa), check their pull requests against
+what we agreed, list the open points of ITN-27 with a recommendation,
+then build it on its own branch.
+
+How the output was used:
+- I agreed to the 13 plan points, plus 6 more about the request,
+  where links appear, the budget and PDF, unreadable bookings, errors
+  and limits. I also chose to show the return flight as a note on its
+  day.
+- Built POST, GET and DELETE /api/itineraries/:id/bookings. Only a
+  reference is stored; each booking is read again through the two
+  providers, in one batched call each.
+- Counted bookings feed the owner's budget summary and the ITN-28 PDF
+  (hotel under accommodation, flight under intercity transport). The
+  public view and clones never include them. Deleting a day or an
+  itinerary deletes its links.
+- Tests:
+  - unit tests for the budget and PDF lines;
+  - 30 e2e tests with fake providers, drafted by a Sonnet sub-agent
+    from a written brief and reviewed before use;
+  - 3 e2e tests against real paid hotel and flight bookings, with no
+    fakes. One failed first because it booked a room that was already
+    taken; the test was fixed, not the code.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (Bonus, with Member 2)
+
+Prompt:
+Asked Claude Code to build my side of Kareem's seat selection on top of
+his PR #73 (BOOKING_SEATS port), before it is merged into develop.
+
+How the output was used:
+- Bookings take optional seats per segment, by passenger position; the
+  counts are checked (adults and children only, each once), the seats
+  are reserved after the counter hold and rolled back on any failure,
+  including the first leg of a round trip.
+- Seats are booked on payment and released wherever counters are
+  (expiry, cancellations, airline cancellation); failed releases are
+  retried by the completion job.
+- PATCH /api/flight-bookings/:id/seat changes or swaps seats, reserving
+  the new ones first so a taken seat changes nothing.
+- Seats show in booking views and on the e-ticket.
+- Tests on a real database with Kareem's FlightSeatsService, plus an e2e
+  test through his public seat map. Recorded in API-CONTRACTS.md. I
+  reviewed the code and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-13 (Bonus, Member 8's blog module)
+
+Prompt:
+Ali Sherif (Member 8) had not started his bonus requirement and agreed that
+I build it. Asked Claude Code to plan BLG-13 (attach an itinerary to a
+post) with a traceability table and recommended answers for the points the
+workbook leaves open, then to build it after my approval.
+
+How the output was used:
+- I approved the plan: one itinerary per post, only the author's own
+  public itineraries, the same 400 for every refused id so a private
+  itinerary is never revealed, and the summary shown as null while the
+  itinerary is not public.
+- Claude added itineraryId to the post schema and the create and edit
+  DTOs, and itinerary to the post response, reusing the BLG-12 Swagger DTO.
+  No new routes, and nothing changed in Member 7's module: the blog calls
+  his existing assertOwned, isPublic and findPublicSummaries through the
+  PUBLIC_ITINERARIES port that BLG-12 already uses.
+- Added test/blog-post-itinerary.e2e-spec.ts with Member 7's real
+  itineraries (5 of its 7 tests fail without the change) and a mapper test.
+  Recorded the decisions in API-CONTRACTS.md.
+- I explained the change to Ali so he can present it. I ran all the checks
+  before the pull request.
 ================================================

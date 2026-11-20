@@ -91,6 +91,31 @@ describe('Hotel booking sources for Member 1 (ACC-12, ACC-17)', () => {
     });
   };
 
+  describe('hasLiveHolds (ACC-12, 2026-11-20)', () => {
+    const live = () => activity.hasLiveHolds(userId.toHexString(), NOW);
+
+    it('is true for a Pending Payment hold that has not expired', async () => {
+      await reserve({
+        status: 'Pending Payment',
+        holdExpiresAt: new Date(NOW.getTime() + 5 * 60_000),
+      });
+      expect(await live()).toBe(true);
+    });
+
+    it('is false once the hold has expired, or for other statuses', async () => {
+      await reserve({
+        status: 'Pending Payment',
+        holdExpiresAt: new Date(NOW.getTime() - 1),
+      });
+      await reserve({
+        status: 'Confirmed',
+        holdExpiresAt: new Date(NOW.getTime() + 5 * 60_000),
+      });
+      expect(await live()).toBe(false);
+      expect(await activity.hasLiveHolds('not-an-id', NOW)).toBe(false);
+    });
+  });
+
   describe('hasUpcomingConfirmedBookings (ACC-12)', () => {
     const upcoming = () =>
       activity.hasUpcomingConfirmedBookings(userId.toHexString(), NOW);
