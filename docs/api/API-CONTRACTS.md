@@ -491,7 +491,7 @@ The photo routes use Member 6's upload service (field `images`, at most 5 per ho
 | Member 5 | `RESERVATION_INVENTORY` | `lockNights(roomId, from, to, owner)`, `unlockNights(owner)`, `findOverlapping(roomIds, from, to?)`, `hasEverBeenReserved(roomId)` | Bound to `ReservationInventoryService` |
 | Member 6 | `CITY_LOOKUP` | `findCity(cityId)`, returning `{ cityId, name, countryCode }` or `null` | Bound to `ReferenceDataService` |
 
-**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed reservations and unexpired holds, never blocks. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
+**Room-night locks.** Member 5's lock collection has one document per room per night, with a unique index. Holds, blocks and removals of bookable nights all take these locks, so two of them can never succeed for the same night. Locks of an expired hold count as free. `findOverlapping` returns only Confirmed and Completed reservations and unexpired holds, never blocks. Completed was added by Member 5 so past stays stay Booked in the HTL-08 grid; a stay is only Completed once its check-out is before today, so checks from today on never see it. To deactivate or delete a room, Member 4 saves it as inactive first and checks reservations afterwards. Member 5 checks the room after committing his hold. Whichever happens first, the other side sees it.
 
 **Team decisions for hotels** (not workbook rules):
 
@@ -633,7 +633,7 @@ Member 2 (Kareem Hany, Jira GPS-5) owns airlines, flights, airports and flight s
 
 ### Contract for other modules (Member 5)
 
-Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.
+Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24, and the bonus HTL-26 (approved by Member 1 on 2026-11-20). The code is in `backend/src/hotel-bookings`.
 
 **Endpoints in `/api/hotel-bookings`** (`@Roles(Role.USER)`; another user's reservation returns 404)
 
@@ -648,6 +648,14 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 | PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
 | DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |
 
+**Endpoints in `/api/reviews`** (bonus, `@Roles(Role.HOTEL_MODERATOR)`, only for reviews of the moderator's own hotel; the path is the one in the project specification)
+
+| Method | Endpoint | Requirement | Main errors |
+|---|---|---|---|
+| POST | `/api/reviews/:id/reply` with `{ "text": "…" }` | HTL-26 | 400, 401, 403 (another hotel), 404 (not found, hidden or deleted), 409 (already has a reply) |
+| PATCH | `/api/reviews/:id/reply` with `{ "text": "…" }` | HTL-26 | 400, 401, 403, 404 (also when there is no reply) |
+| DELETE | `/api/reviews/:id/reply` (204) | HTL-26 | 400, 401, 403, 404 |
+
 The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews`) are in Member 4's `HotelsController`; see the Hotels contract above. Swagger at `/api/docs` lists every response shape.
 
 **Reservation flow**
@@ -656,7 +664,7 @@ The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `
 2. Each room's name, type, beds and price per night, and the hotel's policy (tiers and check-in/out times), are copied into the reservation. Later changes to the hotel don't affect it.
 3. Member 6's payments call `confirmPaid` (Confirmed, `HTL-XXXXXX` reference, `BOOKING_CONFIRMED`) or `expireHolds` (Expired, rooms released).
 4. A user cancels a Confirmed reservation as a whole before its check-in date: Cancelled, rooms released, refund through `REFUNDS`, `BOOKING_CANCELLED`.
-5. A daily job at 00:05 Africa/Cairo makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed.
+5. A daily job at 00:05 Africa/Cairo, and once when the app starts, makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed; a review posted for a stay whose check-out has passed completes it first, so it never waits for the job.
 
 **What Member 5 provides** (all exported by `HotelBookingsModule`)
 
@@ -679,7 +687,7 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 |---|---|---|
 | Children (ages 0-17) count toward a room's maximum occupancy. Every room needs at least one guest, and a reservation at least one adult. | HTL-16 | |
 | A Confirmed stay stays in Upcoming while it is in progress, including on the check-out day. | HTL-20 | |
-| A stay becomes Completed from the day after its check-out date. | HTL-23 | |
+| A stay becomes Completed from the day after its check-out date: by the 00:05 job, by a run at app startup (so downtime doesn't delay it), or when its owner posts a review. | HTL-23 | |
 | The refund uses the tiers copied at hold time, on the full total, rounded down to a whole cent. | HTL-21 | Member 6 |
 | If creating the refund fails, the reservation stays Cancelled and a repeated cancel only retries the refund. | HTL-21 | Member 6 |
 | The average rating is rounded to 1 decimal place. Hidden and admin-deleted reviews are not counted (agreed with Member 8). | HTL-24 | Member 8 |
@@ -688,6 +696,9 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 | A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
 | Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
 | ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
+| A review has at most one reply. Any moderator of the hotel may post, edit or delete it, because it speaks for the hotel. The reply is shown with the review (`reply: { text, createdAt, updatedAt }` or `null`) everywhere the review is shown, including `GET /hotels/:id/reviews`; which moderator wrote it is stored but never shown. | HTL-26 | Member 4 |
+| A hidden or admin-deleted review can't get a reply, and its reply can't be edited or deleted while it is hidden (404, as for a review that does not exist). Hiding a review hides its reply with it. A reply is 1-1000 characters after trimming; blank is 400. The review's author is not notified. | HTL-26 | Member 8 |
+| The reply stays when the author edits the review, and is removed with the review when the author deletes it. It does not affect the rating. | HTL-26 | |
 
 ### Member 8: blog, community, reports and content moderation (2026-11-12)
 

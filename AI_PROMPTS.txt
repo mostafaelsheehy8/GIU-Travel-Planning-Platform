@@ -321,6 +321,25 @@ How the output was used:
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
 
+Date: 2026-11-18
+Student: Ali Issa
+Tool: Copilot SDK in VS Code
+Related Requirement: FLT-29
+
+Prompt:
+Implement FLT-29 airline-moderator booking listing and passenger CSV export
+in FlightBookingsService, remove the stale refund Swagger 501, add tests,
+and validate against the latest develop.
+
+How the output was used:
+- Added service-level airline booking rows, seat availability by cabin,
+  ownership enforcement, and escaped passenger CSV output.
+- Added focused unit tests for booking mapping and CSV escaping.
+- Removed the obsolete 501 Swagger error and ran lint, typecheck, Prettier,
+  and the focused service test suite.
+- The /api/flights controller routes remain with Kareem as the owning member.
+================================================
+
 ================================================
 Date: 2026-11-10
 Student: Mostafa Ayman (Member 4)
@@ -508,6 +527,92 @@ How the output was used:
   reported it to Members 1 and 6.
 - Added my contract section to API-CONTRACTS.md.
 - I ran the tests, reviewed the changes and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-18
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-09, GEN-10 (isPublic for Member 8); HTL-23, HTL-24
+
+Prompt:
+After Member 1 asked for an isPublic check so hidden reviews cannot be
+reported, asked Claude Code to add it, check it through Member 8's real
+moderation adapter, then do a read-only review of my part and of the
+whole project against the workbook and report the problems without
+editing.
+
+How the output was used:
+- Added isPublic(id) to HotelReviewsService: false for an invalid id,
+  a hidden review or one deleted by an admin. It uses the same visible
+  filter as the public list and the average.
+- Added unit tests and an e2e test through Member 8's real
+  REVIEW_MODERATION, so a hidden review can no longer be reported.
+  Updated my rows in API-CONTRACTS.md and removed Member 8's open
+  question.
+- The read-only review found Swagger gaps and dead 501 code in other
+  members' modules; I sent them to Member 1 instead of changing their
+  code.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-23, HTL-08 (RESERVATION_INVENTORY for Member 4)
+
+Prompt:
+Baraa (Member 7) found two issues: a review posted after check-out but
+before the 00:05 job got 409, and past stays showed as Available in
+Member 4's room grid once they were Completed. Asked Claude Code to
+explain the options, then fix both with tests, and to draft my message
+to Member 4 before touching anything his code relies on.
+
+How the output was used:
+- HTL-23 (my choice of two options): the completion job also runs once
+  when the app starts, and posting a review completes that one stay on
+  the spot if its check-out date is before today (Cairo). A stay that
+  has not ended still gets 409. The 00:05 job is unchanged.
+- HTL-08: findOverlapping now also returns Completed stays, so past
+  nights show as Booked with the reference. Claude checked that Member
+  4's deactivate check is unaffected (it looks from today on, and a
+  stay is only Completed after check-out); a test covers it.
+- Member 4 agreed and asked me to update his comments, the Swagger enum
+  on reservationStatus and HOTELS-DESIGN.md, and to add a grid test; I
+  did, and he reviews that part of the PR.
+- I ran the tests (unit 1326/1326, e2e 1191/1191), reviewed the
+  changes and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-26 (bonus)
+
+Prompt:
+After Member 1 approved the bonus split, asked Claude Code to explain
+HTL-26 (a hotel moderator replies to a review), list the rules the
+workbook leaves open as options, and build it with tests once I had
+decided them.
+
+How the output was used:
+- My decisions: one reply per review; it can be edited and deleted;
+  any moderator of the hotel may do so, since the reply speaks for the
+  hotel; no reply on a hidden or deleted review; the author is not
+  notified; at most 1000 characters, like review text.
+- Added POST, PATCH and DELETE /api/reviews/:id/reply (the path in the
+  project specification) for hotel moderators, checked with Member 1's
+  assertProviderModeratorOrThrow: 404 before 403, 409 for a second
+  reply. The reply is stored on the review and shown with it, also in
+  Member 4's GET /hotels/:id/reviews; the moderator's id is not shown.
+- The reply is added with one conditional update, so of 5 simultaneous
+  replies exactly one wins (tested).
+- Unit and e2e tests with real moderator accounts, and Swagger for
+  every response. Recorded the routes and decisions in API-CONTRACTS.md.
+- I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
+  changes and made the commit myself.
 ================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
@@ -1061,7 +1166,73 @@ How the output was used:
   API-CONTRACTS.md.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, FLT-05, PAY-02, PAY-03, ACC-17
 
+Prompt:
+Asked Claude Code to read my earlier Copilot session and the team
+documents, merge the latest develop, fix the Member 3 items from Baraa's
+Milestone 1 audit, crosscheck all my requirements against the workbook
+and the code, and add a method that syncs booking times when a flight is
+rescheduled.
+
+How the output was used:
+- Merged develop into my branch and resolved the conflicts in my own
+  files, keeping PR #58's fixes, PR #60's email-verification guard and
+  the ACC-12 hasLiveHold check.
+- Round trips: one refund for both legs against the leg that was paid
+  (paidBookingId); an airline cancellation no longer stops when one
+  refund fails, and a failed refund is retried.
+- FLT-26: added GET /api/flight-bookings/:id/cancellation-quote; cancel,
+  the quote, history and the e-ticket use the flight's live times.
+- GEN-11: added a job that moves Confirmed bookings to Completed once
+  their flights have Departed.
+- FLT-25, FLT-21, FLT-23: a round trip is one history entry; views,
+  the booking summary and the confirmation notification show flight
+  number, airports, local times, cabin class and the trip total.
+- FLT-12: the return flight must be the reverse route and leave after
+  the outbound lands. PAY-02/PAY-03: both airlines' policies and the
+  refund status on details.
+- The crosscheck found a double charge when both legs of a round trip
+  were paid separately; confirmPaid now claims the trip atomically and
+  the second payment is refunded. The e-ticket shows live times and the
+  total in dollars.
+- FLT-05: syncFlightSchedule(flightId) for Kareem to call after a time
+  change; agreed with him on the call and on logging a failure.
+- Tests: a real-database unit spec, age-boundary tests and e2e tests,
+  including 25 concurrent holds on a 20-seat cabin.
+- I reviewed the changes and ran lint, typecheck, build, unit and e2e
+  tests before the pull request.
+================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06, FLT-05, PAY-04 (Milestone 1 audit fixes)
+
+Prompt:
+Asked Claude Code to fix the two Member 2 items from Baraa's M1 audit on a
+new branch fix/flights-audit-m1 from develop: (1) MEDIUM, GEN-06: add the
+local departure and arrival times with the airport time zones to the FLT-05
+FLIGHT_SCHEDULE_CHANGED notification, keeping the existing UTC fields;
+(2) LOW: use PLATFORM_CURRENCY from src/common/currency.ts instead of the
+flights copy. Plan first, flights files and tests only, then run typecheck,
+lint, prettier, unit and e2e tests. No commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added oldDepartureLocal, newDepartureLocal, oldArrivalLocal,
+  newArrivalLocal, departureTimeZone and arrivalTimeZone to the payload using
+  my existing toZonedTime helper; the six UTC fields are unchanged. Plain
+  top-level fields so Member 6's email copy prints one line per value.
+- Removed the duplicate PLATFORM_CURRENCY from airline-response.dto.ts and
+  imported the shared constant in the three flights DTOs. Kept the 'USD'
+  checks in tests on purpose, since they check the exact value the API returns.
+- Updated the unit and e2e notification tests and added a daylight-saving
+  test (London). Updated the Swagger description and FLIGHTS-DESIGN.md.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
 ================================================
 Date: 2026-11-20
 Student: Mostafa Ayman (Member 4)

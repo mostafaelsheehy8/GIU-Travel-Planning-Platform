@@ -86,6 +86,36 @@ describe('roomNightStatuses (HTL-08)', () => {
     });
   });
 
+  it('shows a Completed (past) stay as Booked with its reference', () => {
+    const views = roomNightStatuses(
+      room,
+      [
+        reservation('2026-12-03', '2026-12-05', {
+          reference: 'HTL-PAST',
+          status: 'Completed',
+        }),
+      ],
+      '2026-12-03',
+      '2026-12-06',
+    );
+
+    expect(views).toEqual([
+      {
+        date: '2026-12-03',
+        status: 'Booked',
+        reference: 'HTL-PAST',
+        reservationStatus: 'Completed',
+      },
+      {
+        date: '2026-12-04',
+        status: 'Booked',
+        reference: 'HTL-PAST',
+        reservationStatus: 'Completed',
+      },
+      { date: '2026-12-05', status: 'Blocked', blockId: 'b1' },
+    ]);
+  });
+
   it('puts Booked over Blocked, and Confirmed over a hold on the same night', () => {
     const views = roomNightStatuses(
       room,

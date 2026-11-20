@@ -1,5 +1,8 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsDate,
   IsMongoId,
   IsNotEmpty,
@@ -43,6 +46,10 @@ export class CreateFlightBookingPassengerDto {
 }
 
 export class CreateFlightBookingDto {
+  /** FLT-12: one segment (one-way) or two (outbound, then return). */
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2)
   @ValidateNested({ each: true })
   @Type(() => CreateFlightBookingSegmentDto)
   segments!: CreateFlightBookingSegmentDto[];

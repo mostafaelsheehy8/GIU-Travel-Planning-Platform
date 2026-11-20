@@ -8,18 +8,21 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
+import { assertProviderModeratorOrThrow } from '../auth/ownership';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { toPublicAuthor } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
-import { AccountStatus, Role } from '../users/user.enums';
+import { AccountStatus, ProviderType, Role } from '../users/user.enums';
 import {
   CreateHotelReviewDto,
   HotelReviewDto,
   HotelReviewsPageDto,
   MyHotelReviewDto,
+  ReviewReplyDto,
   UpdateHotelReviewDto,
 } from './dto/hotel-review.dto';
 import { HOTEL_CATALOG, HotelCatalog } from './hotel-catalog.port';
+import { HotelCompletionJob } from './hotel-completion.job';
 import { HotelReservationsService } from './hotel-reservations.service';
 import { isDuplicateKeyError } from './room-locks.service';
 import {
@@ -61,6 +64,7 @@ export class HotelReviewsService {
     private readonly reviews: Model<HotelReview>,
     private readonly reservations: HotelReservationsService,
     @Inject(HOTEL_CATALOG) private readonly catalog: HotelCatalog,
+    private readonly completion: HotelCompletionJob,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -76,11 +80,22 @@ export class HotelReviewsService {
     user: AuthenticatedUser,
     reservationId: string,
     dto: CreateHotelReviewDto,
+    now: Date = new Date(),
   ): Promise<MyHotelReviewDto> {
     const reservation = await this.reservations.findOwned(
       user.id,
       reservationId,
+      now,
     );
+    // HTL-23: a stay is Completed once its check-out date has passed. Member
+    // 5's decision: if the daily job hasn't run yet (before 00:05, or the
+    // server was down), complete it now so the review isn't delayed.
+    if (
+      reservation.status === 'Confirmed' &&
+      (await this.completion.completeIfEnded(reservation._id, now))
+    ) {
+      reservation.status = 'Completed';
+    }
     if (reservation.status !== 'Completed') {
       throw new ConflictException(
         `Only a Completed stay can be reviewed (this one is ${reservation.status})`,
@@ -150,6 +165,90 @@ export class HotelReviewsService {
   ): Promise<void> {
     const review = await this.findOwnReview(user, reservationId);
     await this.reviews.deleteOne({ _id: review._id });
+  }
+
+  // -------------------------------------------------------------------------
+  // HTL-26 (Bonus): the hotel moderator's reply
+  // -------------------------------------------------------------------------
+
+  /**
+   * One reply per review (Member 5's decision), by a moderator of the review's
+   * hotel. Only a visible review can get a reply: a hidden or deleted one is
+   * 404, the same as a review that does not exist.
+   */
+  async addReply(
+    moderator: AuthenticatedUser,
+    reviewId: string,
+    dto: ReviewReplyDto,
+    now: Date = new Date(),
+  ): Promise<HotelReviewDto> {
+    const review = await this.findVisibleForModerator(moderator, reviewId);
+    if (review.reply) throw this.alreadyReplied();
+    const { matchedCount } = await this.reviews.updateOne(
+      { _id: review._id, ...VISIBLE, reply: null },
+      {
+        $set: {
+          reply: {
+            text: dto.text,
+            moderatorId: new Types.ObjectId(moderator.id),
+            createdAt: now,
+            updatedAt: now,
+          },
+        },
+      },
+    );
+    if (matchedCount === 0) {
+      // Changed in the meantime: hidden or deleted (404), or another moderator
+      // replied first (409).
+      await this.findVisibleForModerator(moderator, reviewId);
+      throw this.alreadyReplied();
+    }
+    return this.reviewWithAuthor(review._id);
+  }
+
+  /**
+   * Any moderator of the hotel may edit the reply (Member 5's decision: the
+   * reply speaks for the hotel). 404 if the review has no reply.
+   */
+  async updateReply(
+    moderator: AuthenticatedUser,
+    reviewId: string,
+    dto: ReviewReplyDto,
+    now: Date = new Date(),
+  ): Promise<HotelReviewDto> {
+    const review = await this.findVisibleForModerator(moderator, reviewId);
+    if (!review.reply) throw this.noReply();
+    const { matchedCount } = await this.reviews.updateOne(
+      { _id: review._id, ...VISIBLE, reply: { $ne: null } },
+      {
+        $set: {
+          'reply.text': dto.text,
+          'reply.moderatorId': new Types.ObjectId(moderator.id),
+          'reply.updatedAt': now,
+        },
+      },
+    );
+    if (matchedCount === 0) {
+      await this.findVisibleForModerator(moderator, reviewId);
+      throw this.noReply();
+    }
+    return this.reviewWithAuthor(review._id);
+  }
+
+  /** Any moderator of the hotel may delete the reply; a new one can follow. */
+  async removeReply(
+    moderator: AuthenticatedUser,
+    reviewId: string,
+  ): Promise<void> {
+    const review = await this.findVisibleForModerator(moderator, reviewId);
+    const { modifiedCount } = await this.reviews.updateOne(
+      { _id: review._id, ...VISIBLE, reply: { $ne: null } },
+      { $set: { reply: null } },
+    );
+    if (modifiedCount === 0) {
+      await this.findVisibleForModerator(moderator, reviewId);
+      throw this.noReply();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -337,6 +436,45 @@ export class HotelReviewsService {
   }
 
   /**
+   * HTL-26: a visible review (not hidden, not deleted) of the moderator's own
+   * hotel. 404 before 403, as in HTL-22: a review that does not exist or is
+   * not visible is 404 for every moderator.
+   */
+  private async findVisibleForModerator(
+    moderator: AuthenticatedUser,
+    reviewId: string,
+  ): Promise<HotelReviewDocument> {
+    const review = isValidObjectId(reviewId)
+      ? await this.reviews.findOne({ _id: reviewId, ...VISIBLE })
+      : null;
+    if (!review) throw new NotFoundException('Review not found');
+    assertProviderModeratorOrThrow(
+      moderator,
+      ProviderType.HOTEL,
+      review.hotelId,
+    );
+    return review;
+  }
+
+  private alreadyReplied(): ConflictException {
+    return new ConflictException(
+      'This review already has a reply; edit it instead',
+    );
+  }
+
+  private noReply(): NotFoundException {
+    return new NotFoundException('This review has no reply');
+  }
+
+  /** The review as the public sees it, with its author's name. */
+  private async reviewWithAuthor(id: Types.ObjectId): Promise<HotelReviewDto> {
+    const review = await this.reviews.findById(id);
+    if (!review) throw new NotFoundException('Review not found');
+    const authors = await this.findAuthors([review.userId]);
+    return this.toReview(review, authors.get(review.userId.toString()));
+  }
+
+  /**
    * Authors' names and statuses in one query, from Member 1's User model.
    * Only these two fields are read; the email never is.
    */
@@ -362,6 +500,14 @@ export class HotelReviewsService {
       rating: review.rating,
       text: review.text ?? null,
       hidden: review.hidden,
+      // The moderator's id is not shown, only the reply itself (HTL-26).
+      reply: review.reply
+        ? {
+            text: review.reply.text,
+            createdAt: review.reply.createdAt,
+            updatedAt: review.reply.updatedAt,
+          }
+        : null,
       createdAt: review.createdAt,
       updatedAt: review.updatedAt,
     };

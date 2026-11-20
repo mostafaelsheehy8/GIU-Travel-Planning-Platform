@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
@@ -47,6 +49,33 @@ export class UpdateHotelReviewDto {
   text?: string;
 }
 
+/**
+ * HTL-26: the hotel moderator's reply, for posting or editing it. Unlike
+ * review text, a blank reply is rejected (400); delete the reply instead.
+ */
+export class ReviewReplyDto {
+  @ApiProperty({ maxLength: MAX_REVIEW_LENGTH, example: 'Thank you!' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty({ message: 'text must not be blank' })
+  @MaxLength(MAX_REVIEW_LENGTH)
+  text!: string;
+}
+
+/** HTL-26: the hotel's reply as shown with the review. */
+export class ReviewReplyViewDto {
+  @ApiProperty()
+  text!: string;
+
+  @ApiProperty()
+  createdAt!: Date;
+
+  @ApiProperty()
+  updatedAt!: Date;
+}
+
 /** ACC-12: a deactivated author shows as "Deleted user"; never an email. */
 export class ReviewAuthorDto {
   @ApiProperty({ type: String, nullable: true })
@@ -78,6 +107,13 @@ export class HotelReviewDto {
       'is not counted in the average',
   })
   hidden!: boolean;
+
+  @ApiProperty({
+    type: ReviewReplyViewDto,
+    nullable: true,
+    description: "The hotel moderator's reply (HTL-26); null if none",
+  })
+  reply!: ReviewReplyViewDto | null;
 
   @ApiProperty()
   createdAt!: Date;
