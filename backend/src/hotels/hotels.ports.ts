@@ -41,7 +41,10 @@ export interface LockConflict {
 
 export type LockResult = { ok: true } | { ok: false; conflict: LockConflict };
 
-/** One row per room per reservation (Confirmed or unexpired Pending Payment). */
+/**
+ * One row per room per reservation (Confirmed, Completed or unexpired Pending
+ * Payment).
+ */
 export interface ReservationOverlap {
   roomId: string;
   reservationId: string;
@@ -73,9 +76,10 @@ export interface ReservationInventory {
   unlockNights(owner: LockOwner): Promise<void>;
 
   /**
-   * Confirmed reservations and unexpired Pending Payment holds that share a
-   * night with [from, to). Without `to`, there is no end date. Never returns
-   * block or maintenance locks.
+   * Confirmed and Completed reservations and unexpired Pending Payment holds
+   * that share a night with [from, to). Without `to`, there is no end date.
+   * Never returns block or maintenance locks. A stay is only Completed once
+   * its check-out is before today, so a check from today on never sees it.
    */
   findOverlapping(
     roomIds: string[],

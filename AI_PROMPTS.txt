@@ -509,6 +509,92 @@ How the output was used:
 - Added my contract section to API-CONTRACTS.md.
 - I ran the tests, reviewed the changes and made every commit myself.
 ================================================
+
+================================================
+Date: 2026-11-18
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-09, GEN-10 (isPublic for Member 8); HTL-23, HTL-24
+
+Prompt:
+After Member 1 asked for an isPublic check so hidden reviews cannot be
+reported, asked Claude Code to add it, check it through Member 8's real
+moderation adapter, then do a read-only review of my part and of the
+whole project against the workbook and report the problems without
+editing.
+
+How the output was used:
+- Added isPublic(id) to HotelReviewsService: false for an invalid id,
+  a hidden review or one deleted by an admin. It uses the same visible
+  filter as the public list and the average.
+- Added unit tests and an e2e test through Member 8's real
+  REVIEW_MODERATION, so a hidden review can no longer be reported.
+  Updated my rows in API-CONTRACTS.md and removed Member 8's open
+  question.
+- The read-only review found Swagger gaps and dead 501 code in other
+  members' modules; I sent them to Member 1 instead of changing their
+  code.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-23, HTL-08 (RESERVATION_INVENTORY for Member 4)
+
+Prompt:
+Baraa (Member 7) found two issues: a review posted after check-out but
+before the 00:05 job got 409, and past stays showed as Available in
+Member 4's room grid once they were Completed. Asked Claude Code to
+explain the options, then fix both with tests, and to draft my message
+to Member 4 before touching anything his code relies on.
+
+How the output was used:
+- HTL-23 (my choice of two options): the completion job also runs once
+  when the app starts, and posting a review completes that one stay on
+  the spot if its check-out date is before today (Cairo). A stay that
+  has not ended still gets 409. The 00:05 job is unchanged.
+- HTL-08: findOverlapping now also returns Completed stays, so past
+  nights show as Booked with the reference. Claude checked that Member
+  4's deactivate check is unaffected (it looks from today on, and a
+  stay is only Completed after check-out); a test covers it.
+- Member 4 agreed and asked me to update his comments, the Swagger enum
+  on reservationStatus and HOTELS-DESIGN.md, and to add a grid test; I
+  did, and he reviews that part of the PR.
+- I ran the tests (unit 1326/1326, e2e 1191/1191), reviewed the
+  changes and made every commit myself.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-26 (bonus)
+
+Prompt:
+After Member 1 approved the bonus split, asked Claude Code to explain
+HTL-26 (a hotel moderator replies to a review), list the rules the
+workbook leaves open as options, and build it with tests once I had
+decided them.
+
+How the output was used:
+- My decisions: one reply per review; it can be edited and deleted;
+  any moderator of the hotel may do so, since the reply speaks for the
+  hotel; no reply on a hidden or deleted review; the author is not
+  notified; at most 1000 characters, like review text.
+- Added POST, PATCH and DELETE /api/reviews/:id/reply (the path in the
+  project specification) for hotel moderators, checked with Member 1's
+  assertProviderModeratorOrThrow: 404 before 403, 409 for a second
+  reply. The reply is stored on the review and shown with it, also in
+  Member 4's GET /hotels/:id/reviews; the moderator's id is not shown.
+- The reply is added with one conditional update, so of 5 simultaneous
+  replies exactly one wins (tested).
+- Unit and e2e tests with real moderator accounts, and Swagger for
+  every response. Recorded the routes and decisions in API-CONTRACTS.md.
+- I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
+  changes and made the commit myself.
+================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)

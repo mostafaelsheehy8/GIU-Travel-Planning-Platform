@@ -101,9 +101,14 @@ export class ReservationInventoryService implements ReservationInventory {
   }
 
   /**
-   * HTL-05, HTL-06, HTL-08: Confirmed reservations and unexpired Pending
-   * Payment holds sharing a night with [from, to), one row per room per
-   * reservation. Without `to` there is no end date. Blocks are never returned.
+   * HTL-05, HTL-06, HTL-08: Confirmed and Completed reservations and
+   * unexpired Pending Payment holds sharing a night with [from, to), one row
+   * per room per reservation. Without `to` there is no end date. Blocks are
+   * never returned.
+   *
+   * Completed (Member 5, for the HTL-08 grid): a past stay stays Booked after
+   * the 00:05 job completes it. A stay is only Completed once its check-out is
+   * before today, so a check from today on (deactivating a room) never sees it.
    */
   async findOverlapping(
     roomIds: string[],
@@ -118,7 +123,7 @@ export class ReservationInventoryService implements ReservationInventory {
       .find({
         'rooms.roomId': { $in: ids.map((id) => new Types.ObjectId(id)) },
         $or: [
-          { status: 'Confirmed' },
+          { status: { $in: ['Confirmed', 'Completed'] } },
           { status: 'Pending Payment', holdExpiresAt: { $gt: now } },
         ],
         // Nights [checkIn, checkOut) and [from, to) share at least one night.

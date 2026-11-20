@@ -87,7 +87,7 @@ Methods Member 5 provides through the `RESERVATION_INVENTORY` token in `hotels/h
 
 - `lockNights(roomId, from, to, owner)`: on a conflict it returns the clashing reservation or block. Locks of an **expired** hold count as free and are released. The hold's status is left to Ahmed's worker, because that worker also cancels the PaymentIntent.
 - `unlockNights(owner)`.
-- `findOverlapping(roomIds, from, to?)` returns `{ roomId, reservationId, reference | null, status, checkIn, checkOut }` for Confirmed reservations and **unexpired** Pending Payment holds only. It returns reservations only, never block or maintenance locks; blocks come from `Room.blocks`. If `to` is left out, there is no end date. A reservation and its locks become visible together.
+- `findOverlapping(roomIds, from, to?)` returns `{ roomId, reservationId, reference | null, status, checkIn, checkOut }` for Confirmed and Completed reservations and **unexpired** Pending Payment holds only. A stay is only Completed once its check-out is before today, so a check from today on never sees it. It returns reservations only, never block or maintenance locks; blocks come from `Room.blocks`. If `to` is left out, there is no end date. A reservation and its locks become visible together.
 - `hasEverBeenReserved(roomId)`: true for any status, including Expired and Cancelled.
 
 Here `owner` is a reservation, or `{ kind: 'BLOCK', blockId }`, or `{ kind: 'MAINTENANCE', opId }` for a temporary lock.
@@ -201,6 +201,7 @@ The photo routes and `GET /hotels/:id/rooms` are not in the specification's tabl
 - **HTL-08:** for each room on the page (10 rooms) and each night in `[from, to)`, the status is one of:
   - `Available`
   - `Booked`, with `reference` and `reservationStatus: 'Confirmed'`
+  - `Booked`, with `reference` and `reservationStatus: 'Completed'` for a past stay
   - `Booked`, with `reference: null` and `reservationStatus: 'Pending Payment'` for an unexpired hold
   - `Blocked`, with `blockId`
   - `Not bookable`, for a night outside every bookable range
@@ -261,6 +262,10 @@ Approved by Member 1 (Mostafa E.) on 2026-11-08:
 From the team decisions in `API-CONTRACTS.md` section 7:
 
 - A deactivated hotel's moderator can still edit it ("A deactivated provider's moderator can still edit and cancel").
+
+Agreed between Member 4 and Member 5 on 2026-11-20:
+
+- Completed stays are shown as Booked in the HTL-08 grid (Baraa's issue, agreed with Member 5).
 
 ## 10. Open items
 

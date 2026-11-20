@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { PLATFORM_TIME_ZONE, todayInPlatformZone } from '../common/time';
 import { assertTransition } from '../integration/booking-lifecycle';
 import { HotelReservation } from './schemas/hotel-reservation.schema';
@@ -16,7 +16,7 @@ export const COMPLETION_CRON = '5 0 * * *';
  * once by Member 6 in app.module.ts; this only adds the job.
  */
 @Injectable()
-export class HotelCompletionJob {
+export class HotelCompletionJob implements OnApplicationBootstrap {
   private readonly logger = new Logger(HotelCompletionJob.name);
 
   constructor(
@@ -30,6 +30,43 @@ export class HotelCompletionJob {
   })
   async run(): Promise<void> {
     await this.completeEndedStays();
+  }
+
+  /**
+   * Member 5's decision: also run once when the app starts, so stays that
+   * ended while the server was down don't wait for the next 00:05. A failure
+   * here is logged and never stops the app; the 00:05 run tries again.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      await this.completeEndedStays();
+    } catch (error) {
+      this.logger.error(
+        'Could not complete ended hotel stays at startup',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  /**
+   * Completes one Confirmed reservation whose check-out date is before today
+   * (HTL-23), for a review posted before the job has run. True if it is
+   * Completed afterwards (this call or an earlier one changed it).
+   */
+  async completeIfEnded(
+    reservationId: Types.ObjectId,
+    now: Date = new Date(),
+  ): Promise<boolean> {
+    assertTransition('Confirmed', 'Completed');
+    const today = todayInPlatformZone(now);
+    await this.reservations.updateOne(
+      { _id: reservationId, status: 'Confirmed', checkOut: { $lt: today } },
+      { $set: { status: 'Completed' } },
+    );
+    const current = await this.reservations
+      .findById(reservationId, { status: 1 })
+      .lean();
+    return current?.status === 'Completed';
   }
 
   /**
