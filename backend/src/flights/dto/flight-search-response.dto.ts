@@ -1,14 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Types } from 'mongoose';
+import { PLATFORM_CURRENCY } from '../../common/currency';
 import { Page } from '../../common/pagination';
 import { toZonedTime } from '../flight-time';
 import { AirlineDocument } from '../schemas/airline.schema';
 import { Cabin, FlightDocument } from '../schemas/flight.schema';
-import {
-  AirlineResponseDto,
-  PLATFORM_CURRENCY,
-  toAirlineResponse,
-} from './airline-response.dto';
+import { AirlineResponseDto, toAirlineResponse } from './airline-response.dto';
 import {
   CabinResponseDto,
   FlightResponseDto,

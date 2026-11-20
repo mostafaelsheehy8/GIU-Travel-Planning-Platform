@@ -145,7 +145,7 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
     - A price change does not touch existing bookings, because each booking keeps a price snapshot.
     - New times are re-validated.
     - When the times or the airports change, `departureLocalDate` and `durationMinutes` are recomputed, and the duplicate rule (airline + flight number + local departure date) is checked again (409).
-    - On a time change, Member 2 sends `notify(userIds, 'FLIGHT_SCHEDULE_CHANGED', { flightId, flightNumber, oldDeparture, newDeparture, oldArrival, newArrival })`, with the times in UTC.
+    - On a time change, Member 2 sends `notify(userIds, 'FLIGHT_SCHEDULE_CHANGED', { flightId, flightNumber, oldDeparture, newDeparture, oldArrival, newArrival, oldDepartureLocal, newDepartureLocal, oldArrivalLocal, newArrivalLocal, departureTimeZone, arrivalTimeZone })`. The first four times are in UTC; the `*Local` times are wall-clock times at each airport (`yyyy-MM-ddTHH:mm:ss`, no offset), with the airports' IANA time zones (GEN-06, M1 audit).
 - **FLT-06:**
     - The flight must be own, Scheduled, before departure, and the request must carry `{ confirm: true }`.
     - The flight becomes Cancelled and drops out of search. Member 2 then calls Ali's `cancelAllForFlight`.

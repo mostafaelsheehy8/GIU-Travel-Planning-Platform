@@ -770,6 +770,12 @@ export class FlightsService {
         after.id as string,
       );
       if (userIds.length === 0) return;
+      // GEN-06: UTC times (unchanged keys) plus the wall-clock times at each
+      // airport. Flat fields, so the email copy prints one line per value.
+      // The zones cannot differ before and after here: notifying needs
+      // Confirmed bookings, and bookings lock the airports (FLT-05).
+      const local = (utc: Date, timeZone: string) =>
+        toZonedTime(utc, timeZone).local;
       await this.notifier.notify(userIds, 'FLIGHT_SCHEDULE_CHANGED', {
         flightId: after.id as string,
         flightNumber: after.flightNumber,
@@ -777,6 +783,18 @@ export class FlightsService {
         newDeparture: after.departureTimeUtc.toISOString(),
         oldArrival: before.arrivalTimeUtc.toISOString(),
         newArrival: after.arrivalTimeUtc.toISOString(),
+        oldDepartureLocal: local(
+          before.departureTimeUtc,
+          before.departureTimeZone,
+        ),
+        newDepartureLocal: local(
+          after.departureTimeUtc,
+          after.departureTimeZone,
+        ),
+        oldArrivalLocal: local(before.arrivalTimeUtc, before.arrivalTimeZone),
+        newArrivalLocal: local(after.arrivalTimeUtc, after.arrivalTimeZone),
+        departureTimeZone: after.departureTimeZone,
+        arrivalTimeZone: after.arrivalTimeZone,
       });
     } catch (error) {
       this.logger.error(

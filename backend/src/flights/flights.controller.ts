@@ -203,7 +203,7 @@ export class FlightsController {
     description: [
       'Send at least one of departureLocal, arrivalLocal, departureAirport, arrivalAirport. Times are wall-clock times at each airport with no offset; a time not sent keeps its stored local time, so changing only an airport recomputes the UTC time. A time that happens twice when the clocks go back uses the earlier one.',
       'The airports cannot change once the flight has any booking. The flight number must stay unique per airline and local departure date.',
-      'When the departure or arrival time changes, passengers with Confirmed bookings get a FLIGHT_SCHEDULE_CHANGED notification. If that notification fails, the edit is still saved and 200 is returned.',
+      'When the departure or arrival time changes, passengers with Confirmed bookings get a FLIGHT_SCHEDULE_CHANGED notification with the old and new times in UTC and as local times at each airport, with the airport time zones. If that notification fails, the edit is still saved and 200 is returned.',
       "A deactivated airline's moderator can still edit. Every time in the response is { utc, local, timeZone }.",
     ].join('\n\n'),
   })

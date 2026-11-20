@@ -1,8 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PLATFORM_CURRENCY } from '../../common/currency';
 import { CabinClass, FlightStatus } from '../flight.enums';
 import { toZonedTime } from '../flight-time';
 import { Cabin, FlightDocument } from '../schemas/flight.schema';
-import { PLATFORM_CURRENCY } from './airline-response.dto';
 
 /** GEN-06: every flight time, in UTC and at the airport. */
 export class ZonedTimeDto {
