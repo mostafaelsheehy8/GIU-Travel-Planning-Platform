@@ -24,6 +24,8 @@ The updated project specification supplied on 2026-11-04 replaces the earlier pr
 - Updated `AI_PROMPTS.txt`
 - Git history demonstrating individual team contributions
 
+Two commit authors in the history are not a member's name: `16001538` is Member 6 (Ahmed), whose author name was not set (5 commits on 2026-11-07: notifications, integration ports, reference data and shared setup), and `YOUR NAME` is the two initial project-setup commits (`b1110a9`, `56ed0ce`), made before the author name was configured. The history was not rewritten.
+
 ## Prerequisites
 
 - Node.js LTS compatible with the NestJS version selected by the team
@@ -41,7 +43,7 @@ cp .env.example .env
 npm run start:dev
 ```
 
-The initial scaffold is intentionally minimal. Review `docs/SPECIFICATION_CHANGELOG.md` before implementing modules; it records important changes in the updated project description. The team should agree on module boundaries, shared DTO conventions, authentication strategy, error format, and API contracts before parallel implementation.
+Then load the reference data and the first admin (see [Admin account and testing](#admin-account-and-testing)) and open Swagger at `http://localhost:3000/api/docs`. All Milestone 1 modules are implemented and connected; the agreed contracts, team decisions and known limitations are in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
 
 ## Environment variables
 
@@ -81,6 +83,12 @@ npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
 Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
 
 Other modules should follow the authentication contract in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
+
+### Email verification and password reset (bonus ACC-02, ACC-07)
+
+A new user gets a verification link by email and cannot book flights or hotels until it is opened. `POST /api/auth/forgot-password` emails a reset link that works once for 30 minutes. The links point to `CLIENT_ORIGIN` (`/verify-email?token=…`, `/reset-password?token=…`); until the frontend exists, copy the token from the email into `POST /api/auth/verify-email` or `POST /api/auth/reset-password` in Swagger.
+
+To see the emails in development, either leave `SMTP_HOST` empty (each email is printed in the server log), or run a test inbox such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`), set `SMTP_HOST=localhost` and `SMTP_PORT=1025`, and open `http://localhost:8025`.
 
 ## Payments and shared services (Member 6)
 

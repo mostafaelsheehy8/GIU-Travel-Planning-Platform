@@ -331,6 +331,58 @@ FLT-29 was not built before the final check. Mostafa Elsheehy (Member 1) built i
 | CSV follows RFC 4180 (CRLF line ends, quoted fields when needed). A value starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading `'`, so a spreadsheet shows it as text instead of running it. | Member 2 | |
 | `BookingsPort` gains `listForFlight(flightId, page)` and `listPassengersForFlight(flightId)`, implemented by Member 3's `FlightBookingsService`. | Member 3 | Member 2 |
 
+### Team decisions (2026-11-20)
+
+**Fixes from the Milestone 1 audit**
+
+Baraa (Member 7) audited the backend on 2026-11-20. Mostafa Elsheehy (Member 1) made the low-risk fixes below the same day, after telling the owners (Member 3 Ali Issa, Member 6 Ahmed).
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/flight-bookings` is the FLT-22 seat hold (the description's `POST /flight-bookings/hold`): it holds the seats and creates the Pending Payment booking. | Member 3 | |
+| `/api/flight-bookings/:id`, `/:id/cancel` and `/:id/e-ticket` answer 400 for an id that is not an ObjectId, instead of 500. | Member 3 | |
+| A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against the leg that holds the payment. | Member 3 | Member 6 |
+| The unique index on `refunds.stripeRefundId` only covers refunds that have a Stripe id (`partialFilterExpression`), so several Failed refunds without one no longer collide. An existing database keeps its old `stripeRefundId_1` index until it is dropped (`db.refunds.dropIndex('stripeRefundId_1')`). | Member 6 | |
+
+### Team decisions (2026-11-20, bonus)
+
+**Email verification and password reset (ACC-02, ACC-07)**
+
+Built by Mostafa Elsheehy (Member 1) after Milestone 1 was submitted. The workbook does not specify the points below; Mostafa decided them.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Registration emails a verification link to `CLIENT_ORIGIN/verify-email?token=…`. It works once, for 24 hours, and `POST /api/auth/resend-verification` sends a new one that replaces it (409 if already verified). `POST /api/auth/verify-email {token}` answers 204, or 400 for an unknown, used or expired link. | Member 1 | |
+| Only users who register themselves need to verify. The admin, moderators the admin creates, and accounts that existed before ACC-02 count as verified (`emailVerifiedAt` is missing). `GET /api/auth/me` returns `emailVerified`. | Member 1 | |
+| Booking is blocked when it is created: `@RequireVerifiedEmail()` on `POST /api/flight-bookings` and `POST /api/hotel-bookings` answers 403 `Email not verified`. Everything else, including reading bookings, still works. | Member 1 | Members 3 and 5 |
+| `POST /api/auth/forgot-password {email}` always answers 202 with the same message; the email is sent after the answer, so neither the body nor the timing reveals whether the account exists. Only `ACTIVE` accounts get a link. The link works once, for 30 minutes, and a newer request replaces it. | Member 1 | |
+| `POST /api/auth/reset-password {token, newPassword}` sets the password (same rules as ACC-01), signs out every session, clears the failed-login count and lock, and clears `mustChangePassword`. | Member 1 | |
+| Link tokens are stored only as SHA-256 hashes in `auth_tokens`, removed when used and by a TTL index when expired. | Member 1 | |
+| Email is sent through the `MAILER` port (`backend/src/mail`) by SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). Without `SMTP_HOST` outside production, emails are printed in the server log. Member 6 can reuse `MailModule` for GEN-01-B instead of adding a second sender. | Member 1 | Member 6 |
+| Tests: `registerUser` in `test/helpers.ts` marks the user verified so existing tests keep booking; `registerUnverifiedUser` is for verification tests. | Member 1 | All |
+
+**Notifications by email and the ACC-12 hold check (GEN-01-B, ACC-12)**
+
+Built by Mostafa Elsheehy (Member 1) on 2026-11-20 with the team's agreement as reported by Mostafa. GEN-01-B is Member 6's (Ahmed's) bonus requirement, built in his module at the team lead's request.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Every in-app notification (GEN-01) is also emailed to each recipient through the `MAILER` port, with a subject per type and the notification data as `key: value` lines. Deactivated accounts get no email; suspended ones do, like their in-app notifications. | Member 6 | Members 1, 2, 3, 5 |
+| The email is sent after the action, so a slow or failing mail server never fails or delays a booking, refund or admin action; failures are logged. | Member 6 | |
+| Creating a moderator (ACC-13) emails an invitation with the provider's name, the login link (`CLIENT_ORIGIN/login`) and the temporary password the admin chose, which must be changed at first login. | Member 1 | Member 6 |
+| ACC-12: deactivation is also blocked (409) while the user has a Pending Payment flight or hotel booking whose hold has not expired, because it could still be paid afterwards. `BookingActivity` gains an optional `hasLiveHolds(userId)`, implemented by Members 3 and 5's sources and combined like `hasUpcomingConfirmedBookings`. | Member 1 | Members 3 and 5 |
+
+**Member 1 audit items (ACC-01, ACC-08, ACC-09, ACC-17)**
+
+Decided and built by Mostafa Elsheehy (Member 1) on 2026-11-20 from Baraa's audit.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| A duplicate email on registration answers 409 with `details: [{ field: 'email', messages: ['Email is already registered'] }]`, the same shape as a validation error. | Member 1 | |
+| `PATCH /api/users/me` with `phone: ""` removes the saved phone number; `null` is still rejected. | Member 1 | |
+| A wrong current password in `PATCH /api/auth/change-password` counts toward the ACC-05 lock. The fifth in a row answers 423, locks the account for 15 minutes and signs out every session. A correct password resets the count. | Member 1 | |
+| `GET /api/admin/bookings`: a date-only `to` covers that whole day (UTC), so a flight departing later that day is listed, as hotel stays already were. A `to` with a time is used as sent. | Member 1 | Member 3 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -349,7 +401,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 }
 ```
 
-- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
+- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `emailVerified`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
 - **Roles:** `USER`, `ADMIN`, `HOTEL_MODERATOR`, `AIRLINE_MODERATOR`.
 - **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
 - **Status codes:** 401 not logged in or session expired; 403 wrong role, not the owner, or a password change is required; 423 account locked.
@@ -769,3 +821,20 @@ The updated highlighted project description is stored at `docs/Official_Project_
 - **Blog endpoint mapping:** `GET /api/posts` maps to `BLG-02, BLG-09`; `GET /api/tags/:tag/posts` maps to `BLG-08`. Do not treat removed optional mappings as mandatory requirements.
 
 These endpoint-to-requirement mappings are taken from the updated project description. The workbook remains authoritative for each requirement's full behavior and acceptance criteria.
+
+## 9. Known limitations (Milestone 1)
+
+Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, because the fixes change payments and bookings and could not be tested safely in time. They are planned for Milestone 2.
+
+| Area | Limitation | Requirement |
+|---|---|---|
+| Flight bookings | No refund preview before a flight cancellation (hotels have `GET /hotel-bookings/:id/cancellation-quote`). | FLT-26 |
+| Flight bookings | No job moves a flight booking to Completed after the flight, so finished flights stay Confirmed. | GEN-11 |
+| Flight bookings | A booking keeps a copy of the departure time; when an airline moves a flight the copy is not updated, so the "already departed" check and the refund tier use the old time. | FLT-05, FLT-26 |
+| Flight bookings | A round trip shows as two rows in the user's history; rows show flight and cabin ids, not flight number and class; a flight in the air is in neither Upcoming nor Past. | FLT-25 |
+| Flight bookings | The second flight of a round trip is not checked to be the reverse route departing after the first lands. | FLT-12 |
+| Flight bookings | Booking details do not show the refund status, and a round trip on two airlines shows only one airline's policies before payment. | PAY-02, PAY-03 |
+| Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment, and a failed refund cannot be retried from the cancel route because the status changes first. | PAY-01, PAY-03 |
+| Flights | Flight booking views and schedule-change notifications give times in UTC, without the airport time zone. | GEN-06 |
+| Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
+| Reports | Reports stay open after their content is deleted by its author. | GEN-10 |

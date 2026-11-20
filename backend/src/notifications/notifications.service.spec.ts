@@ -2,6 +2,8 @@ import { Model } from 'mongoose';
 import { PaymentTarget } from '../integration/payment.ports';
 import { ProviderType } from '../users/user.enums';
 import { UsersService } from '../users/users.service';
+import { Mailer } from '../mail/mail.port';
+import { notificationEmail } from './notification-email';
 import { NotificationsService } from './notifications.service';
 import { Notification } from './schemas/notification.schema';
 
@@ -66,5 +68,72 @@ describe('NotificationsService.publish', () => {
       providerId: 'h1',
     });
     expect(recipients()).toEqual(['m1', 'shared']);
+  });
+});
+
+describe('NotificationsService email copies (GEN-01-B)', () => {
+  const model = {
+    insertMany: jest.fn(async () => []),
+  } as unknown as Model<Notification>;
+  const users = {
+    findEmailRecipients: jest.fn(async () => [
+      { id: 'u1', email: 'u1@test.local', name: 'Sara' },
+    ]),
+  } as unknown as UsersService;
+
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('emails each recipient a copy of the notification', async () => {
+    const mailer: Mailer = { send: jest.fn(async () => undefined) };
+    const service = new NotificationsService(
+      model,
+      users,
+      undefined,
+      undefined,
+      mailer,
+    );
+    await service.notify(['u1', 'u1'], 'BOOKING_CONFIRMED', {
+      bookingId: 'b1',
+    });
+    await flush();
+
+    expect(users.findEmailRecipients).toHaveBeenCalledWith(['u1']);
+    expect(mailer.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'u1@test.local',
+        subject: 'Your booking is confirmed',
+      }),
+    );
+  });
+
+  it('does not fail the notification when the email fails', async () => {
+    const mailer: Mailer = {
+      send: jest.fn(async () => {
+        throw new Error('smtp down');
+      }),
+    };
+    const service = new NotificationsService(
+      model,
+      users,
+      undefined,
+      undefined,
+      mailer,
+    );
+    await expect(
+      service.publish({ type: 'ACCOUNT_SUSPENDED', userId: 'u1' }),
+    ).resolves.toBeUndefined();
+    await flush();
+    expect(mailer.send).toHaveBeenCalled();
+  });
+
+  it('writes the details into the email text', () => {
+    const message = notificationEmail(
+      { email: 'a@test.local', name: 'Ali' },
+      'FLIGHT_SCHEDULE_CHANGED',
+      { reference: 'FLT-1', newDepartureUtc: new Date('2026-12-01T10:00:00Z') },
+    );
+    expect(message.text).toContain('Hello Ali,');
+    expect(message.text).toContain('reference: FLT-1');
+    expect(message.text).toContain('newDepartureUtc: 2026-12-01T10:00:00.000Z');
   });
 });

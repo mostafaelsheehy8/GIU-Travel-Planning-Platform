@@ -17,12 +17,23 @@ const BOOKING_TYPES: BookingType[] = ['flight', 'hotel'];
 export class CombinedBookingActivity implements BookingActivity {
   constructor(private readonly sources: BookingActivity[]) {}
 
-  async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
+  hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
+    return this.any((source) => source.hasUpcomingConfirmedBookings(userId));
+  }
+
+  /** The same rule for a live Pending Payment hold (ACC-12). */
+  hasLiveHolds(userId: string): Promise<boolean> {
+    return this.any(
+      async (source) => (await source.hasLiveHolds?.(userId)) ?? false,
+    );
+  }
+
+  private async any(
+    ask: (source: BookingActivity) => Promise<boolean>,
+  ): Promise<boolean> {
     // A source may throw before returning a promise, so each call is wrapped.
     const answers = await Promise.allSettled(
-      this.sources.map(async (source) =>
-        source.hasUpcomingConfirmedBookings(userId),
-      ),
+      this.sources.map(async (source) => ask(source)),
     );
     if (answers.some((a) => a.status === 'fulfilled' && a.value)) return true;
     const failed = answers.find((a) => a.status === 'rejected');

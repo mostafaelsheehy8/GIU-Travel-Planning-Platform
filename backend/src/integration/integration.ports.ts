@@ -14,6 +14,12 @@ export interface CurrencyCatalog {
 export const BOOKING_ACTIVITY = Symbol('BOOKING_ACTIVITY');
 export interface BookingActivity {
   hasUpcomingConfirmedBookings(userId: string): Promise<boolean>;
+  /**
+   * ACC-12 (2026-11-20): a Pending Payment booking whose hold has not expired,
+   * which could still be paid after the account is deactivated. Optional so
+   * test doubles may leave it out; a missing method answers false.
+   */
+  hasLiveHolds?(userId: string): Promise<boolean>;
 }
 
 export type BookingType = 'flight' | 'hotel';

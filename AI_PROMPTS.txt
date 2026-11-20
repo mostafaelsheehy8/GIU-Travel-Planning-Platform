@@ -970,3 +970,113 @@ How the output was used:
   branches in the service for Member 3 to remove later.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-06, FLT-26, PAY-03, GEN-02, FLT-22
+
+Prompt:
+Baraa (Member 7) sent a Milestone 1 audit report. Asked Claude Code to
+check its findings in the code, then to make the low-risk fixes before
+the deadline and record the rest as known limitations.
+
+How the output was used:
+- Confirmed in the code the refund index crash, the round-trip refund
+  409, the 500 for an invalid flight-booking id and the stale README.
+- Refunds: the unique index on stripeRefundId now uses
+  partialFilterExpression instead of sparse, so several Failed refunds
+  without a Stripe id no longer collide (Member 6's module, told first).
+- Flight bookings: a round trip is refunded once, for both legs,
+  against the leg that holds the payment, both when the user cancels
+  and when the airline cancels; invalid ids give 400 (Member 3's
+  module, told first).
+- Added tests: two unit tests for the round-trip refunds, an e2e test
+  for several Failed refunds and one for invalid ids. Running them on
+  the old code made them fail (E11000 and the wrong refunds).
+- README: removed the scaffold-stage line and explained the two commit
+  authors that are not a member's name. API-CONTRACTS.md: recorded the
+  decisions and a Known limitations section for the audit items not
+  fixed in time.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-02, ACC-07 (bonus)
+
+Prompt:
+After Milestone 1 was submitted, asked Claude Code to plan my two bonus
+requirements: email verification before booking (ACC-02) and a
+forgot-password email link (ACC-07). Approved the plan and its answers
+to the points the workbook leaves open, then asked it to build them
+with tests.
+
+How the output was used:
+- Decided: verification links last 24 hours; only self-registered users
+  must verify (admin, moderators and older accounts count as verified);
+  booking is blocked when it is created; a password reset signs out
+  every session and clears the lock; a logged-in unverified user can ask
+  for a new link.
+- Added POST /api/auth/verify-email, /resend-verification,
+  /forgot-password and /reset-password, an auth_tokens collection that
+  stores only token hashes (single use, TTL, a newer link replaces the
+  old one) and emailVerified on /auth/me.
+- Added @RequireVerifiedEmail() and put it on POST /flight-bookings and
+  POST /hotel-bookings (Members 3 and 5 told first).
+- Added a MAILER port with an SMTP sender (nodemailer); without
+  SMTP_HOST in development the emails are printed in the server log.
+  Member 6 can reuse it for GEN-01-B.
+- registerUser in test/helpers.ts now verifies the user so other
+  members' tests keep working; added 13 e2e tests for both requirements.
+- Recorded the decisions in API-CONTRACTS.md, the env variables in
+  .env.example and the setup in the README.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01-B (bonus, Member 6's module), ACC-12
+
+Prompt:
+Asked Claude Code to finish the work Member 6 and I share: notifications
+by email (GEN-01-B, using the MAILER I built for ACC-02/ACC-07) and the
+ACC-12 limitation from Baraa's audit (deactivation while a booking is
+awaiting payment).
+
+How the output was used:
+- ACC-12: chose to block deactivation while a Pending Payment hold has
+  not expired. Added an optional hasLiveHolds to the BookingActivity
+  port, implemented in the flight and hotel sources (Members 3 and 5
+  told), combined by my adapter.
+- GEN-01-B: NotificationsService now emails a copy of every
+  notification after storing it, without failing the action if the
+  email fails. Creating a moderator emails an invitation with the
+  temporary password.
+- Tests: unit tests for the hold checks, the adapter and the email
+  copies; e2e tests for the 409 and the invitation.
+- Recorded the decisions in API-CONTRACTS.md and removed the ACC-12 row
+  from Known limitations.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-01, ACC-08, ACC-09, ACC-17
+
+Prompt:
+Asked Claude Code to finish the Member 1 items still open from Baraa's
+audit and to bring MEMBER_1_TRACEABILITY.md up to date.
+
+How the output was used:
+- ACC-17: a date-only "to" in the admin booking list now covers the
+  whole day, so flights later that day are listed (removed from Known
+  limitations).
+- ACC-01: a duplicate email answers 409 with details naming the email
+  field. ACC-09: an empty phone removes the saved number. ACC-08: wrong
+  current passwords count toward the ACC-05 lock.
+- Added e2e tests for each change and updated the existing filter test.
+- MEMBER_1_TRACEABILITY.md: status as of 2026-11-20, ACC-11 and ACC-15
+  now Done, rows for ACC-02, ACC-07 and GEN-01-B; decisions recorded in
+  API-CONTRACTS.md.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
