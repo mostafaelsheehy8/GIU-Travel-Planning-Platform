@@ -52,6 +52,7 @@ import {
 import { PlaceNames } from './place-names';
 import { toPublicSummary } from './public-summary';
 import { Activity } from './schemas/activity.schema';
+import { BookingLink } from './schemas/booking-link.schema';
 import { BudgetEntry } from './schemas/budget-entry.schema';
 import { TransportCost } from './schemas/transport-cost.schema';
 import {
@@ -122,6 +123,8 @@ export class ItinerariesService {
     private readonly budgetEntries: Model<BudgetEntry>,
     @InjectModel(TransportCost.name)
     private readonly transportCosts: Model<TransportCost>,
+    @InjectModel(BookingLink.name)
+    private readonly bookingLinks: Model<BookingLink>,
     @InjectModel(User.name) private readonly users: Model<User>,
     @Inject(REFERENCE_LOOKUP) private readonly reference: ReferenceLookup,
     private readonly uploads: UploadsService,
@@ -607,6 +610,8 @@ export class ItinerariesService {
       this.activities.deleteMany(filter),
       this.budgetEntries.deleteMany(filter),
       this.transportCosts.deleteMany(filter),
+      // ITN-27: links only; the bookings themselves are never touched.
+      this.bookingLinks.deleteMany(filter),
     ]);
     await deleteImageFiles(
       this.uploads,

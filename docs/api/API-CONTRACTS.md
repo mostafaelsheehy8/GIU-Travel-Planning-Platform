@@ -408,6 +408,19 @@ Built by Baraa (Member 7) after the team lead approved the bonus split. The work
 | The text is set in Noto Sans (SIL Open Font License, `backend/src/itineraries/fonts/`), which covers Latin with accents, Greek and Cyrillic. Characters it cannot draw, such as Arabic and emoji, are printed as `?`; Arabic is a known limitation. Converted totals read "(about 30.00 USD)" because the font has no "≈" sign. | Member 7 | |
 | `nest-cli.json` copies the font files into `dist` (`compilerOptions.assets`); nothing else in the build changes. The team lead was told before the change. | Member 7 | All |
 
+**Linked bookings (ITN-27)**
+
+Built by Baraa (Member 7) on Member 5's `HOTEL_BOOKINGS_FOR_ITINERARY` (#68) and Member 3's `FLIGHT_BOOKINGS_FOR_ITINERARY` (#74), agreed with Mohamed and Ali Issa. The workbook only says "allow booked flights and hotels to be linked to itinerary days, feeding the budget"; Baraa decided the points below.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/itineraries/:id/bookings` with `{ type: 'flight' \| 'hotel', bookingId }` links one of the owner's own bookings: 404 for an unknown booking or another user's, 409 unless it is Confirmed or Completed, 409 if it is already linked to this itinerary. Another itinerary may link the same booking. `GET /api/itineraries/:id/bookings` lists the links in day order; `DELETE /api/itineraries/:id/bookings/:linkId` unlinks (204) without touching the booking. Owner only, like the other itinerary routes. | Member 7 | Members 3, 5 |
+| The server picks the day by date: a hotel stay goes on the day dated its check-in, a flight trip on the day dated its outbound departure in the departure airport's local time. If the itinerary has no day on that date: 400. | Member 7 | Members 3, 5 |
+| A round trip is one link, from either leg's id, on the outbound day, counted once at what was paid for both legs. The list also gives the day of the return flight (`flight.returnDayNumber`) when the itinerary has one, shown as a note there (and in the PDF), never counted again. | Member 7 | Member 3 |
+| Only the reference is stored. The booking is read again every time the list, budget summary or PDF is opened, in one batched call per booking module, so its status, amount and dates are always current. A booking cancelled after linking stays listed but is no longer counted; one the module no longer returns is shown as `Unavailable`, not counted, and can be unlinked. | Member 7 | Members 3, 5 |
+| Counted bookings feed the owner's budget summary and PDF: a hotel stay under `accommodation`, a flight trip under `intercityTransport`, in the platform currency (USD) and converted like any other amount. Each summary day lists its `bookings`. | Member 7 | |
+| Bookings are personal: the public view never shows them or counts them, and a clone never copies them. Deleting a day or an itinerary deletes its links; moving a day moves its links with it; changing the start date keeps each link on the same day even though the dates no longer match the booking. | Member 7 | |
+
 **Member 3 audit items (FLT-05, FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, PAY-02, PAY-03)**
 
 Decided and built by Ali Issa (Member 3) on 2026-11-20 from Baraa's audit (PR #65). The `syncFlightSchedule` call in FLT-05 was agreed with Kareem (Member 2, PR #70).
@@ -856,7 +869,7 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 
 ### Contract for other modules (Member 7)
 
-Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26, and the bonus ITN-28. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
+Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26, and the bonus ITN-27 and ITN-28. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
 
 **Endpoints** (login required and owner only, unless the table says otherwise; another user's itinerary returns 403 and an unknown one 404). Swagger at `/api/docs` lists every response shape and error.
 
@@ -886,6 +899,9 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 | GET | `/api/itineraries/:id/flights?from=&tripType=&departureDate=&returnDate=&adults=&children=&infants=&cabinClass=&page=` | ITN-26 |
 | GET | `/api/itineraries/:id/hotels?group=&guests=&rooms=&page=` | ITN-25 |
 | GET | `/api/itineraries/:id/pdf?currency=` (returns `application/pdf`) | ITN-28 (Bonus) |
+| POST | `/api/itineraries/:id/bookings` with `{ type, bookingId }` | ITN-27 (Bonus) |
+| GET | `/api/itineraries/:id/bookings` | ITN-27 (Bonus) |
+| DELETE | `/api/itineraries/:id/bookings/:linkId` (204) | ITN-27 (Bonus) |
 
 **How itineraries behave**
 
@@ -908,7 +924,7 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 
 None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
 
-**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded`; Member 5's `HotelSearchService.search`; Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
+**What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded` and `FLIGHT_BOOKINGS_FOR_ITINERARY` (ITN-27); Member 5's `HotelSearchService.search` and `HOTEL_BOOKINGS_FOR_ITINERARY` (ITN-27); Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
 
 **Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows. The PDF fonts in `src/itineraries/fonts/` are copied into `dist` by `nest-cli.json`; no setting is needed.
 
