@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FlightBookingsService } from './flight-bookings.service';
 
@@ -142,6 +143,67 @@ describe('FlightBookingsService cancellation', () => {
     expect(inventory.releaseBooked).toHaveBeenCalledTimes(1);
     expect(inventory.releaseHold).toHaveBeenCalledTimes(1);
     expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
+    expect(notifier.notify).toHaveBeenCalledTimes(2);
+  });
+
+  function roundTrip() {
+    const outbound = { ...booking('Confirmed'), roundTripGroupId: 'group-1' };
+    const inbound = {
+      ...booking('Confirmed'),
+      _id: new Types.ObjectId(),
+      totalAmount: 20_000,
+      roundTripGroupId: 'group-1',
+    };
+    return { outbound, inbound };
+  }
+
+  it('refunds a cancelled round trip once, against the leg holding the payment', async () => {
+    const { outbound, inbound } = roundTrip();
+    const { instance, model, refunds, notifier } = service(outbound);
+    model.find.mockResolvedValue([outbound, inbound]);
+    // The user paid with the inbound leg's id, so the outbound leg has no payment.
+    refunds.issueRefund
+      .mockRejectedValueOnce(
+        new ConflictException('This booking has no successful payment'),
+      )
+      .mockResolvedValueOnce(null);
+
+    await instance.cancelConfirmed(bookingId.toString(), userId.toString());
+
+    // 75% tier of each leg: 7,500 + 15,000.
+    expect(refunds.issueRefund).toHaveBeenCalledTimes(2);
+    expect(refunds.issueRefund).toHaveBeenNthCalledWith(1, {
+      bookingType: 'flight',
+      bookingId: outbound._id.toString(),
+      amount: 22_500,
+      reason: 'USER_CANCELLATION',
+    });
+    expect(refunds.issueRefund).toHaveBeenNthCalledWith(2, {
+      bookingType: 'flight',
+      bookingId: inbound._id.toString(),
+      amount: 22_500,
+      reason: 'USER_CANCELLATION',
+    });
+    expect(notifier.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('refunds both legs of a round trip in full once when the airline cancels', async () => {
+    const { outbound, inbound } = roundTrip();
+    const { instance, model, refunds, notifier } = service(outbound);
+    model.find
+      .mockResolvedValueOnce([outbound])
+      .mockResolvedValueOnce([outbound, inbound]);
+
+    const result = await instance.cancelAllForFlight(flightId.toString());
+
+    expect(result).toEqual({ cancelledCount: 2 });
+    expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
+    expect(refunds.issueRefund).toHaveBeenCalledWith({
+      bookingType: 'flight',
+      bookingId: outbound._id.toString(),
+      amount: 30_000,
+      reason: 'PROVIDER_CANCELLATION',
+    });
     expect(notifier.notify).toHaveBeenCalledTimes(2);
   });
 

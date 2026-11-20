@@ -750,6 +750,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       })) ?? [],
       daysRemaining(outbound.datesStart, now),
     );
+    const cancelled: FlightBookingDocument[] = [];
     for (const candidate of group) {
       const changed = await this.bookings.updateOne(
         { _id: candidate._id, status: candidate.status },
@@ -761,6 +762,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         },
       );
       if (changed.modifiedCount !== 1) continue;
+      cancelled.push(candidate);
       await Promise.all(
         candidate.segments.map((segment) =>
           candidate.status === 'Confirmed'
@@ -776,24 +778,60 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
               ),
         ),
       );
-      if (candidate.status === 'Confirmed') {
-        if (!this.refunds) {
-          throw new NotImplementedException('Refunds are not integrated yet');
-        }
-        await this.refunds.issueRefund({
-          bookingType: 'flight',
-          bookingId: candidate._id.toString(),
-          amount:
-            refundAmount !== undefined && group.length === 1
-              ? refundAmount
-              : Math.floor((candidate.totalAmount * percent) / 100),
-          reason: 'USER_CANCELLATION',
-        });
-      }
+    }
+
+    const paid = cancelled.filter((item) => item.status === 'Confirmed');
+    if (paid.length > 0) {
+      await this.refundGroup(
+        paid,
+        refundAmount !== undefined && group.length === 1
+          ? refundAmount
+          : paid.reduce(
+              (sum, item) =>
+                sum + Math.floor((item.totalAmount * percent) / 100),
+              0,
+            ),
+        'USER_CANCELLATION',
+      );
+    }
+    for (const candidate of cancelled) {
       await this.notifier.notify([userId], 'BOOKING_CANCELLED', {
         bookingId: candidate._id.toString(),
       });
     }
+  }
+
+  /**
+   * FLT-06, FLT-26, PAY-03: a round trip is two booking documents paid by one
+   * payment, stored under the id of the leg the user paid with. Refund the
+   * legs once, for their combined amount, against the leg that holds the
+   * payment. The refunds module answers 409 for a leg without a payment, so
+   * the next leg is tried.
+   */
+  private async refundGroup(
+    legs: FlightBookingDocument[],
+    amount: number,
+    reason: 'USER_CANCELLATION' | 'PROVIDER_CANCELLATION',
+  ): Promise<void> {
+    if (!this.refunds) {
+      throw new NotImplementedException('Refunds are not integrated yet');
+    }
+    let lastError: unknown;
+    for (const leg of legs) {
+      try {
+        await this.refunds.issueRefund({
+          bookingType: 'flight',
+          bookingId: leg._id.toString(),
+          amount,
+          reason,
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+        lastError = error;
+      }
+    }
+    throw lastError;
   }
 
   async cancelAllForFlight(
@@ -821,6 +859,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       }
     }
     const cancelled: string[] = [];
+    const refundedGroups = new Set<string>();
     for (const booking of bookings) {
       const changed = await this.bookings.updateOne(
         { _id: booking._id, status: booking.status },
@@ -849,16 +888,25 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
               : Promise.resolve(),
         ),
       );
-      if (booking.status === 'Confirmed') {
-        if (!this.refunds) {
-          throw new NotImplementedException('Refunds are not integrated yet');
-        }
-        await this.refunds.issueRefund({
-          bookingType: 'flight',
-          bookingId: booking._id.toString(),
-          amount: booking.totalAmount,
-          reason: 'PROVIDER_CANCELLATION',
-        });
+      const groupId = booking.roundTripGroupId;
+      if (
+        booking.status === 'Confirmed' &&
+        !(groupId && refundedGroups.has(groupId))
+      ) {
+        // A round trip is refunded once, in full, for both legs.
+        const paidLegs = groupId
+          ? bookings.filter(
+              (item) =>
+                item.roundTripGroupId === groupId &&
+                item.status === 'Confirmed',
+            )
+          : [booking];
+        if (groupId) refundedGroups.add(groupId);
+        await this.refundGroup(
+          paidLegs,
+          paidLegs.reduce((sum, item) => sum + item.totalAmount, 0),
+          'PROVIDER_CANCELLATION',
+        );
       }
       await this.notifier.notify(
         [booking.userId.toString()],

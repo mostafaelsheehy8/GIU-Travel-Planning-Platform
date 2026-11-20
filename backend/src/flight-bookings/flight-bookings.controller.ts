@@ -30,6 +30,7 @@ import {
   FlightBookingsPageDto,
 } from './flight-booking-response.dto';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
+import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 
 const NOT_A_USER = 'Not a registered user (USER role required)';
 
@@ -103,11 +104,15 @@ export class FlightBookingsController {
   @ApiOperation({ summary: 'Get one of my flight bookings (FLT-25)' })
   @ApiOkResponse({ type: FlightBookingResponseDto })
   @ApiErrors({
+    400: 'Invalid id',
     401: NOT_LOGGED_IN,
     403: NOT_A_USER,
     404: 'Flight booking not found',
   })
-  async get(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+  async get(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
     const booking = await this.bookings.getOwnedBooking(id, user.id);
     assertOwnerOrThrow(user, booking.userId);
     return booking;
@@ -124,14 +129,14 @@ export class FlightBookingsController {
   })
   @ApiOkResponse({ type: FlightBookingCancelledDto })
   @ApiErrors({
-    400: 'Confirmation must be true',
+    400: 'Invalid id, or confirmation is not true',
     401: NOT_LOGGED_IN,
     403: NOT_A_USER,
     404: 'Flight booking not found',
     409: 'The booking cannot be cancelled',
   })
   async cancel(
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdStringPipe) id: string,
     @Body() body: BookingConfirmationDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<{ cancelled: true }> {
@@ -150,13 +155,14 @@ export class FlightBookingsController {
     schema: { type: 'string', format: 'binary' },
   })
   @ApiErrors({
+    400: 'Invalid id',
     401: NOT_LOGGED_IN,
     403: NOT_A_USER,
     404: 'Booking, airline, flight, or airport data was not found',
     409: 'The booking is not Confirmed or Completed',
   })
   async downloadEticket(
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdStringPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<StreamableFile> {
     const bookings = await this.bookings.getOwnedBookingGroup(id, user.id);

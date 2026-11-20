@@ -24,6 +24,8 @@ The updated project specification supplied on 2026-11-04 replaces the earlier pr
 - Updated `AI_PROMPTS.txt`
 - Git history demonstrating individual team contributions
 
+Two commit authors in the history are not a member's name: `16001538` is Member 6 (Ahmed), whose author name was not set (5 commits on 2026-11-07: notifications, integration ports, reference data and shared setup), and `YOUR NAME` is the two initial project-setup commits (`b1110a9`, `56ed0ce`), made before the author name was configured. The history was not rewritten.
+
 ## Prerequisites
 
 - Node.js LTS compatible with the NestJS version selected by the team
@@ -41,7 +43,7 @@ cp .env.example .env
 npm run start:dev
 ```
 
-The initial scaffold is intentionally minimal. Review `docs/SPECIFICATION_CHANGELOG.md` before implementing modules; it records important changes in the updated project description. The team should agree on module boundaries, shared DTO conventions, authentication strategy, error format, and API contracts before parallel implementation.
+Then load the reference data and the first admin (see [Admin account and testing](#admin-account-and-testing)) and open Swagger at `http://localhost:3000/api/docs`. All Milestone 1 modules are implemented and connected; the agreed contracts, team decisions and known limitations are in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
 
 ## Environment variables
 

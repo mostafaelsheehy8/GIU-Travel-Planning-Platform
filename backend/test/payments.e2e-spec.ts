@@ -856,6 +856,30 @@ describe('Payments and policies (e2e)', () => {
       expect(stripe.createRefund).toHaveBeenCalledTimes(2);
     });
 
+    it('keeps refunding after several refunds Stripe never accepted', async () => {
+      // Each Failed refund has no Stripe id; they must not collide in the
+      // unique index on stripeRefundId.
+      for (let i = 0; i < 2; i++) {
+        const { bookingId } = await paidBooking();
+        stripe.createRefund.mockRejectedValueOnce(new Error('network down'));
+        const failed = await refunds().issueRefund({
+          bookingType: 'flight',
+          bookingId,
+          amount: 100,
+          reason: 'USER_CANCELLATION',
+        });
+        expect(failed!.status).toBe('Failed');
+      }
+      const { bookingId } = await paidBooking();
+      const next = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        amount: 100,
+        reason: 'USER_CANCELLATION',
+      });
+      expect(next!.status).toBe('Pending');
+    });
+
     it('refuses a booking that was never paid, or more than was paid', async () => {
       const { bookingId: unpaid } = await startedPayment();
       await expect(

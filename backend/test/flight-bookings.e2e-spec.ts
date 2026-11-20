@@ -153,6 +153,25 @@ describe('Flight bookings', () => {
       .expect(404);
   });
 
+  it('returns 400 for an invalid booking id', async () => {
+    await ctx
+      .http()
+      .get('/api/flight-bookings/abc')
+      .set('Cookie', userCookie)
+      .expect(400);
+    await ctx
+      .http()
+      .post('/api/flight-bookings/abc/cancel')
+      .set('Cookie', userCookie)
+      .send({ confirm: true })
+      .expect(400);
+    await ctx
+      .http()
+      .get('/api/flight-bookings/abc/e-ticket')
+      .set('Cookie', userCookie)
+      .expect(400);
+  });
+
   it('allows only registered users (USER role) to book or list', async () => {
     const flight = await createFlight('BK-ROLE', 3);
     for (const cookie of [adminCookie, moderatorCookie]) {
