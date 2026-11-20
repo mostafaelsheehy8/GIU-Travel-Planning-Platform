@@ -1493,6 +1493,29 @@ How the output was used:
   before the pull request.
 ================================================
 Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (Bonus, Member 7)
+
+Prompt:
+Asked Claude Code to build the read-only provider Baraa asked for, so
+ITN-27 can link a user's booked flights to itinerary days, in the same
+shape as Mohamed's hotel provider, with the round-trip rules we agreed.
+
+How the output was used:
+- Added FLIGHT_BOOKINGS_FOR_ITINERARY (ItineraryBookingsService) to
+  FlightBookingsModule with findLinkable and findLinkableMany.
+- A round trip is one trip from either leg's id, with the outbound id,
+  both flight numbers, the whole amount and both local dates
+  (departureLocalDate, returnLocalDate) taken from the flights' current
+  times, so they follow a reschedule.
+- Unit tests on a real database: one-way, round trip from either leg,
+  rescheduled flights, every status, missing/foreign/invalid ids, and
+  each trip once in findLinkableMany.
+- Recorded the contract in API-CONTRACTS.md. I reviewed the code and ran
+  all the checks before the pull request.
+================================================
+Date: 2026-11-20
 Student: Mostafa Ayman (Member 4)
 Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: BON-02 (bonus)
