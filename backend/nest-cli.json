@@ -5,6 +5,7 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "webpack": false,
+    "assets": [{ "include": "itineraries/fonts/**/*", "watchAssets": true }],
     "plugins": [
       {
         "name": "@nestjs/swagger",

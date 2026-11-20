@@ -614,6 +614,32 @@ How the output was used:
 - I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
   changes and made the commit myself.
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (bonus, Member 5's side for Member 7)
+
+Prompt:
+Asked Claude Code to draft the contract Member 7 needs from my module
+for ITN-27 (linking booked hotels to itinerary days and the budget),
+then, after Baraa replied, to build exactly what he asked for with
+tests.
+
+How the output was used:
+- Agreed with Baraa: only Confirmed and Completed stays can be linked
+  (he checks that), he reads the status again each time so a cancelled
+  stay drops out of the budget, and no list method is needed (the app
+  uses HTL-20).
+- Added the HOTEL_BOOKINGS_FOR_ITINERARY token with findLinkable and,
+  at his request, findLinkableMany (one query for the budget summary).
+  Both return the stay whatever its status, and only the user's own.
+- Unit tests on a real database (statuses, other users, invalid ids,
+  one query for many), and an e2e test that the token works in the real
+  app on a paid booking. Recorded it in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)
@@ -1167,6 +1193,35 @@ How the output was used:
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
 Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12(a), FLT-06 (Milestone 1 audit fixes)
+
+Prompt:
+Asked Claude Code to fix two items from Baraa's M1 audit on a new branch
+fix/flights-search-return-date from develop: (1) SearchFlightsDto accepted a
+returnDate before date; add a validator like infantsNotMoreThanAdults so it
+returns 400 with the shared error shape, same day allowed; (2) remove the 501
+still listed on flight cancel in Swagger if it was on my route, or tell me
+if it was on Ali's. Plan first, flights files and tests only, unit and e2e
+tests, then typecheck, lint, prettier, npm test and npm run test:e2e. No
+commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added the ReturnDateNotBeforeDate validator to SearchFlightsDto: a
+  returnDate before date gives 400 "returnDate cannot be before date", the
+  same day is allowed, and an invalid date only gets its format message.
+  Checked with Ali's ownership of the rule first and told him.
+- The 501 was not on my POST /api/flights/:id/cancel. It was on Ali's
+  booking cancel route and Mostafa already removed it in f0969e5, so no
+  change; my Swagger test already checks the cancel responses.
+- Added unit tests and e2e tests (before date 400, same day 200, no
+  returnDate 200) and updated FLIGHTS-DESIGN.md.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
+================================================
+Date: 2026-11-20
 Student: Ali Issa (Member 3)
 Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, FLT-05, PAY-02, PAY-03, ACC-17
@@ -1256,6 +1311,85 @@ How the output was used:
   Member 5 shows Completed stays as Booked (agreed 2026-11-20).
 - Updated the open items in HOTELS-DESIGN.md (search is done).
 - I reviewed the document and made the commit myself.
+================================================
+
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-05, FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, PAY-02, PAY-03
+
+Prompt:
+Asked Claude Code to update API-CONTRACTS.md after my audit PR (#65)
+and Kareem's sync PR (#70): record the flight-booking decisions and
+remove the section 9 rows they fixed.
+
+How the output was used:
+- Added the Member 3 audit decisions to the 2026-11-20 team decisions:
+  the cancellation quote, the cancel response and refund retry, live
+  times and syncFlightSchedule, the Completed job, one history entry
+  per round trip, the new response fields, the round-trip checks, both
+  airlines' policies and the double-payment rule.
+- Updated the round-trip refund row to use paidBookingId and added the
+  quote route to the invalid-id row.
+- Removed the fixed flight rows from section 9; the unpaid-booking
+  Stripe item stays until Member 6's fix lands.
+- I checked every statement against the merged code before the pull
+  request.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5, with seven read-only review agents)
+Related Requirement: Milestone 1 audit of all 104 mandatory and 11 bonus requirements
+
+Prompt:
+Asked Claude Code to pull the latest develop and main, check every
+requirement of every member against the workbook, its edge cases and
+its tests without changing anything, split the work across agents, and
+check submission readiness and the bonus requirements. Then asked for a
+PDF report and a WhatsApp message for the team.
+
+How the output was used:
+- Seven read-only agents each reviewed one area (accounts, flights,
+  hotels, payments and general rules, blog and moderation, itineraries,
+  and the specification and bonus). Claude ran the full test suites
+  itself and checked every high-severity finding in the code before
+  reporting it.
+- Result: no missing requirements; 12 partly done, most in flight
+  bookings; 5 serious problems (round-trip refunds, the refund index,
+  no refund preview, flight times not copied to bookings, flight
+  bookings never Completed); none of the bonus requirements done.
+- I sent the PDF report to the team. The owners fixed the items in
+  PRs #56, #58, #62, #63, #65 and #66, and the team split the bonus
+  requirements by module.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-28 (Bonus); API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to plan ITN-27 and ITN-28, with a traceability table
+and the open points as questions with a recommendation, then to build
+ITN-28 in small commits on a new branch, checking the latest develop and
+the open pull requests first.
+
+How the output was used:
+- I agreed to all 13 recommended answers. ITN-28 is owner only, has
+  no images, is still produced when exchange rates are down, and is
+  named after the title. Arabic is a known limitation.
+- The content of the PDF is built by a pure function with unit tests,
+  then drawn with pdfkit, which the project already used for e-tickets.
+- I chose to embed Noto Sans so accented Latin, Greek and Cyrillic
+  print correctly. Claude checked the font's characters, found it has
+  no Arabic and no "≈", and replaced unsupported characters with "?".
+- The shared nest-cli.json copies the fonts into dist; I told the team
+  lead first, and Claude checked a real build.
+- Claude made a sample PDF from the real code so I could check the
+  layout. One e2e test failed because it used the wrong placeholder
+  currency; the test was fixed, not the code.
+- For ITN-27, I agreed the hotel provider with Member 5 (Mohamed),
+  who built it in his module.
+- I ran the tests, reviewed the changes and made every commit myself.
 ================================================
 Date: 2026-11-20
 Student: Kareem Hany (Member 2)
