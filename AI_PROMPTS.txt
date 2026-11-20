@@ -1421,3 +1421,30 @@ How the output was used:
 - Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
   passed) and committed the changes myself.
 ================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5, with two read-only review agents)
+Related Requirement: ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26 (audit fixes)
+
+Prompt:
+Asked Claude Code to re-check every item of the Milestone 1 audit
+report against the latest develop, say what each member had fixed, and
+recommend whether to fix my own items. Then asked it to fix all of mine
+on a separate branch.
+
+How the output was used:
+- The re-check found most items fixed by their owners. I sent the open
+  ones to the team, including the shared Swagger ?page fix.
+- Fixed my four items:
+  - Moving a day only saves if the days are unchanged, otherwise 409,
+    so a day added at the same moment is never lost. Editing a day
+    after a move also answers 409 instead of changing the wrong day.
+  - No day after 9999-12-31.
+  - Amounts are at most 100,000,000,000 in the smallest unit (I chose
+    the limit).
+  - A clearer ITN-26 message when the default return date is too early.
+- The race tests were run against the old code first, to check that
+  they fail without the fix. A date bug in the first version (text
+  comparison of "+010000-01-01") was caught by the e2e tests and fixed.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================

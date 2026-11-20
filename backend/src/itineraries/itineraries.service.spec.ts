@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { ConflictException, Global, Module } from '@nestjs/common';
 import {
   getConnectionToken,
   getModelToken,
@@ -20,7 +20,8 @@ import {
 import { UploadsService } from '../uploads/uploads.service';
 import { DELETED_USER_NAME } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
-import { AccountStatus } from '../users/user.enums';
+import { AuthenticatedUser } from '../auth/decorators';
+import { AccountStatus, Role } from '../users/user.enums';
 import { ItinerariesModule } from './itineraries.module';
 import { REFERENCE_LOOKUP } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
@@ -516,6 +517,106 @@ describe('ItinerariesService', () => {
 
       expect(unknown.total).toBe(0);
       expect(malformed.total).toBe(0);
+    });
+  });
+
+  describe('days changed by another request at the same time (ITN-05, ITN-08)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const asOwner = (ownerId: Types.ObjectId) =>
+      ({ id: ownerId.toString(), role: Role.USER }) as AuthenticatedUser;
+
+    /**
+     * Makes the next findById run `change` right after it has read the
+     * itinerary, as if another request changed it in that moment.
+     */
+    function changeAfterNextRead(change: () => Promise<unknown>) {
+      const realFindById = itineraries.findById.bind(itineraries);
+      jest.spyOn(itineraries, 'findById').mockImplementationOnce(((
+        id: string,
+      ) =>
+        realFindById(id).then(async (doc) => {
+          await change();
+          return doc;
+        })) as never);
+    }
+
+    const storedDays = async (id: Types.ObjectId) =>
+      (await itineraries.findById(id).lean())!.days.map((day) => ({
+        id: String(day._id),
+        notes: day.notes,
+      }));
+
+    it('a move answers 409 and keeps a day added meanwhile', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        days: [
+          { cityId: 'cairo', notes: 'a' },
+          { cityId: 'cairo', notes: 'b' },
+        ] as Itinerary['days'],
+      });
+      const [first, second] = itinerary.days.map((day) => String(day._id));
+      changeAfterNextRead(() =>
+        itineraries.updateOne(
+          { _id: itinerary._id },
+          { $push: { days: { cityId: 'cairo', notes: 'added' } } },
+        ),
+      );
+
+      await expect(
+        service.reorderDay(asOwner(owner._id), itinerary.id, {
+          dayId: first,
+          position: 2,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const days = await storedDays(itinerary._id);
+      expect(days.map((day) => day.notes)).toEqual(['a', 'b', 'added']);
+      expect(days.slice(0, 2).map((day) => day.id)).toEqual([first, second]);
+    });
+
+    it('an edit answers 409 instead of changing the wrong day after a move', async () => {
+      const owner = await createUser();
+      const user = asOwner(owner._id);
+      const itinerary = await createItinerary(owner._id, {
+        days: [
+          { cityId: 'cairo', notes: 'a' },
+          { cityId: 'cairo', notes: 'b' },
+        ] as Itinerary['days'],
+      });
+      const [first, second] = itinerary.days.map((day) => String(day._id));
+      changeAfterNextRead(() =>
+        service.reorderDay(user, itinerary.id, { dayId: second, position: 1 }),
+      );
+
+      await expect(
+        service.updateDay(user, itinerary.id, first, { notes: 'edited' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(await storedDays(itinerary._id)).toEqual([
+        { id: second, notes: 'b' },
+        { id: first, notes: 'a' },
+      ]);
+    });
+
+    it('a move with nothing changed meanwhile is saved', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        days: [
+          { cityId: 'cairo', notes: 'a' },
+          { cityId: 'cairo', notes: 'b' },
+        ] as Itinerary['days'],
+      });
+      const [first, second] = itinerary.days.map((day) => String(day._id));
+
+      const detail = await service.reorderDay(
+        asOwner(owner._id),
+        itinerary.id,
+        { dayId: first, position: 2 },
+      );
+
+      expect(detail.days.map((day) => day.id)).toEqual([second, first]);
+      expect(detail.days.map((day) => day.notes)).toEqual(['b', 'a']);
     });
   });
 });
