@@ -6,6 +6,7 @@ import { FlightBooking, FlightBookingSchema } from './flight-booking.schema';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingsController } from './flight-bookings.controller';
 import { EticketService } from './eticket.service';
+import { FlightBookingCompletionJob } from './flight-booking-completion.job';
 import {
   FlightAdminBookingsSource,
   FlightBookingActivitySource,
@@ -27,6 +28,8 @@ import { ReferenceDataModule } from '../reference-data/reference-data.module';
     PassengerValidationService,
     SeatInventoryService,
     EticketService,
+    // GEN-11, on Member 6's ScheduleModule.forRoot() in app.module.ts.
+    FlightBookingCompletionJob,
     FlightBookingActivitySource,
     FlightAdminBookingsSource,
     { provide: FLIGHT_PAYMENT_TARGET, useExisting: FlightBookingsService },

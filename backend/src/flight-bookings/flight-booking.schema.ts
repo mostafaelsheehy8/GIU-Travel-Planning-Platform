@@ -153,6 +153,29 @@ export class FlightBooking {
   @Prop({ type: [FlightBookingPolicySnapshotSchema], default: [] })
   policySnapshots!: FlightBookingPolicySnapshot[];
 
+  /**
+   * The booking id the payment was made under (PAY-01). A round trip has one
+   * payment for both legs, stored under whichever leg was paid, so its refund
+   * must go to that id. Set on every leg by confirmPaid.
+   */
+  @Prop({ type: String, default: null })
+  paidBookingId!: string | null;
+
+  /**
+   * FLT-26, FLT-06: the refund owed for the whole trip, in cents, the same on
+   * every leg of a round trip. Stored when the booking is cancelled so that a
+   * refund that failed can be sent again.
+   */
+  @Prop({ type: Number, default: null, min: 0 })
+  refundAmount!: number | null;
+
+  @Prop({ type: Number, default: null, min: 0, max: 100 })
+  refundPercent!: number | null;
+
+  /** True once the refund for refundAmount has been handed to payments. */
+  @Prop({ type: Boolean, default: false })
+  refundIssued!: boolean;
+
   createdAt!: Date;
   updatedAt!: Date;
 }
@@ -163,3 +186,5 @@ export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
 FlightBookingSchema.index({ userId: 1, datesStart: -1, _id: 1 });
 FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
 FlightBookingSchema.index({ 'segments.flightId': 1, status: 1 });
+// GEN-11: the completion job and cancellation retries look up by status.
+FlightBookingSchema.index({ status: 1, refundIssued: 1 });

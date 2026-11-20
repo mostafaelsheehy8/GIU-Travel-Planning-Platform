@@ -321,6 +321,25 @@ How the output was used:
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
 
+Date: 2026-11-18
+Student: Ali Issa
+Tool: Copilot SDK in VS Code
+Related Requirement: FLT-29
+
+Prompt:
+Implement FLT-29 airline-moderator booking listing and passenger CSV export
+in FlightBookingsService, remove the stale refund Swagger 501, add tests,
+and validate against the latest develop.
+
+How the output was used:
+- Added service-level airline booking rows, seat availability by cabin,
+  ownership enforcement, and escaped passenger CSV output.
+- Added focused unit tests for booking mapping and CSV escaping.
+- Removed the obsolete 501 Swagger error and ran lint, typecheck, Prettier,
+  and the focused service test suite.
+- The /api/flights controller routes remain with Kareem as the owning member.
+================================================
+
 ================================================
 Date: 2026-11-10
 Student: Mostafa Ayman (Member 4)
@@ -1146,6 +1165,46 @@ How the output was used:
   now Done, rows for ACC-02, ACC-07 and GEN-01-B; decisions recorded in
   API-CONTRACTS.md.
 - I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, FLT-05, PAY-02, PAY-03, ACC-17
+
+Prompt:
+Asked Claude Code to read my earlier Copilot session and the team
+documents, merge the latest develop, fix the Member 3 items from Baraa's
+Milestone 1 audit, crosscheck all my requirements against the workbook
+and the code, and add a method that syncs booking times when a flight is
+rescheduled.
+
+How the output was used:
+- Merged develop into my branch and resolved the conflicts in my own
+  files, keeping PR #58's fixes, PR #60's email-verification guard and
+  the ACC-12 hasLiveHold check.
+- Round trips: one refund for both legs against the leg that was paid
+  (paidBookingId); an airline cancellation no longer stops when one
+  refund fails, and a failed refund is retried.
+- FLT-26: added GET /api/flight-bookings/:id/cancellation-quote; cancel,
+  the quote, history and the e-ticket use the flight's live times.
+- GEN-11: added a job that moves Confirmed bookings to Completed once
+  their flights have Departed.
+- FLT-25, FLT-21, FLT-23: a round trip is one history entry; views,
+  the booking summary and the confirmation notification show flight
+  number, airports, local times, cabin class and the trip total.
+- FLT-12: the return flight must be the reverse route and leave after
+  the outbound lands. PAY-02/PAY-03: both airlines' policies and the
+  refund status on details.
+- The crosscheck found a double charge when both legs of a round trip
+  were paid separately; confirmPaid now claims the trip atomically and
+  the second payment is refunded. The e-ticket shows live times and the
+  total in dollars.
+- FLT-05: syncFlightSchedule(flightId) for Kareem to call after a time
+  change; agreed with him on the call and on logging a failure.
+- Tests: a real-database unit spec, age-boundary tests and e2e tests,
+  including 25 concurrent holds on a 20-seat cabin.
+- I reviewed the changes and ran lint, typecheck, build, unit and e2e
+  tests before the pull request.
 ================================================
 Date: 2026-11-20
 Student: Kareem Hany (Member 2)
