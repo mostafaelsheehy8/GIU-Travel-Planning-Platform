@@ -19,6 +19,7 @@ export const bookingsStub: BookingsPort = {
   }),
   listPassengersForFlight: async () => [],
   getConfirmedPassengerUserIds: async () => [],
+  syncFlightSchedule: async () => 0,
   cancelAllForFlight: async () => ({ cancelledCount: 0 }),
   seatsNeeded: ({ adults, children = 0 }) => adults + children,
 };

@@ -1,12 +1,19 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
+import {
+  FilterQuery,
+  isValidObjectId,
+  Error as MongooseError,
+  Model,
+  Types,
+} from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
@@ -31,6 +38,11 @@ import {
   NumberedDay,
   numberDays,
 } from './itinerary-days';
+import {
+  dateOfDay,
+  isAfterLastSupportedDate,
+  LAST_SUPPORTED_DATE,
+} from './itinerary-dates';
 import { fieldError } from './itinerary-errors';
 import {
   ItineraryDetail,
@@ -75,6 +87,28 @@ export const PUBLIC_VISIBLE: FilterQuery<Itinerary> = {
   visibility: ItineraryVisibility.PUBLIC,
   isHidden: false,
 };
+
+/** 409 when another request changed the days after this one read them. */
+const daysChanged = () =>
+  new ConflictException(
+    'The days were changed by another request; reload the itinerary and try again',
+  );
+
+/**
+ * Saves an edit of one day. Mongoose addresses the day by its position and
+ * checks the version, so if the days were reordered in the meantime the save
+ * fails instead of changing the wrong day; that failure becomes a 409.
+ */
+async function saveUnlessDaysChanged(
+  itinerary: ItineraryDocument,
+): Promise<void> {
+  try {
+    await itinerary.save();
+  } catch (error) {
+    if (error instanceof MongooseError.VersionError) throw daysChanged();
+    throw error;
+  }
+}
 
 @Injectable()
 export class ItinerariesService {
@@ -167,7 +201,16 @@ export class ItinerariesService {
       itinerary.countryCodes = dto.countryCodes;
     }
     if (dto.title !== undefined) itinerary.title = dto.title;
-    if (dto.startDate !== undefined) itinerary.startDate = dto.startDate;
+    if (dto.startDate !== undefined) {
+      const lastDay = dateOfDay(dto.startDate, itinerary.days.length);
+      if (itinerary.days.length > 0 && isAfterLastSupportedDate(lastDay)) {
+        throw fieldError(
+          'startDate',
+          `With ${itinerary.days.length} days, startDate would put the last day after ${LAST_SUPPORTED_DATE}`,
+        );
+      }
+      itinerary.startDate = dto.startDate;
+    }
     if (dto.visibility !== undefined) itinerary.visibility = dto.visibility;
     await itinerary.save();
     return this.toDetail(itinerary.toObject());
@@ -193,8 +236,18 @@ export class ItinerariesService {
     id: string,
     dto: CreateDayDto,
   ): Promise<ItineraryDetail> {
-    await this.findOwnedOrThrow(user, id);
+    const itinerary = await this.findOwnedOrThrow(user, id);
     await this.requireCity(dto.cityId);
+    // The new day is dated after the last one; it cannot pass the last date.
+    if (
+      isAfterLastSupportedDate(
+        dateOfDay(itinerary.startDate, itinerary.days.length + 1),
+      )
+    ) {
+      throw new BadRequestException(
+        `A day cannot be added: it would fall after ${LAST_SUPPORTED_DATE}`,
+      );
+    }
 
     const updated = await this.itineraries.findOneAndUpdate(
       { _id: id, [`days.${MAX_ITINERARY_DAYS - 1}`]: { $exists: false } },
@@ -232,7 +285,7 @@ export class ItinerariesService {
     if (dto.notes !== undefined) {
       day.notes = dto.notes === '' ? undefined : dto.notes;
     }
-    await itinerary.save();
+    await saveUnlessDaysChanged(itinerary);
     return this.toDetail(itinerary.toObject());
   }
 
@@ -274,12 +327,26 @@ export class ItinerariesService {
       );
     }
 
-    if (from !== dto.position - 1) {
-      const days = itinerary.days.map((day) => day.toObject());
-      itinerary.set('days', moveItem(days, from, dto.position - 1));
-      await itinerary.save();
-    }
-    return this.toDetail(itinerary.toObject());
+    if (from === dto.position - 1) return this.toDetail(itinerary.toObject());
+
+    // The new order is saved only if the days are still exactly as read, so
+    // a day added, deleted or moved by another request in the meantime is
+    // never overwritten: that request wins and this one answers 409. The
+    // version is bumped so an edit made on the old order fails too.
+    const days = itinerary.days.map((day) => day.toObject());
+    const unchanged = Object.fromEntries(
+      days.map((day, index) => [`days.${index}._id`, day._id]),
+    );
+    const updated = await this.itineraries.findOneAndUpdate(
+      { _id: id, days: { $size: dayCount }, ...unchanged },
+      {
+        $set: { days: moveItem(days, from, dto.position - 1) },
+        $inc: { __v: 1 },
+      },
+      { new: true },
+    );
+    if (!updated) throw daysChanged();
+    return this.toDetail(updated.toObject());
   }
 
   // ---------------------------------------------------------------------------

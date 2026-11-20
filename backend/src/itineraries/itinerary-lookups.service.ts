@@ -148,7 +148,10 @@ export class ItineraryLookupsService {
     if (returnDate !== undefined && returnDate < departureDate) {
       throw fieldError(
         'returnDate',
-        `returnDate (${returnDate}) cannot be before departureDate (${departureDate})`,
+        query.returnDate !== undefined
+          ? `returnDate (${returnDate}) cannot be before departureDate (${departureDate})`
+          : // The user did not send it, so say where the date came from.
+            `No returnDate was sent, so the return date is the itinerary's last day (${returnDate}), which is before departureDate (${departureDate}); send a returnDate`,
       );
     }
     const infants = query.infants ?? 0;
