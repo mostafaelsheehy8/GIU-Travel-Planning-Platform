@@ -450,6 +450,19 @@ Built by Ali Issa (Member 3) on 2026-11-20, including the payments and refunds p
 | `PaymentTarget` gains optional `getChangePayable(changeId)` (a `Payable` plus `bookingId` and `changeOf`) and `confirmChangePaid(changeId, paymentId)`; hotels leave them out. `IssueRefundInput` gains optional `changeId`; `RefundReason` gains `FLIGHT_CHANGE`; `NotificationType` gains `BOOKING_CHANGED`. | Member 6 | Members 3, 5 |
 | Refunds draw on every successful payment of a booking (its own and its change payments), each limited to what is left after earlier refunds. A refund larger than one payment is split, the booking's own payment first; each extra part is recorded under that payment's change id, so there is still one refund per id. A `FLIGHT_CHANGE` refund comes from a single payment. | Member 6 | Member 3 |
 
+**Member 3: seats in flight bookings (FLT-28, bonus)**
+
+Ali Issa (Member 3)'s side of Kareem's seat selection (FLIGHTS-DESIGN.md section 10, PR #73), built on 2026-11-20 against his `BOOKING_SEATS` port.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `POST /api/flight-bookings`: each segment may list `seats: [{ passenger, seat }]`, `passenger` being the 0-based position in `passengers`. Optional: any, some or no adults and children may have a seat; infants never do; each passenger and seat at most once (400). The seats are reserved right after the counter hold; a taken seat is 409, and the counters and any seats already reserved (the first leg of a round trip too) are released. | Member 3 | Member 2 |
+| Each segment stores `seatAssignments: [{ passengerId, seat }]`, shown in booking views and on the e-ticket. | Member 3 | |
+| `confirmPaid` books the seats (`confirmSeats`) with the counters. Every place that releases counters also releases the seats (`releaseSeats`): hold expiry, a cancelled pending booking, user cancellation and the airline cancelling a flight. A release that fails leaves `seatsReleased` false and the completion job retries it, so a seat is never left held by a dead booking (closes the gap in FLIGHTS-DESIGN 10.9). | Member 3 | Member 2 |
+| `PATCH /api/flight-bookings/:id/seat { seats: [{ passengerId, seat }] }` sets one leg's seats to that list (empty removes them), while the hold is live or on a Confirmed booking before departure. The new seats are reserved first, so a taken seat (409) leaves the old ones; a Confirmed booking's new seats are booked at once; seats no longer used are freed. Swapping two passengers' seats only changes who sits where. | Member 3 | Member 2 |
+| FLT-27 with FLT-28: when a flight change is applied (at once, or after its difference is paid), the leg's seats on the old flight are freed and its `seatAssignments` emptied, since the new flight has its own seat map; the user picks new seats with `PATCH /seat`. A change still waiting for payment keeps the old seats. The change records `oldSeats` and `oldSeatsReleased`; a failed release is retried by the completion job. | Member 3 | Member 2 |
+
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.

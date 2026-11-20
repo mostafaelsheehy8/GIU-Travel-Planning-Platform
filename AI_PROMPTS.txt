@@ -1580,3 +1580,27 @@ How the output was used:
 - Recorded the decisions in API-CONTRACTS.md. I reviewed the code and
   ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (Bonus, with Member 2)
+
+Prompt:
+Asked Claude Code to build my side of Kareem's seat selection on top of
+his PR #73 (BOOKING_SEATS port), before it is merged into develop.
+
+How the output was used:
+- Bookings take optional seats per segment, by passenger position; the
+  counts are checked (adults and children only, each once), the seats
+  are reserved after the counter hold and rolled back on any failure,
+  including the first leg of a round trip.
+- Seats are booked on payment and released wherever counters are
+  (expiry, cancellations, airline cancellation); failed releases are
+  retried by the completion job.
+- PATCH /api/flight-bookings/:id/seat changes or swaps seats, reserving
+  the new ones first so a taken seat changes nothing.
+- Seats show in booking views and on the e-ticket.
+- Tests on a real database with Kareem's FlightSeatsService, plus an e2e
+  test through his public seat map. Recorded in API-CONTRACTS.md. I
+  reviewed the code and ran all the checks before the pull request.
+================================================

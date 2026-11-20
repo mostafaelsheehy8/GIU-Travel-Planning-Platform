@@ -31,6 +31,8 @@ import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingQueryDto } from './flight-booking-query.dto';
 import { BookingConfirmationDto } from './booking-confirmation.dto';
 import { CreateFlightBookingDto } from './create-flight-booking.dto';
+import { ChangeSeatsDto, SeatChangeResultDto } from './change-seats.dto';
+import { FlightBookingSeatsService } from './flight-booking-seats.service';
 import {
   ChangeFlightDto,
   ChangeQuoteQueryDto,
@@ -61,6 +63,7 @@ export class FlightBookingsController {
     private readonly bookings: FlightBookingsService,
     private readonly etickets: EticketService,
     private readonly changes: FlightBookingChangesService,
+    private readonly seats: FlightBookingSeatsService,
   ) {}
 
   @Get()
@@ -97,7 +100,10 @@ export class FlightBookingsController {
       'times, cabin class, passengers, baggage and total. A round trip (two ' +
       'segments) must fly the reverse route and leave after the outbound ' +
       'flight lands; it returns its two legs, each with tripTotalAmount ' +
-      'for both. Pay through the payments API before the hold expires.',
+      'for both. Pay through the payments API before the hold expires. ' +
+      'FLT-28 (bonus): each segment may list `seats` as { passenger, seat }, ' +
+      'by the passenger position (adults and children only); they are held ' +
+      'with the booking, or 409 if one is taken.',
   })
   @ApiCreatedResponse({
     description:
@@ -181,6 +187,33 @@ export class FlightBookingsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.changes.request(id, user.id, dto.flightId);
+  }
+
+  @Patch(':id/seat')
+  @ApiOperation({
+    summary: 'Choose or change my seats on a flight (FLT-28, bonus)',
+    description:
+      'Sets the seats of one leg (the :id) to this list; an empty list ' +
+      'removes them. One seat per adult or child, none for infants; labels ' +
+      'come from GET /api/flights/:id/seats. Allowed while the hold is live ' +
+      'or on a Confirmed booking before departure. The new seats are ' +
+      'reserved first, so if one is taken nothing changes; on a Confirmed ' +
+      'booking they are booked at once, and seats no longer used are freed.',
+  })
+  @ApiOkResponse({ type: SeatChangeResultDto })
+  @ApiErrors({
+    400: 'Invalid id or body, an infant, a passenger or seat twice, or a label outside the cabin',
+    401: NOT_LOGGED_IN,
+    403: NOT_A_USER,
+    404: 'Flight booking, flight or cabin not found',
+    409: 'Not held or Confirmed, the flight has departed, or a seat is taken',
+  })
+  changeSeats(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: ChangeSeatsDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.seats.change(id, user.id, dto.seats);
   }
 
   @Get(':id/cancellation-quote')
