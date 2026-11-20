@@ -1492,3 +1492,29 @@ How the output was used:
 - Told Ahmed first, since pagination.ts is his file. I ran all the checks
   before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-03, GEN-11
+
+Prompt:
+Asked Claude Code to fix the two payment items from Baraa's audit that
+Ahmed and I agreed on, both his side and mine: cancel a Stripe payment
+left open on a booking that no longer awaits it, and refund a duplicate
+round-trip payment with its own reason instead of HOLD_EXPIRED.
+
+How the output was used:
+- Hold-expiry worker: after expiring holds, cancels any Pending or
+  Failed payment whose booking is no longer Pending Payment with a live
+  hold (cancelled while unpaid, Confirmed by another payment, or gone).
+  FLT-27 change payments are left to their own expiry.
+- ConfirmResult gains paid_by_other_payment and RefundReason gains
+  DUPLICATE_PAYMENT; the webhook refunds it in full and still never
+  refunds already_confirmed, so a resent event cannot refund a real
+  payment. My confirmPaid returns it for the other leg's payment.
+- Tests: the double-payment race, the webhook mapping, a resent event,
+  and the worker cancelling stale payments but not a live one.
+- Updated API-CONTRACTS.md and removed the last flight row from the
+  known-limitations section. I reviewed the code and ran all the checks
+  before the pull request.
+================================================
