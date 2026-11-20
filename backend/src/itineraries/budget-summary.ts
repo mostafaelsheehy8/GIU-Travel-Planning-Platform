@@ -8,7 +8,9 @@ import {
   CurrencyTotalsView,
   TransportCostView,
 } from './budget.views';
+import { BookingLinkView } from './booking-link.views';
 import { CityGroup, NumberedDay } from './itinerary-days';
+import { LinkedBookingType } from './schemas/booking-link.schema';
 import { BudgetCategory } from './schemas/budget-entry.schema';
 
 type SummaryCategory = keyof CategoryTotalsView;
@@ -68,17 +70,39 @@ export interface BudgetSummaryInput {
   activities: ActivityView[];
   budgetEntries: BudgetEntryView[];
   transportCosts: TransportCostView[];
+  /** ITN-27: linked bookings; only for the owner (never in the public view). */
+  bookings?: BookingLinkView[];
 }
+
+/** ITN-27 (team decision): where a linked booking is counted. */
+const BOOKING_CATEGORY: Record<LinkedBookingType, SummaryCategory> = {
+  hotel: 'accommodation',
+  flight: 'intercityTransport',
+};
 
 /**
  * ITN-14: everything that counts towards the totals: the budget entries, the
  * activity costs (counted under Activities) and the transport costs (their
- * own intercity line). Anything whose day is not one of the itinerary's days
- * is left out.
+ * own intercity line). ITN-27: linked bookings that count (Confirmed or
+ * Completed) are added at what was paid, a hotel stay under Accommodation and
+ * a flight trip under Intercity transport. Anything whose day is not one of
+ * the itinerary's days is left out.
  */
 export function collectBudgetLines(input: BudgetSummaryInput): BudgetLine[] {
   const dayIds = new Set(input.days.map((day) => day.id));
   return [
+    ...(input.bookings ?? []).flatMap((booking) =>
+      booking.counted && booking.amount
+        ? [
+            {
+              dayId: booking.dayId,
+              category: BOOKING_CATEGORY[booking.type],
+              amount: booking.amount.amount,
+              currency: booking.amount.currency,
+            },
+          ]
+        : [],
+    ),
     ...input.budgetEntries.map((entry) => ({
       dayId: entry.dayId,
       category: ENTRY_CATEGORY[entry.category],
@@ -192,6 +216,9 @@ export function buildBudgetSummary(
       cityId: day.cityId,
       budgetEntries: entries.get(day.id) ?? [],
       transportCosts: transport.get(day.id) ?? [],
+      bookings: (input.bookings ?? []).filter(
+        (booking) => booking.dayId === day.id,
+      ),
       totals: totalsByCurrency(ofDays(lines, [day.id])),
       converted: converted && singleCurrencyTotals(ofDays(converted, [day.id])),
     })),

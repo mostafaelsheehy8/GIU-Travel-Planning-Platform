@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Model } from 'mongoose';
 import type { BookingType } from '../integration/integration.ports';
+import type { Payable } from '../integration/payment.ports';
 import { BOOKING_TYPE_LIST, PaymentTargets } from './payment-targets';
 import { Payment } from './schemas/payment.schema';
 import { STRIPE_GATEWAY, StripeGateway } from './stripe.gateway';
@@ -52,6 +53,45 @@ export class HoldExpiryWorker {
       }
       for (const bookingId of expired) {
         if (await this.cancelPayment(type, bookingId)) cancelled += 1;
+      }
+    }
+    return cancelled + (await this.cancelStalePayments(now));
+  }
+
+  /**
+   * PAY-01: cancels any payment still open on a booking that no longer awaits
+   * it, so it cannot be charged: a pending booking the user cancelled (it is
+   * Expired at once, without passing through expireHolds), a trip already
+   * Confirmed by another payment, or a booking that no longer exists. A
+   * booking whose hold is still running is left alone. Change payments
+   * (FLT-27, stored under a change id with `changeOf`) expire through
+   * expireHolds instead.
+   */
+  private async cancelStalePayments(now: Date): Promise<number> {
+    const open = await this.payments.find({
+      status: { $in: ['Pending', 'Failed'] },
+      changeOf: { $exists: false },
+    } as Record<string, unknown>);
+    let cancelled = 0;
+    for (const payment of open) {
+      const target = this.targets.find(payment.bookingType);
+      if (!target) continue;
+      const bookingId = payment.bookingId.toString();
+      let booking: Payable | null;
+      try {
+        booking = await target.getPayable(bookingId);
+      } catch (error) {
+        this.logger.error(
+          `Checking ${payment.bookingType} ${bookingId} failed: ${(error as Error).message}`,
+        );
+        continue;
+      }
+      const awaitingPayment =
+        booking?.status === 'Pending Payment' &&
+        new Date(booking.holdExpiresAt).getTime() > now.getTime();
+      if (awaitingPayment) continue;
+      if (await this.cancelPayment(payment.bookingType, bookingId)) {
+        cancelled += 1;
       }
     }
     return cancelled;

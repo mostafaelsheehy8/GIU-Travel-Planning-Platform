@@ -1,10 +1,18 @@
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { Connection } from 'mongoose';
+import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
+import {
+  FLIGHT_BOOKINGS_FOR_ITINERARY,
+  LinkableFlightTrip,
+} from '../../src/flight-bookings/itinerary-bookings.port';
+import {
+  HOTEL_BOOKINGS_FOR_ITINERARY,
+  LinkableHotelStay,
+} from '../../src/hotel-bookings/itinerary-bookings.port';
 import {
   ADMIN_BOOKINGS,
   AUDIT_LOG,
@@ -94,8 +102,107 @@ export const TEST_RATES: Record<string, number> = {
   SAR: 3.75,
 };
 
+/**
+ * Stands in for Members 3 and 5's read-only booking access (ITN-27): each
+ * test adds the bookings it needs. Both behave like the real providers: the
+ * owner's booking whatever its status, null or left out otherwise, and a
+ * flight trip found from either of its leg ids.
+ */
+export function createBookingFakes() {
+  const stays = new Map<string, { userId: string; stay: LinkableHotelStay }>();
+  const trips: {
+    userId: string;
+    legIds: string[];
+    trip: LinkableFlightTrip;
+  }[] = [];
+  const tripOf = (userId: string, id: string) =>
+    trips.find((t) => t.userId === userId && t.legIds.includes(id))?.trip;
+  const stayOf = (userId: string, id: string) => {
+    const found = stays.get(id);
+    return found && found.userId === userId ? found.stay : undefined;
+  };
+  const isTrip = (t: LinkableFlightTrip | undefined): t is LinkableFlightTrip =>
+    t !== undefined;
+  const isStay = (s: LinkableHotelStay | undefined): s is LinkableHotelStay =>
+    s !== undefined;
+
+  return {
+    /** A hotel stay of `userId`; Confirmed and USD unless given. */
+    addStay(userId: string, stay: Partial<LinkableHotelStay> & { id: string }) {
+      const full: LinkableHotelStay = {
+        reference: 'HTL-000001',
+        hotelId: new Types.ObjectId().toString(),
+        hotelName: 'Nile View',
+        checkIn: '2026-12-30',
+        checkOut: '2027-01-01',
+        totalAmount: 24000,
+        currency: 'USD',
+        status: 'Confirmed',
+        ...stay,
+      };
+      stays.set(stay.id, { userId, stay: full });
+      return full;
+    },
+    /** A flight trip of `userId`; its legs default to the trip id alone. */
+    addTrip(
+      userId: string,
+      trip: Partial<LinkableFlightTrip> & { id: string },
+      legIds: string[] = [trip.id],
+    ) {
+      const full: LinkableFlightTrip = {
+        reference: 'FLT-000001',
+        flightNumbers: ['MS777'],
+        departureLocalDate: '2026-12-30',
+        returnLocalDate: null,
+        totalAmount: 50000,
+        currency: 'USD',
+        status: 'Confirmed',
+        ...trip,
+      };
+      trips.push({ userId, legIds, trip: full });
+      return full;
+    },
+    /** Changes a stored booking, as a cancellation or reschedule would. */
+    updateStay(id: string, change: Partial<LinkableHotelStay>) {
+      const found = stays.get(id);
+      if (found) Object.assign(found.stay, change);
+    },
+    updateTrip(id: string, change: Partial<LinkableFlightTrip>) {
+      const found = trips.find((t) => t.trip.id === id);
+      if (found) Object.assign(found.trip, change);
+    },
+    hotelStays: {
+      findLinkable: jest.fn(
+        async (userId: string, id: string): Promise<LinkableHotelStay | null> =>
+          stayOf(userId, id) ?? null,
+      ),
+      findLinkableMany: jest.fn(
+        async (userId: string, ids: string[]): Promise<LinkableHotelStay[]> =>
+          [...new Set(ids)].map((id) => stayOf(userId, id)).filter(isStay),
+      ),
+    },
+    flightTrips: {
+      findLinkable: jest.fn(
+        async (
+          userId: string,
+          id: string,
+        ): Promise<LinkableFlightTrip | null> => tripOf(userId, id) ?? null,
+      ),
+      findLinkableMany: jest.fn(
+        async (
+          userId: string,
+          ids: string[],
+        ): Promise<LinkableFlightTrip[]> => [
+          ...new Set(ids.map((id) => tripOf(userId, id)).filter(isTrip)),
+        ],
+      ),
+    },
+  };
+}
+
 export function createItineraryFakes() {
   return {
+    bookings: createBookingFakes(),
     reference: {
       findCountry: jest.fn(
         async (code: string): Promise<CountryRef | null> =>
@@ -190,6 +297,10 @@ export async function createItinerariesTestContext(): Promise<ItinerariesTestCon
     .useValue(itineraryFakes.flights)
     .overrideProvider(HotelSearchService)
     .useValue(itineraryFakes.hotels)
+    .overrideProvider(HOTEL_BOOKINGS_FOR_ITINERARY)
+    .useValue(itineraryFakes.bookings.hotelStays)
+    .overrideProvider(FLIGHT_BOOKINGS_FOR_ITINERARY)
+    .useValue(itineraryFakes.bookings.flightTrips)
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: false, rawBody: true });

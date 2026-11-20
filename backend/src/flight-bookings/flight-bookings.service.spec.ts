@@ -334,8 +334,11 @@ describe('FlightBookingsService (real database)', () => {
         service.confirmPaid(returnId, 'pay-ret'),
       ]);
 
-      // Exactly one confirms; the other is not payable, so payments refunds it.
-      expect([first, second].sort()).toEqual(['confirmed', 'not_payable']);
+      // Exactly one confirms; the other is a duplicate that payments refunds.
+      expect([first, second].sort()).toEqual([
+        'confirmed',
+        'paid_by_other_payment',
+      ]);
       const winner = first === 'confirmed' ? outboundId : returnId;
       const loser = winner === outboundId ? returnId : outboundId;
       const legs = await bookings.find({
@@ -349,11 +352,14 @@ describe('FlightBookingsService (real database)', () => {
         seatsBooked: 1,
       });
 
-      // Webhook retries: the winner is already confirmed, the loser stays refused.
+      // Webhook resends: the winner is already confirmed (never refunded),
+      // the loser stays a duplicate.
       expect(await service.confirmPaid(winner, 'pay')).toBe(
         'already_confirmed',
       );
-      expect(await service.confirmPaid(loser, 'pay')).toBe('not_payable');
+      expect(await service.confirmPaid(loser, 'pay')).toBe(
+        'paid_by_other_payment',
+      );
     });
 
     it('expires an unpaid hold and releases its seats', async () => {

@@ -1,3 +1,4 @@
+import { BookingLinkView } from './booking-link.views';
 import {
   BudgetSummaryView,
   CategoryTotalsView,
@@ -123,6 +124,7 @@ export function buildItineraryPdf(
   const { detail, budget, names, today } = input;
   const cityName = (cityId: string) => names.citiesOfDays([{ cityId }])[0].name;
   const budgetDays = new Map(budget.days.map((day) => [day.dayId, day]));
+  const allBookings = budget.days.flatMap((day) => day.bookings);
 
   return {
     fileName: pdfFileName(detail.title),
@@ -150,6 +152,16 @@ export function buildItineraryPdf(
             label: `${MODE_LABELS[cost.mode]} from ${cityName(cost.fromCityId)} to ${cityName(cost.toCityId)}`,
             value: formatMoney(cost.amount, cost.currency),
           })),
+          ...(totals?.bookings ?? []).map(bookingLine),
+          // ITN-27: a note on the day of a round trip's return flight; the
+          // trip is counted once, on the day it is linked to.
+          ...allBookings
+            .filter((link) => link.flight?.returnDayNumber === day.dayNumber)
+            .map((link) => ({
+              label:
+                `Return flight ${link.flight!.flightNumbers.at(-1) ?? ''}`.trim(),
+              value: `Counted on day ${link.dayNumber}`,
+            })),
         ],
         total: totals
           ? withConverted(
@@ -178,6 +190,25 @@ export function buildItineraryPdf(
     }),
     budget: budgetSection(budget),
     footer: `Exported on ${formatDate(today)} from GIU Travel`,
+  };
+}
+
+/**
+ * ITN-27: one linked booking as a cost line. One that no longer counts says
+ * why instead of an amount being added.
+ */
+function bookingLine(link: BookingLinkView): PdfLine {
+  const reference = link.reference ? ` (${link.reference})` : '';
+  const label = link.hotel
+    ? `Hotel: ${link.hotel.hotelName}${reference}`
+    : link.flight
+      ? `Flight ${link.flight.flightNumbers.join(', ')}${reference}`
+      : `Booked ${link.type} (no longer available)`;
+  if (!link.amount) return { label, value: 'Not counted' };
+  const amount = formatMoney(link.amount.amount, link.amount.currency);
+  return {
+    label,
+    value: link.counted ? amount : `${amount}, ${link.status}, not counted`,
   };
 }
 
