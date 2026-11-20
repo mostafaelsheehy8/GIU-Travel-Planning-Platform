@@ -228,6 +228,90 @@ describe('HotelReviewsService (HTL-23, HTL-24, GEN-10)', () => {
       },
     );
 
+    describe('before the daily job has run (HTL-23, Member 5: complete on review)', () => {
+      // 2026-11-20 at 00:02 in Cairo: after midnight, before the 00:05 job.
+      const NOW = new Date('2026-11-19T22:02:00Z');
+
+      it('accepts a review for a Confirmed stay whose check-out has passed, and completes it', async () => {
+        const user = await createUser();
+        const reservationId = await stay(user, {
+          status: 'Confirmed',
+          checkIn: '2026-11-16',
+          checkOut: '2026-11-19',
+        });
+
+        const review = await service.create(
+          user,
+          reservationId,
+          { rating: 5 },
+          NOW,
+        );
+
+        expect(review.rating).toBe(5);
+        expect(
+          (await reservations.findById(reservationId).lean())?.status,
+        ).toBe('Completed');
+      });
+
+      it.each([
+        ['ending today', '2026-11-18', '2026-11-20'],
+        ['still in progress', '2026-11-19', '2026-11-22'],
+        ['not started', '2026-12-01', '2026-12-03'],
+      ])(
+        'still refuses a Confirmed stay %s (409), leaving it Confirmed',
+        async (_label, checkIn, checkOut) => {
+          const user = await createUser();
+          const reservationId = await stay(user, {
+            status: 'Confirmed',
+            checkIn,
+            checkOut,
+          });
+
+          const error = await failure(
+            service.create(user, reservationId, { rating: 4 }, NOW),
+          );
+
+          expect(error).toBeInstanceOf(ConflictException);
+          expect(
+            (await reservations.findById(reservationId).lean())?.status,
+          ).toBe('Confirmed');
+        },
+      );
+
+      it('still refuses a Cancelled stay whose check-out has passed', async () => {
+        const user = await createUser();
+        const reservationId = await stay(user, {
+          status: 'Cancelled',
+          checkIn: '2026-11-16',
+          checkOut: '2026-11-19',
+        });
+
+        await expect(
+          service.create(user, reservationId, { rating: 4 }, NOW),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(
+          (await reservations.findById(reservationId).lean())?.status,
+        ).toBe('Cancelled');
+      });
+
+      it('keeps one review per stay when two arrive together', async () => {
+        const user = await createUser();
+        const reservationId = await stay(user, {
+          status: 'Confirmed',
+          checkIn: '2026-11-16',
+          checkOut: '2026-11-19',
+        });
+
+        const results = await Promise.allSettled([
+          service.create(user, reservationId, { rating: 5 }, NOW),
+          service.create(user, reservationId, { rating: 3 }, NOW),
+        ]);
+
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await reviews.countDocuments({ reservationId })).toBe(1);
+      });
+    });
+
     it("refuses another user's reservation (404)", async () => {
       const owner = await createUser();
       const stranger = await createUser();

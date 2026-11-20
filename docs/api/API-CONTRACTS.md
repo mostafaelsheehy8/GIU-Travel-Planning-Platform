@@ -634,7 +634,7 @@ The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `
 2. Each room's name, type, beds and price per night, and the hotel's policy (tiers and check-in/out times), are copied into the reservation. Later changes to the hotel don't affect it.
 3. Member 6's payments call `confirmPaid` (Confirmed, `HTL-XXXXXX` reference, `BOOKING_CONFIRMED`) or `expireHolds` (Expired, rooms released).
 4. A user cancels a Confirmed reservation as a whole before its check-in date: Cancelled, rooms released, refund through `REFUNDS`, `BOOKING_CANCELLED`.
-5. A daily job at 00:05 Africa/Cairo makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed.
+5. A daily job at 00:05 Africa/Cairo, and once when the app starts, makes Confirmed stays Completed from the day after check-out. Only a Completed stay can be reviewed; a review posted for a stay whose check-out has passed completes it first, so it never waits for the job.
 
 **What Member 5 provides** (all exported by `HotelBookingsModule`)
 
@@ -657,7 +657,7 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 |---|---|---|
 | Children (ages 0-17) count toward a room's maximum occupancy. Every room needs at least one guest, and a reservation at least one adult. | HTL-16 | |
 | A Confirmed stay stays in Upcoming while it is in progress, including on the check-out day. | HTL-20 | |
-| A stay becomes Completed from the day after its check-out date. | HTL-23 | |
+| A stay becomes Completed from the day after its check-out date: by the 00:05 job, by a run at app startup (so downtime doesn't delay it), or when its owner posts a review. | HTL-23 | |
 | The refund uses the tiers copied at hold time, on the full total, rounded down to a whole cent. | HTL-21 | Member 6 |
 | If creating the refund fails, the reservation stays Cancelled and a repeated cancel only retries the refund. | HTL-21 | Member 6 |
 | The average rating is rounded to 1 decimal place. Hidden and admin-deleted reviews are not counted (agreed with Member 8). | HTL-24 | Member 8 |

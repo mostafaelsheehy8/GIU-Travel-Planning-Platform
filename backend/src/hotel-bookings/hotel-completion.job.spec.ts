@@ -156,6 +156,68 @@ describe('HotelCompletionJob (HTL-23, GEN-11)', () => {
     expect(log).toHaveBeenCalledWith('Completed 1 hotel reservation(s)');
   });
 
+  describe('at startup (Member 5: also run when the app starts)', () => {
+    it('completes stays that ended while the server was down', async () => {
+      const ended = await reserve({ checkOut: '2026-11-07' });
+      const future = await reserve({
+        checkIn: '2099-01-01',
+        checkOut: '2099-01-03',
+      });
+
+      await job.onApplicationBootstrap();
+
+      expect(await statusOf(ended.id)).toBe('Completed');
+      expect(await statusOf(future.id)).toBe('Confirmed');
+    });
+
+    it('logs a failure instead of stopping the app', async () => {
+      jest
+        .spyOn(job, 'completeEndedStays')
+        .mockRejectedValueOnce(new Error('database not ready'));
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+      await expect(job.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(error).toHaveBeenCalledWith(
+        'Could not complete ended hotel stays at startup',
+        expect.stringContaining('database not ready'),
+      );
+    });
+  });
+
+  describe('completeIfEnded (one stay, for a review)', () => {
+    it('completes one ended Confirmed stay and no other', async () => {
+      const mine = await reserve({ checkOut: '2026-11-07' });
+      const other = await reserve({ checkOut: '2026-11-07' });
+
+      expect(await job.completeIfEnded(mine._id, NOW)).toBe(true);
+      expect(await statusOf(mine.id)).toBe('Completed');
+      expect(await statusOf(other.id)).toBe('Confirmed');
+    });
+
+    it('leaves a stay ending today Confirmed', async () => {
+      const today = await reserve({
+        checkIn: '2026-11-06',
+        checkOut: '2026-11-08',
+      });
+
+      expect(await job.completeIfEnded(today._id, NOW)).toBe(false);
+      expect(await statusOf(today.id)).toBe('Confirmed');
+    });
+
+    it('never changes a Cancelled stay', async () => {
+      const cancelled = await reserve({ status: 'Cancelled' });
+
+      expect(await job.completeIfEnded(cancelled._id, NOW)).toBe(false);
+      expect(await statusOf(cancelled.id)).toBe('Cancelled');
+    });
+
+    it('is true for a stay already Completed', async () => {
+      const done = await reserve({ status: 'Completed' });
+
+      expect(await job.completeIfEnded(done._id, NOW)).toBe(true);
+    });
+  });
+
   it('is scheduled daily at 00:05 Cairo time', () => {
     const cron = moduleRef
       .get(SchedulerRegistry)

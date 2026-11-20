@@ -20,6 +20,7 @@ import {
   UpdateHotelReviewDto,
 } from './dto/hotel-review.dto';
 import { HOTEL_CATALOG, HotelCatalog } from './hotel-catalog.port';
+import { HotelCompletionJob } from './hotel-completion.job';
 import { HotelReservationsService } from './hotel-reservations.service';
 import { isDuplicateKeyError } from './room-locks.service';
 import {
@@ -61,6 +62,7 @@ export class HotelReviewsService {
     private readonly reviews: Model<HotelReview>,
     private readonly reservations: HotelReservationsService,
     @Inject(HOTEL_CATALOG) private readonly catalog: HotelCatalog,
+    private readonly completion: HotelCompletionJob,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -76,11 +78,22 @@ export class HotelReviewsService {
     user: AuthenticatedUser,
     reservationId: string,
     dto: CreateHotelReviewDto,
+    now: Date = new Date(),
   ): Promise<MyHotelReviewDto> {
     const reservation = await this.reservations.findOwned(
       user.id,
       reservationId,
+      now,
     );
+    // HTL-23: a stay is Completed once its check-out date has passed. Member
+    // 5's decision: if the daily job hasn't run yet (before 00:05, or the
+    // server was down), complete it now so the review isn't delayed.
+    if (
+      reservation.status === 'Confirmed' &&
+      (await this.completion.completeIfEnded(reservation._id, now))
+    ) {
+      reservation.status = 'Completed';
+    }
     if (reservation.status !== 'Completed') {
       throw new ConflictException(
         `Only a Completed stay can be reviewed (this one is ${reservation.status})`,
