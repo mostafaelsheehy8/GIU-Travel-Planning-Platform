@@ -15,6 +15,8 @@ import {
 import { PassengerValidationService } from './passenger-validation.service';
 import { SeatInventoryService } from './seat-inventory.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
+import { FLIGHT_BOOKINGS_FOR_ITINERARY } from './itinerary-bookings.port';
 
 @Module({
   imports: [
@@ -36,9 +38,16 @@ import { ReferenceDataModule } from '../reference-data/reference-data.module';
     FlightBookingActivitySource,
     FlightAdminBookingsSource,
     { provide: FLIGHT_PAYMENT_TARGET, useExisting: FlightBookingsService },
+    ItineraryBookingsService,
+    {
+      provide: FLIGHT_BOOKINGS_FOR_ITINERARY,
+      useExisting: ItineraryBookingsService,
+    },
   ],
   controllers: [FlightBookingsController],
   exports: [
+    // Member 7's ITN-27 (Bonus): link a user's flight trips to itinerary days.
+    FLIGHT_BOOKINGS_FOR_ITINERARY,
     MongooseModule,
     PassengerValidationService,
     SeatInventoryService,

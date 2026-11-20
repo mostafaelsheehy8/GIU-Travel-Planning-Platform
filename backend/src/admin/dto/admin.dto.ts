@@ -4,14 +4,13 @@ import {
   IsEmail,
   IsEnum,
   IsIn,
-  IsInt,
   IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Min,
 } from 'class-validator';
 import { IsValidPassword } from '../../auth/password';
+import { PageQueryDto } from '../../common/pagination';
 import { normalizeEmail, trim } from '../../common/transforms';
 import {
   BOOKING_STATUSES,
@@ -24,14 +23,6 @@ export const MODERATOR_ROLES = [
   Role.HOTEL_MODERATOR,
   Role.AIRLINE_MODERATOR,
 ] as const;
-
-class PageQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page: number = 1;
-}
 
 export class CreateModeratorDto {
   @Transform(trim)

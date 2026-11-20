@@ -37,6 +37,7 @@ import {
 import { FlightBookingsResponseDto } from './dto/flight-bookings-view.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
 import { toPassengerCsv } from './passenger-csv';
+import { removedLabels } from './seat-map';
 import {
   CabinClass,
   FlightSortBy,
@@ -271,6 +272,9 @@ export class FlightsService {
    *   that is already Cancelled skips the update and only runs
    *   cancelAllForFlight again, which is idempotent. This works after the
    *   departure time too, so unfinished refunds can always be completed.
+   * - FLT-28: the same update clears every cabin's chosen seats, so the flight
+   *   and its seat map change together. No seat can be chosen afterwards
+   *   (reserveSeats needs a Scheduled flight), so the retry path needs nothing.
    */
   async cancel(
     actor: AirlineActor,
@@ -289,7 +293,11 @@ export class FlightsService {
       const { matchedCount } = await this.flights.updateOne(
         editableFilter(flightId),
         {
-          $set: { status: FlightStatus.CANCELLED, cancelledAt: new Date() },
+          $set: {
+            status: FlightStatus.CANCELLED,
+            cancelledAt: new Date(),
+            'cabins.$[].seatAssignments': [],
+          },
         },
       );
       // Changed in between: carry on only if another request cancelled it.
@@ -351,6 +359,11 @@ export class FlightsService {
    * that only matches while seatsAvailable >= the seats removed, and while
    * totalSeats is still the value this request read. A price change does not
    * touch existing bookings, which keep their own price.
+   * - FLT-28 (team decision, FLIGHTS-DESIGN.md §10.8): lowering totalSeats
+   *   removes the last seat labels, and it is refused with 409 when a
+   *   passenger chose one of them. The same update only matches while those
+   *   labels are still free, so a seat chosen at the same moment cannot slip
+   *   through: the retry reads it and answers 409.
    */
   async updateCabin(
     actor: AirlineActor,
@@ -377,6 +390,24 @@ export class FlightsService {
         );
       }
 
+      const lostSeats =
+        removed > 0
+          ? removedLabels(
+              cabin.class,
+              cabin.totalSeats,
+              cabin.totalSeats - removed,
+            )
+          : [];
+      const chosen = new Set(
+        (cabin.seatAssignments ?? []).map((item) => item.seat),
+      );
+      const chosenLost = lostSeats.filter((seat) => chosen.has(seat));
+      if (chosenLost.length > 0) {
+        throw new ConflictException(
+          `totalSeats cannot remove seats chosen by passengers: ${chosenLost.join(', ')}`,
+        );
+      }
+
       const update: Record<string, Record<string, number>> = {};
       if (removed !== 0) {
         update.$inc = {
@@ -397,6 +428,9 @@ export class FlightsService {
               _id: cabin._id,
               totalSeats: cabin.totalSeats,
               seatsAvailable: { $gte: Math.max(removed, 0) },
+              ...(lostSeats.length > 0 && {
+                'seatAssignments.seat': { $nin: lostSeats },
+              }),
             },
           },
         },
@@ -923,7 +957,11 @@ function editableFilter(flightId: string): FilterQuery<Flight> {
   };
 }
 
-/** A new cabin has no bookings or holds, so every seat is available. */
+/**
+ * A new cabin has no bookings or holds, so every seat is available, and no
+ * seat is chosen yet (FLT-28). Its rows start at 1, so adding it changes no
+ * other cabin's seat labels.
+ */
 function newCabin(dto: CabinDto) {
   return {
     _id: new Types.ObjectId(),
@@ -935,5 +973,6 @@ function newCabin(dto: CabinDto) {
     price: dto.price,
     freeBagsPerPassenger: dto.freeBagsPerPassenger,
     maxBagWeightKg: dto.maxBagWeightKg,
+    seatAssignments: [],
   };
 }

@@ -13,6 +13,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import {
   ChangePayable,
+  ConfirmResult,
   NOTIFIER,
   PaymentTarget,
   REFUNDS,
@@ -556,16 +557,16 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   async confirmPaid(
     bookingId: string,
     _paymentId: string,
-  ): Promise<'confirmed' | 'already_confirmed' | 'not_payable'> {
+  ): Promise<ConfirmResult> {
     const booking = await this.bookings.findById(bookingId);
     if (!booking) return 'not_payable';
     if (booking.status === 'Confirmed' || booking.status === 'Completed') {
       // A round trip has one payment. A second payment made under the other
-      // leg's id is not this booking's: `not_payable` makes payments refund
-      // it in full instead of keeping the money.
+      // leg's id is not this booking's: payments refunds it in full as a
+      // duplicate instead of keeping the money.
       return !booking.paidBookingId || booking.paidBookingId === bookingId
         ? 'already_confirmed'
-        : 'not_payable';
+        : 'paid_by_other_payment';
     }
     if (
       booking.status !== 'Pending Payment' ||
@@ -587,6 +588,9 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     );
     if (claimed.modifiedCount !== 1) {
       const winner = await this.bookings.findById(anchor._id).lean();
+      if (winner?.paidBookingId && winner.paidBookingId !== bookingId) {
+        return 'paid_by_other_payment';
+      }
       if (winner?.paidBookingId !== bookingId) return 'not_payable';
       // The same payment again (a webhook retry): carry on.
     }

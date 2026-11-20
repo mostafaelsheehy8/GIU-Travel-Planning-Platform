@@ -7,6 +7,8 @@ import { ReferenceDataService } from '../reference-data/reference-data.service';
 import { AirlinesController } from './airlines.controller';
 import { AirlinesService } from './airlines.service';
 import { AirportsController } from './airports.controller';
+import { BOOKING_SEATS } from './booking-seats.port';
+import { FlightSeatsService } from './flight-seats.service';
 import { FlightStatusJob } from './flight-status.job';
 import { FlightsController } from './flights.controller';
 import { BOOKINGS, REFERENCE_DATA, UPLOADS } from './flights.ports';
@@ -36,8 +38,11 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
     // UploadsService also comes from that module, so UploadsModule is not imported.
     { provide: UPLOADS, useExisting: UploadsService },
     { provide: BOOKINGS, useExisting: FlightBookingsService },
+    // FLT-28: the seat map, and the port Member 3 calls for seat selection.
+    FlightSeatsService,
+    { provide: BOOKING_SEATS, useExisting: FlightSeatsService },
   ],
   // MongooseModule gives Member 3 the Flight model for the atomic seat updates.
-  exports: [AirlinesService, FlightsService, MongooseModule],
+  exports: [AirlinesService, FlightsService, MongooseModule, BOOKING_SEATS],
 })
 export class FlightsModule {}
