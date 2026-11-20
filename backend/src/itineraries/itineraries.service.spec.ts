@@ -520,6 +520,112 @@ describe('ItinerariesService', () => {
     });
   });
 
+  describe('findPublicSummaries (BON-02, Member 4)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const publicItinerary = (ownerId: Types.ObjectId, title: string) =>
+      createItinerary(ownerId, {
+        title,
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+    it('returns the same summaries as findPublicByOwner, in the order of the ids', async () => {
+      const owner = await createUser();
+      const first = await createItinerary(owner._id, {
+        title: 'First',
+        visibility: ItineraryVisibility.PUBLIC,
+        days: [{ cityId: 'cairo' }],
+      } as Partial<Itinerary>);
+      const second = await publicItinerary(owner._id, 'Second');
+
+      const result = await service.findPublicSummaries([second.id, first.id]);
+
+      expect(result.map((row) => row.title)).toEqual(['Second', 'First']);
+      const { data } = await service.findPublicByOwner(owner.id, 1);
+      expect(result[1]).toEqual(data.find((row) => row.id === first.id));
+      expect(result[1]).toMatchObject({
+        author: { id: owner.id, name: 'Baraa' },
+        cities: [{ cityId: 'cairo', name: 'Cairo' }],
+        dayCount: 1,
+      });
+    });
+
+    it('leaves out private, hidden, deleted and malformed ids, and repeats nothing', async () => {
+      const owner = await createUser();
+      const shown = await publicItinerary(owner._id, 'Shown');
+      const privateOne = await createItinerary(owner._id, { title: 'Private' });
+      const hidden = await createItinerary(owner._id, {
+        title: 'Hidden',
+        visibility: ItineraryVisibility.PUBLIC,
+        isHidden: true,
+      });
+
+      const result = await service.findPublicSummaries([
+        privateOne.id,
+        shown.id,
+        hidden.id,
+        new Types.ObjectId().toString(),
+        'not-an-id',
+        shown.id,
+      ]);
+
+      expect(result.map((row) => row.title)).toEqual(['Shown']);
+    });
+
+    it('leaves out itineraries of a deactivated owner but keeps a suspended one', async () => {
+      const deactivated = await createUser(AccountStatus.DEACTIVATED, 'Gone');
+      const suspended = await createUser(AccountStatus.SUSPENDED, 'Paused');
+      const gone = await publicItinerary(deactivated._id, 'Gone');
+      const paused = await publicItinerary(suspended._id, 'Paused');
+
+      const result = await service.findPublicSummaries([gone.id, paused.id]);
+
+      expect(result.map((row) => row.title)).toEqual(['Paused']);
+    });
+
+    it('agrees with isPublic for every id', async () => {
+      const owner = await createUser();
+      const deactivated = await createUser(AccountStatus.DEACTIVATED, 'Gone');
+      const ids = [
+        (await publicItinerary(owner._id, 'A')).id,
+        (await createItinerary(owner._id, { title: 'B' })).id,
+        (await publicItinerary(deactivated._id, 'C')).id,
+      ];
+
+      const returned = (await service.findPublicSummaries(ids)).map(
+        (row) => row.id,
+      );
+
+      for (const id of ids) {
+        expect(returned.includes(id)).toBe(await service.isPublic(id));
+      }
+    });
+
+    it('does not query the database when no id is valid', async () => {
+      const find = jest.spyOn(itineraries, 'find');
+
+      expect(await service.findPublicSummaries([])).toEqual([]);
+      expect(await service.findPublicSummaries(['nope'])).toEqual([]);
+      expect(find).not.toHaveBeenCalled();
+    });
+
+    it('reads many itineraries with one query for them and one for their owners', async () => {
+      const owners = [await createUser(), await createUser()];
+      const ids: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        ids.push((await publicItinerary(owners[i % 2]._id, `T${i}`)).id);
+      }
+      const findItineraries = jest.spyOn(itineraries, 'find');
+      const findUsers = jest.spyOn(users, 'find');
+
+      const result = await service.findPublicSummaries(ids);
+
+      expect(result).toHaveLength(6);
+      expect(findItineraries).toHaveBeenCalledTimes(1);
+      expect(findUsers).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('days changed by another request at the same time (ITN-05, ITN-08)', () => {
     afterEach(() => jest.restoreAllMocks());
 

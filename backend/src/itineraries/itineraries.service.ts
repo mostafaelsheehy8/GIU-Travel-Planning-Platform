@@ -481,6 +481,48 @@ export class ItinerariesService {
     );
   }
 
+  /**
+   * BON-02 favourites (Member 4): the summaries of the given itineraries, the
+   * same as findPublicByOwner, for those still visible to the public: PUBLIC,
+   * not hidden, and with an owner who is not DEACTIVATED (the isPublic rule).
+   * Agreed with Member 4 (2026-11-20):
+   * - results come back in the order of `ids`, each once;
+   * - any other id (private, hidden, deleted, malformed) is left out, so a
+   *   private itinerary's existence is never revealed;
+   * - no paging here: the caller passes one page of ids.
+   * Two queries in total, however many ids are given.
+   */
+  async findPublicSummaries(ids: string[]): Promise<PublicItinerarySummary[]> {
+    const wanted = [...new Set(ids.filter((id) => isValidObjectId(id)))];
+    if (wanted.length === 0) return [];
+
+    const rows = await this.itineraries
+      .find({ _id: { $in: wanted }, ...PUBLIC_VISIBLE })
+      .lean();
+    if (rows.length === 0) return [];
+    const owners = await this.users
+      .find(
+        { _id: { $in: [...new Set(rows.map((row) => String(row.ownerId)))] } },
+        'name status',
+      )
+      .lean();
+    const visibleOwners = new Map(
+      owners
+        .filter((owner) => owner.status !== AccountStatus.DEACTIVATED)
+        .map((owner) => [String(owner._id), owner]),
+    );
+
+    const names = await this.placeNames();
+    const byId = new Map(rows.map((row) => [String(row._id), row]));
+    return wanted.flatMap((id) => {
+      const row = byId.get(id);
+      const owner = row && visibleOwners.get(String(row.ownerId));
+      return row && owner
+        ? [toPublicSummary(row, toPublicAuthor(owner), names)]
+        : [];
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // For PublicItinerariesService (ITN-21), which decides who may read what.
   // ---------------------------------------------------------------------------
