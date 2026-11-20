@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Equals, IsIn, IsMongoId } from 'class-validator';
+import { Equals, IsIn, IsMongoId, IsOptional } from 'class-validator';
 import type { BookingType } from '../../integration/integration.ports';
 import {
   BOOKING_TYPES,
@@ -71,6 +71,16 @@ export class CreatePaymentDto {
 
   @IsMongoId()
   bookingId!: string;
+
+  /**
+   * FLT-27 (Bonus, flights only): pay the fare difference of this pending
+   * booking change instead of the booking itself. `bookingId` is the leg
+   * being changed.
+   */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsMongoId()
+  changeId?: string;
 }
 
 export class PaymentDto {
@@ -79,7 +89,12 @@ export class PaymentDto {
   @ApiProperty({ enum: BOOKING_TYPES })
   bookingType!: BookingType;
 
+  /** For a change payment (FLT-27), the change id. */
   bookingId!: string;
+
+  /** FLT-27: set on a fare-difference payment; the booking it belongs to. */
+  @ApiProperty({ type: String, nullable: true })
+  changeOf!: string | null;
 
   /** Integer cents of the platform currency. */
   amount!: number;
@@ -106,6 +121,7 @@ export function toPaymentDto(payment: PaymentDocument): PaymentDto {
     id: payment.id,
     bookingType: payment.bookingType,
     bookingId: payment.bookingId.toString(),
+    changeOf: payment.changeOf?.toString() ?? null,
     amount: payment.amount,
     currency: payment.currency,
     status: payment.status,

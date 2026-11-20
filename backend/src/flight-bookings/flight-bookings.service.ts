@@ -12,6 +12,8 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import {
+  ChangePayable,
+  ConfirmResult,
   NOTIFIER,
   PaymentTarget,
   REFUNDS,
@@ -48,6 +50,7 @@ import {
   PassengerInput,
 } from './flight-booking.types';
 import { PassengerValidationService } from './passenger-validation.service';
+import { FlightBookingChangesService } from './flight-booking-changes.service';
 import {
   FlightBookingLegView,
   FlightBookingTripView,
@@ -63,7 +66,11 @@ import {
 export interface NotifierPort {
   notify(
     userIds: string[],
-    type: 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'REFUND_UPDATED',
+    type:
+      | 'BOOKING_CONFIRMED'
+      | 'BOOKING_CANCELLED'
+      | 'REFUND_UPDATED'
+      | 'BOOKING_CHANGED',
     payload: Record<string, unknown>,
   ): Promise<void>;
 }
@@ -140,16 +147,33 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     private readonly providerStatus: ProviderStatusService,
     private readonly inventory: SeatInventoryService,
     private readonly passengerValidation: PassengerValidationService,
+    private readonly changes: FlightBookingChangesService,
     @Inject(NOTIFIER) private readonly notifier: NotifierPort,
     @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
   ) {}
 
+  /** Any booking ever on the flight, including one moved off it (FLT-27). */
   async hasAnyBooking(flightId: string): Promise<boolean> {
+    const id = new Types.ObjectId(flightId);
     return Boolean(
       await this.bookings.exists({
-        'segments.flightId': new Types.ObjectId(flightId),
+        $or: [
+          { 'segments.flightId': id },
+          { 'changes.fromFlightId': id },
+          { 'changes.toFlightId': id },
+        ],
       }),
     );
+  }
+
+  /** FLT-27: PaymentTarget, for paying a change's fare difference. */
+  getChangePayable(changeId: string): Promise<ChangePayable | null> {
+    return this.changes.getChangePayable(changeId);
+  }
+
+  /** FLT-27: PaymentTarget, from the verified Stripe webhook. */
+  confirmChangePaid(changeId: string, paymentId: string) {
+    return this.changes.confirmChangePaid(changeId, paymentId);
   }
 
   async getConfirmedPassengerUserIds(flightId: string): Promise<string[]> {
@@ -533,16 +557,16 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   async confirmPaid(
     bookingId: string,
     _paymentId: string,
-  ): Promise<'confirmed' | 'already_confirmed' | 'not_payable'> {
+  ): Promise<ConfirmResult> {
     const booking = await this.bookings.findById(bookingId);
     if (!booking) return 'not_payable';
     if (booking.status === 'Confirmed' || booking.status === 'Completed') {
       // A round trip has one payment. A second payment made under the other
-      // leg's id is not this booking's: `not_payable` makes payments refund
-      // it in full instead of keeping the money.
+      // leg's id is not this booking's: payments refunds it in full as a
+      // duplicate instead of keeping the money.
       return !booking.paidBookingId || booking.paidBookingId === bookingId
         ? 'already_confirmed'
-        : 'not_payable';
+        : 'paid_by_other_payment';
     }
     if (
       booking.status !== 'Pending Payment' ||
@@ -564,6 +588,9 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     );
     if (claimed.modifiedCount !== 1) {
       const winner = await this.bookings.findById(anchor._id).lean();
+      if (winner?.paidBookingId && winner.paidBookingId !== bookingId) {
+        return 'paid_by_other_payment';
+      }
       if (winner?.paidBookingId !== bookingId) return 'not_payable';
       // The same payment again (a webhook retry): carry on.
     }
@@ -665,6 +692,9 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       );
       ids.push(booking._id.toString());
     }
+    // FLT-27: changes waiting for payment expire on the same schedule; their
+    // ids let payments cancel the PaymentIntents stored under them.
+    ids.push(...(await this.changes.expireChanges(now)));
     return ids;
   }
 
@@ -1005,6 +1035,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     const flights = await this.flightsFor(group);
     const legs = orderLegs(group, flights);
     const quote = await this.quote(legs, flights, now);
+    // FLT-27: a change still waiting for payment is dropped with the booking.
+    await this.changes.expirePendingFor(legs);
 
     const cancelled: FlightBookingDocument[] = [];
     for (const leg of legs) {
@@ -1048,6 +1080,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   async cancelAllForFlight(
     flightId: string,
   ): Promise<{ cancelledCount: number }> {
+    // FLT-27: unpaid changes moving to this flight lose their held seats.
+    await this.changes.expirePendingToFlight(flightId);
     const matches = await this.bookings.find({
       'segments.flightId': new Types.ObjectId(flightId),
       $or: [
@@ -1076,6 +1110,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
       const tripRefund = legs
         .filter((leg) => leg.status === 'Confirmed')
         .reduce((sum, leg) => sum + leg.totalAmount, 0);
+      await this.changes.expirePendingFor(legs);
       const changed: FlightBookingDocument[] = [];
       for (const leg of legs) {
         if (!ACTIVE_STATUSES.includes(leg.status)) continue;

@@ -41,6 +41,15 @@ export class Payment {
   @Prop({ type: String, enum: PAYMENT_STATUSES, default: 'Pending' })
   status!: PaymentStatus;
 
+  /**
+   * FLT-27: set on a fare-difference payment for a booking change. Its
+   * `bookingId` is then the change id, and this is the booking id the trip's
+   * original payment is stored under, so refunds can draw on both. Absent on
+   * a booking's own payment.
+   */
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
+  changeOf?: Types.ObjectId;
+
   createdAt!: Date;
   updatedAt!: Date;
 }
