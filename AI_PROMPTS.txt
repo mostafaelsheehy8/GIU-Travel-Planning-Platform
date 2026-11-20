@@ -1391,3 +1391,25 @@ How the output was used:
   who built it in his module.
 - I ran the tests, reviewed the changes and made every commit myself.
 ================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (Member 4's bonus); ItinerariesService for other modules
+
+Prompt:
+Member 4 asked for a method returning the summaries of saved public
+itineraries. Asked Claude Code to plan it with the open points as
+questions, then build it on its own branch.
+
+How the output was used:
+- I agreed to the recommended answers:
+  - results in the order of the ids, each once;
+  - any id that is not public is left out without an error;
+  - no paging inside the method.
+- Added findPublicSummaries to ItinerariesService. It reuses the
+  isPublic rule and the findPublicByOwner summary, in two queries.
+- 6 unit tests on a real database. One checks that it agrees with
+  isPublic for every id; another checks the number of queries.
+- Recorded it in my "What Member 7 provides" table in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================

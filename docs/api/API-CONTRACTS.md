@@ -844,6 +844,7 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 | `hide(id)` / `unhide(id)` | Member 8 (GEN-10) | `'changed' \| 'unchanged' \| 'not_found'`. |
 | `delete(id)` | Member 8 (GEN-10) | `boolean`; false if it did not exist. Deletes its activities, budget entries, transport costs and image files too. |
 | `findPublicByOwner(userId, page)` | Member 8 (BLG-12 author page) | A page of public summaries, most recently updated first. Empty for a deactivated or unknown owner. |
+| `findPublicSummaries(ids)` | Member 4 (BON-02 favourites, bonus) | The same summaries for the given ids, in the order given, each once. Only itineraries that `isPublic` would accept (public, not hidden, owner not deactivated); every other id, including a malformed one, is left out without an error. No paging: pass one page of ids. Two queries however many ids. |
 
 None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
 
