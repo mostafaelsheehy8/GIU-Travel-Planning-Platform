@@ -37,6 +37,7 @@ describe('FlightsService cancel (FLT-06)', () => {
   const bookings = {
     hasAnyBooking: jest.fn(),
     getConfirmedPassengerUserIds: jest.fn(),
+    syncFlightSchedule: jest.fn(async (_flightId: string) => 0),
     cancelAllForFlight: jest.fn(async (_flightId: string) => ({
       cancelledCount: 0,
     })),

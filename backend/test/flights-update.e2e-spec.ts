@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Types } from 'mongoose';
 import { FlightsService } from '../src/flights/flights.service';
@@ -38,6 +39,7 @@ describe('Flight edit and Departed (FLT-05, FLT-30)', () => {
     const { bookings, notifier } = ctx.flightFakes;
     bookings.hasAnyBooking.mockImplementation(async () => false);
     bookings.getConfirmedPassengerUserIds.mockImplementation(async () => []);
+    bookings.syncFlightSchedule.mockImplementation(async () => 0);
     notifier.notify.mockImplementation(async () => undefined);
   });
 
@@ -254,6 +256,65 @@ describe('Flight edit and Departed (FLT-05, FLT-30)', () => {
       expect((stored?.departureTimeUtc as Date).toISOString()).toBe(
         `${YEAR}-12-01T09:00:00.000Z`,
       );
+    });
+
+    it("syncs the bookings' times once on a time change (FLT-05)", async () => {
+      const { cookie, flightId } = await ownFlight();
+
+      await patchFlight(cookie, flightId, {
+        arrivalLocal: `${YEAR}-12-01T15:00`,
+      }).expect(200);
+
+      const { syncFlightSchedule } = ctx.flightFakes.bookings;
+      expect(syncFlightSchedule).toHaveBeenCalledTimes(1);
+      expect(syncFlightSchedule).toHaveBeenCalledWith(flightId);
+    });
+
+    it("does not sync the bookings' times when no time changes", async () => {
+      const { cookie, flightId } = await ownFlight();
+
+      await patchFlight(cookie, flightId, {
+        departureAirport: 'CAI',
+      }).expect(200);
+
+      expect(
+        ctx.flightFakes.bookings.syncFlightSchedule,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns 200, saves, logs and still notifies when the sync fails', async () => {
+      const logError = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      try {
+        const { cookie, flightId } = await ownFlight();
+        const { bookings, notifier } = ctx.flightFakes;
+        bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
+          'user-1',
+        ]);
+        bookings.syncFlightSchedule.mockImplementation(async () => {
+          throw new Error('bookings are down');
+        });
+
+        const res = await patchFlight(cookie, flightId, {
+          departureLocal: `${YEAR}-12-01T11:00`,
+        }).expect(200);
+
+        expect(res.body.departure.utc).toBe(`${YEAR}-12-01T09:00:00.000Z`);
+        const stored = await flightsCollection().findOne({
+          _id: new Types.ObjectId(flightId),
+        });
+        expect((stored?.departureTimeUtc as Date).toISOString()).toBe(
+          `${YEAR}-12-01T09:00:00.000Z`,
+        );
+        expect(logError).toHaveBeenCalledWith(
+          `Booking time sync failed for flight ${flightId}`,
+          expect.stringContaining('bookings are down'),
+        );
+        expect(notifier.notify).toHaveBeenCalledTimes(1);
+      } finally {
+        logError.mockRestore();
+      }
     });
 
     it("lets a deactivated airline's moderator edit (D3)", async () => {
