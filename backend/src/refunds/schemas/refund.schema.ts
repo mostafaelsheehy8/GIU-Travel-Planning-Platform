@@ -60,4 +60,14 @@ export class Refund {
 export type RefundDocument = HydratedDocument<Refund>;
 export const RefundSchema = SchemaFactory.createForClass(Refund);
 RefundSchema.index({ bookingType: 1, bookingId: 1 }, { unique: true });
-RefundSchema.index({ stripeRefundId: 1 }, { unique: true, sparse: true });
+// Unique only once Stripe has given an id. A sparse index would still index
+// the null of every refund Stripe never accepted, so a second Failed refund
+// would hit a duplicate-key error.
+RefundSchema.index(
+  { stripeRefundId: 1 },
+  {
+    name: 'stripeRefundId_string_unique',
+    unique: true,
+    partialFilterExpression: { stripeRefundId: { $type: 'string' } },
+  },
+);

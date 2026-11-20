@@ -951,3 +951,32 @@ How the output was used:
   branches in the service for Member 3 to remove later.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-06, FLT-26, PAY-03, GEN-02, FLT-22
+
+Prompt:
+Baraa (Member 7) sent a Milestone 1 audit report. Asked Claude Code to
+check its findings in the code, then to make the low-risk fixes before
+the deadline and record the rest as known limitations.
+
+How the output was used:
+- Confirmed in the code the refund index crash, the round-trip refund
+  409, the 500 for an invalid flight-booking id and the stale README.
+- Refunds: the unique index on stripeRefundId now uses
+  partialFilterExpression instead of sparse, so several Failed refunds
+  without a Stripe id no longer collide (Member 6's module, told first).
+- Flight bookings: a round trip is refunded once, for both legs,
+  against the leg that holds the payment, both when the user cancels
+  and when the airline cancels; invalid ids give 400 (Member 3's
+  module, told first).
+- Added tests: two unit tests for the round-trip refunds, an e2e test
+  for several Failed refunds and one for invalid ids. Running them on
+  the old code made them fail (E11000 and the wrong refunds).
+- README: removed the scaffold-stage line and explained the two commit
+  authors that are not a member's name. API-CONTRACTS.md: recorded the
+  decisions and a Known limitations section for the audit items not
+  fixed in time.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
