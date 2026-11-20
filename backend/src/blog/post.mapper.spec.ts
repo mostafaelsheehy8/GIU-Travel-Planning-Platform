@@ -52,7 +52,24 @@ describe('toPostDto', () => {
       createdAt: new Date('2026-01-01T00:00:00Z'),
       updatedAt: new Date('2026-01-03T00:00:00Z'),
       hidden: false,
+      itinerary: null,
     });
+  });
+
+  it('includes the attached itinerary summary it is given (BLG-13)', () => {
+    const summary = {
+      id: 'itinerary1',
+      title: 'Cairo and Luxor',
+      countryCodes: ['EG'],
+      countries: [{ code: 'EG', name: 'Egypt' }],
+      cities: [{ cityId: 'cairo', name: 'Cairo' }],
+      startDate: '2026-12-30',
+      dayCount: 3,
+      updatedAt: new Date('2026-01-03T00:00:00Z'),
+      author,
+    };
+
+    expect(toPostDto(stubPost(), author, summary).itinerary).toBe(summary);
   });
 
   it('marks a hidden post', () => {
