@@ -1312,6 +1312,30 @@ How the output was used:
 - Updated the open items in HOTELS-DESIGN.md (search is done).
 - I reviewed the document and made the commit myself.
 ================================================
+
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-05, FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, PAY-02, PAY-03
+
+Prompt:
+Asked Claude Code to update API-CONTRACTS.md after my audit PR (#65)
+and Kareem's sync PR (#70): record the flight-booking decisions and
+remove the section 9 rows they fixed.
+
+How the output was used:
+- Added the Member 3 audit decisions to the 2026-11-20 team decisions:
+  the cancellation quote, the cancel response and refund retry, live
+  times and syncFlightSchedule, the Completed job, one history entry
+  per round trip, the new response fields, the round-trip checks, both
+  airlines' policies and the double-payment rule.
+- Updated the round-trip refund row to use paidBookingId and added the
+  quote route to the invalid-id row.
+- Removed the fixed flight rows from section 9; the unpaid-booking
+  Stripe item stays until Member 6's fix lands.
+- I checked every statement against the merged code before the pull
+  request.
+================================================
 Date: 2026-11-20
 Student: Baraa Tantawy (Member 7)
 Tool: Claude Code (Claude Opus 5.5, with seven read-only review agents)
