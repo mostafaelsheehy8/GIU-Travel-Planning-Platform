@@ -422,7 +422,7 @@ Decided and built by Ali Issa (Member 3) on 2026-11-20 from Baraa's audit (PR #6
 | FLT-21, FLT-23, FLT-25, GEN-06: booking responses add `tripTotalAmount`, `bookingIds` and `legs`, and each segment has `flight: { flightNumber, departureAirport, arrivalAirport, departure, arrival, cabinClass, status }` with times as `{ utc, local, timeZone }`. `GET /:id` also returns `refund` (PAY-03). `POST` still returns one object for a one-way trip and an array of two legs for a round trip. | Member 3 | |
 | FLT-12: a booking has 1 or 2 segments (400 otherwise). The second must fly the reverse route of the first and leave after the first lands (400). | Member 3 | Member 2 |
 | PAY-02: `getPolicies` for either leg of a round trip returns the policies of every airline in it. | Member 3 | Member 6 |
-| PAY-01: a round trip has one payment. `confirmPaid` first claims the trip on its outbound leg with one conditional update, so if both legs are paid (two tabs) only one payment confirms it; the other gets `not_payable` and the webhook refunds it in full. | Member 3 | Member 6 |
+| PAY-01: a round trip has one payment. `confirmPaid` first claims the trip on its outbound leg with one conditional update, so if both legs are paid (two tabs) only one payment confirms it; the other gets `paid_by_other_payment` and the webhook refunds it in full with reason `DUPLICATE_PAYMENT`. | Member 3 | Member 6 |
 | The e-ticket shows each flight's current times and the total in dollars (`150.00 USD`). | Member 3 | |
 
 **Member 3: flight trips for itineraries (ITN-27, bonus)**
@@ -611,16 +611,16 @@ Member 6 (Ahmed Ouf, Jira GPS-9) owns payments, refunds, notifications, the audi
 2. The user reads `GET .../policies`, then sends `POST .../accept-policies` with `{ "accepted": true }`. Accepting again keeps the first time.
 3. `POST /api/payments` with `{ bookingType, bookingId }` checks the owner, Pending Payment, an active hold, the accepted policies and `ProviderStatusService.assertBookable` for every `providerIds` entry. It returns a Stripe `clientSecret` and `holdExpiresAt`. One payment per booking: a second request returns 409.
 4. The browser confirms the card with Stripe Elements. Card details never reach the API.
-5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`.
+5. Only the signed Stripe webhook confirms a booking (`confirmPaid`). Repeated events are handled once. A payment that succeeds after the hold ended is refunded in full with reason `HOLD_EXPIRED`; a second payment for a booking another payment already confirmed is refunded in full with reason `DUPLICATE_PAYMENT`. `already_confirmed` (a resent event for the payment that confirmed it) is never refunded.
 6. After a failed attempt, `POST /api/payments/:id/retry` reuses the same PaymentIntent while the hold lasts, with the same provider check.
-7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents.
+7. Every minute one job calls `expireHolds(now)` on each booking module and cancels the expired bookings' PaymentIntents. The same run cancels any other payment still Pending or Failed whose booking no longer awaits payment (cancelled while unpaid, already Confirmed by another payment, or gone), so it cannot be charged; a booking whose hold is still running is left alone.
 
 Payment status: `Pending`, `Succeeded`, `Failed`, `Cancelled`. Refund status: `Pending`, `Refunded`, `Failed`. Amounts are integer cents of `PLATFORM_CURRENCY` (`USD`, `backend/src/common/currency.ts`).
 
 **Members 3 and 5 implement** `PaymentTarget` from `backend/src/integration/payment.ports.ts`, registered as `FLIGHT_PAYMENT_TARGET` or `HOTEL_PAYMENT_TARGET`, for example `{ provide: HOTEL_PAYMENT_TARGET, useExisting: HotelReservationsService }`. Member 1 does the final wiring.
 
 - `getPayable`: `totalAmount` in cents, `holdExpiresAt`, and `providerIds` with every airline or hotel (two for a round trip on different airlines).
-- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; otherwise return `not_payable`.
+- `confirmPaid`: atomic and safe to repeat. Only Pending Payment with an unexpired hold becomes Confirmed; return `already_confirmed` for the payment that confirmed it, `paid_by_other_payment` when a different payment confirmed it (a round trip paid on each leg), and otherwise `not_payable`.
 - `expireHolds(now)`: Pending Payment to Expired, release seats or rooms, return the expired ids.
 - `getPolicies`: the policies as snapshotted when the hold was created.
 - `findUserIdsWithUpcomingConfirmedBookings`: for provider notices (ACC-15).
@@ -918,7 +918,6 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 
 | Area | Limitation | Requirement |
 |---|---|---|
-| Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment; a payment completed afterwards is refunded in full. Member 6 is adding the cancellation to the hold-expiry worker. | PAY-01 |
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
 | Admin analytics | A Cancelled booking adds nothing to revenue, because the share kept after a partial refund is not known through the ACC-17 sources. | BON-01 |

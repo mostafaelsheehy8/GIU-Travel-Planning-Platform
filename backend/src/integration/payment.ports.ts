@@ -41,7 +41,17 @@ export interface Payable {
  * - `already_confirmed`: an earlier call did; nothing changed.
  * - `not_payable`: the booking is not Pending Payment, or its hold has expired.
  */
-export type ConfirmResult = 'confirmed' | 'already_confirmed' | 'not_payable';
+export type ConfirmResult =
+  | 'confirmed'
+  | 'already_confirmed'
+  | 'not_payable'
+  /**
+   * PAY-03: the booking is already Confirmed by a different payment (a round
+   * trip paid once on each leg). Payments refunds this one in full with
+   * `DUPLICATE_PAYMENT`. Unlike `already_confirmed`, which a resent webhook
+   * for the payment that confirmed it also returns and is never refunded.
+   */
+  | 'paid_by_other_payment';
 
 export interface CancellationTier {
   /** Days before departure or check-in (integer >= 0). */
@@ -108,7 +118,11 @@ export type RefundStatus = 'Pending' | 'Refunded' | 'Failed';
  * the hold ended is refunded in full instead of confirming the booking.
  */
 export type RefundReason =
-  'USER_CANCELLATION' | 'PROVIDER_CANCELLATION' | 'HOLD_EXPIRED';
+  | 'USER_CANCELLATION'
+  | 'PROVIDER_CANCELLATION'
+  | 'HOLD_EXPIRED'
+  /** A second payment for a booking another payment already confirmed. */
+  | 'DUPLICATE_PAYMENT';
 
 export interface RefundView {
   id: string;

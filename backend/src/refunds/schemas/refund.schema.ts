@@ -16,6 +16,7 @@ export const REFUND_REASONS: readonly RefundReason[] = [
   'USER_CANCELLATION',
   'PROVIDER_CANCELLATION',
   'HOLD_EXPIRED',
+  'DUPLICATE_PAYMENT',
 ];
 
 /**

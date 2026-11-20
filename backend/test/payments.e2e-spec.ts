@@ -569,6 +569,38 @@ describe('Payments and policies (e2e)', () => {
       });
     });
 
+    it('refunds a duplicate payment in full as DUPLICATE_PAYMENT', async () => {
+      const { bookingId, intentId } = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('paid_by_other_payment');
+      stripe.createRefund.mockClear();
+
+      await sendEvent('payment_intent.succeeded', { id: intentId }).expect(200);
+
+      expect(stripe.createRefund).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentIntentId: intentId, amount: 25_000 }),
+      );
+      const refund = await ctx.app
+        .get<Refunds>(REFUNDS)
+        .findForBooking('flight', bookingId);
+      expect(refund).toMatchObject({
+        amount: 25_000,
+        reason: 'DUPLICATE_PAYMENT',
+      });
+    });
+
+    it('never refunds a resent event for the payment that confirmed the booking', async () => {
+      const { intentId } = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('confirmed');
+      await sendEvent('payment_intent.succeeded', { id: intentId }).expect(200);
+      flights.confirmPaid.mockResolvedValue('already_confirmed');
+      stripe.createRefund.mockClear();
+
+      // Stripe resends the success under a new event id.
+      await sendEvent('payment_intent.succeeded', { id: intentId }).expect(200);
+
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+    });
+
     it('confirms the booking only after a verified success', async () => {
       const { user, bookingId, paymentId, intentId } = await startedPayment();
       flights.confirmPaid.mockResolvedValue('confirmed');
@@ -710,7 +742,9 @@ describe('Payments and policies (e2e)', () => {
       flights.expireHolds.mockResolvedValue([bookingId, unpaid]);
 
       const cancelled = await ctx.app.get(HoldExpiryWorker).run(new Date());
-      expect(cancelled).toBe(1);
+      // At least this one; payments other tests left open on bookings that no
+      // longer await them are cancelled in the same run (PAY-01).
+      expect(cancelled).toBeGreaterThanOrEqual(1);
       expect(flights.expireHolds).toHaveBeenCalled();
       expect(hotels.expireHolds).toHaveBeenCalled();
       expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith(intentId);
@@ -722,6 +756,35 @@ describe('Payments and policies (e2e)', () => {
         .set('Cookie', user.cookie)
         .expect(409);
       expect(res.body.message).toMatch(/hold expired/);
+    });
+
+    it('cancels a payment left open on a booking no longer awaiting it', async () => {
+      // A pending booking the user cancelled: Expired at once, never
+      // returned by expireHolds.
+      const cancelledBooking = await startedPayment();
+      flights.bookings.get(cancelledBooking.bookingId)!.status = 'Expired';
+      // A trip already Confirmed by another payment: this one is a duplicate.
+      const duplicate = await startedPayment();
+      flights.bookings.get(duplicate.bookingId)!.status = 'Confirmed';
+      // Still awaiting payment: left alone.
+      const live = await startedPayment();
+      flights.expireHolds.mockResolvedValue([]);
+      stripe.cancelPaymentIntent.mockClear();
+
+      await ctx.app.get(HoldExpiryWorker).run(new Date());
+
+      expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith(
+        cancelledBooking.intentId,
+      );
+      expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith(
+        duplicate.intentId,
+      );
+      expect(stripe.cancelPaymentIntent).not.toHaveBeenCalledWith(
+        live.intentId,
+      );
+      expect(await paymentStatus(cancelledBooking.paymentId)).toBe('Cancelled');
+      expect(await paymentStatus(duplicate.paymentId)).toBe('Cancelled');
+      expect(await paymentStatus(live.paymentId)).toBe('Pending');
     });
 
     it('leaves a payment that succeeded just before the cancel', async () => {
