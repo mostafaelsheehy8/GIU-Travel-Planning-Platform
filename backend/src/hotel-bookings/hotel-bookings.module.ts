@@ -11,6 +11,7 @@ import { HotelCancellationsService } from './hotel-cancellations.service';
 import { HotelCompletionJob } from './hotel-completion.job';
 import { HotelDetailsService } from './hotel-details.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
+import { HotelReviewRepliesController } from './hotel-review-replies.controller';
 import { HotelReviewsService } from './hotel-reviews.service';
 import { HotelSearchService } from './hotel-search.service';
 import { PLACE_DIRECTORY, PlaceDirectoryAdapter } from './place-directory';
@@ -48,7 +49,8 @@ import {
     // Member 6's city and country names for search (GEN-12).
     ReferenceDataModule,
   ],
-  controllers: [HotelBookingsController],
+  // HotelReviewRepliesController: /api/reviews/:id/reply (HTL-26, Bonus).
+  controllers: [HotelBookingsController, HotelReviewRepliesController],
   providers: [
     HotelReservationsService,
     HotelCancellationsService,

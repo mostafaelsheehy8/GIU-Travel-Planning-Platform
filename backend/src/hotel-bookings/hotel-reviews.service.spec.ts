@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -14,7 +15,7 @@ import { Connection, Model, Types } from 'mongoose';
 import { fakeIntegrationModule } from '../../test/hotel-bookings/fake-integration.module';
 import { AuthenticatedUser } from '../auth/decorators';
 import { User, UserSchema } from '../users/schemas/user.schema';
-import { AccountStatus, Role } from '../users/user.enums';
+import { AccountStatus, ProviderType, Role } from '../users/user.enums';
 import { HotelBookingsModule } from './hotel-bookings.module';
 import { HOTEL_CATALOG } from './hotel-catalog.port';
 import { HotelReviewsService } from './hotel-reviews.service';
@@ -227,6 +228,90 @@ describe('HotelReviewsService (HTL-23, HTL-24, GEN-10)', () => {
         expect(error.message).toMatch(/Only a Completed stay/);
       },
     );
+
+    describe('before the daily job has run (HTL-23, Member 5: complete on review)', () => {
+      // 2026-11-20 at 00:02 in Cairo: after midnight, before the 00:05 job.
+      const NOW = new Date('2026-11-19T22:02:00Z');
+
+      it('accepts a review for a Confirmed stay whose check-out has passed, and completes it', async () => {
+        const user = await createUser();
+        const reservationId = await stay(user, {
+          status: 'Confirmed',
+          checkIn: '2026-11-16',
+          checkOut: '2026-11-19',
+        });
+
+        const review = await service.create(
+          user,
+          reservationId,
+          { rating: 5 },
+          NOW,
+        );
+
+        expect(review.rating).toBe(5);
+        expect(
+          (await reservations.findById(reservationId).lean())?.status,
+        ).toBe('Completed');
+      });
+
+      it.each([
+        ['ending today', '2026-11-18', '2026-11-20'],
+        ['still in progress', '2026-11-19', '2026-11-22'],
+        ['not started', '2026-12-01', '2026-12-03'],
+      ])(
+        'still refuses a Confirmed stay %s (409), leaving it Confirmed',
+        async (_label, checkIn, checkOut) => {
+          const user = await createUser();
+          const reservationId = await stay(user, {
+            status: 'Confirmed',
+            checkIn,
+            checkOut,
+          });
+
+          const error = await failure(
+            service.create(user, reservationId, { rating: 4 }, NOW),
+          );
+
+          expect(error).toBeInstanceOf(ConflictException);
+          expect(
+            (await reservations.findById(reservationId).lean())?.status,
+          ).toBe('Confirmed');
+        },
+      );
+
+      it('still refuses a Cancelled stay whose check-out has passed', async () => {
+        const user = await createUser();
+        const reservationId = await stay(user, {
+          status: 'Cancelled',
+          checkIn: '2026-11-16',
+          checkOut: '2026-11-19',
+        });
+
+        await expect(
+          service.create(user, reservationId, { rating: 4 }, NOW),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(
+          (await reservations.findById(reservationId).lean())?.status,
+        ).toBe('Cancelled');
+      });
+
+      it('keeps one review per stay when two arrive together', async () => {
+        const user = await createUser();
+        const reservationId = await stay(user, {
+          status: 'Confirmed',
+          checkIn: '2026-11-16',
+          checkOut: '2026-11-19',
+        });
+
+        const results = await Promise.allSettled([
+          service.create(user, reservationId, { rating: 5 }, NOW),
+          service.create(user, reservationId, { rating: 3 }, NOW),
+        ]);
+
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await reviews.countDocuments({ reservationId })).toBe(1);
+      });
+    });
 
     it("refuses another user's reservation (404)", async () => {
       const owner = await createUser();
@@ -569,6 +654,208 @@ describe('HotelReviewsService (HTL-23, HTL-24, GEN-10)', () => {
       expect((await reviews.findById(id).lean())?.deletedAt).toBeInstanceOf(
         Date,
       );
+    });
+  });
+
+  describe("the hotel moderator's reply (HTL-26, Bonus)", () => {
+    const moderatorOf = (hotel: string) =>
+      ({
+        id: new Types.ObjectId().toHexString(),
+        name: 'Hotel Moderator',
+        role: Role.HOTEL_MODERATOR,
+        status: AccountStatus.ACTIVE,
+        assignedProvider: { type: ProviderType.HOTEL, id: hotel },
+      }) as AuthenticatedUser;
+    const moderator = moderatorOf(hotelId);
+    const otherHotel = moderatorOf(new Types.ObjectId().toHexString());
+    const REPLIED = new Date('2026-11-20T09:00:00Z');
+    const EDITED = new Date('2026-11-20T10:00:00Z');
+
+    const posted = async () => {
+      const user = await createUser();
+      return (await service.create(user, await stay(user), { rating: 3 })).id;
+    };
+
+    it('adds one reply, shown with the review in the public list', async () => {
+      const id = await posted();
+
+      const review = await service.addReply(
+        moderator,
+        id,
+        { text: 'Thank you for staying with us' },
+        REPLIED,
+      );
+
+      const reply = {
+        text: 'Thank you for staying with us',
+        createdAt: REPLIED,
+        updatedAt: REPLIED,
+      };
+      expect(review).toMatchObject({ id, author: { name: 'Sara Ali' }, reply });
+      const page = await service.listForHotel(hotelId, 1);
+      expect(page.data[0].reply).toEqual(reply);
+    });
+
+    it('never shows which moderator wrote it', async () => {
+      const id = await posted();
+
+      const review = await service.addReply(moderator, id, { text: 'Thanks' });
+
+      expect(review.reply).not.toHaveProperty('moderatorId');
+      // Stored for the record, not shown.
+      expect((await reviews.findById(id).lean())?.reply?.moderatorId).toEqual(
+        new Types.ObjectId(moderator.id),
+      );
+    });
+
+    it('a review has no reply until a moderator writes one', async () => {
+      const id = await posted();
+
+      const page = await service.listForHotel(hotelId, 1);
+      expect(page.data.find((r) => r.id === id)?.reply).toBeNull();
+    });
+
+    it('allows only one reply per review (409)', async () => {
+      const id = await posted();
+      await service.addReply(moderator, id, { text: 'First' });
+
+      const second = moderatorOf(hotelId);
+      const error = await failure(
+        service.addReply(second, id, { text: 'Second' }),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+    });
+
+    it('lets exactly one of 5 simultaneous replies win', async () => {
+      const id = await posted();
+
+      const results = await Promise.allSettled(
+        [1, 2, 3, 4, 5].map((n) =>
+          service.addReply(moderatorOf(hotelId), id, { text: `Reply ${n}` }),
+        ),
+      );
+
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      for (const r of results.filter((r) => r.status === 'rejected')) {
+        expect((r as PromiseRejectedResult).reason).toBeInstanceOf(
+          ConflictException,
+        );
+      }
+    });
+
+    it('refuses a moderator of another hotel (403) and changes nothing', async () => {
+      const id = await posted();
+
+      const error = await failure(
+        service.addReply(otherHotel, id, { text: 'Not mine' }),
+      );
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect((await reviews.findById(id).lean())?.reply).toBeNull();
+    });
+
+    it('404 for an unknown or invalid id, before checking the hotel', async () => {
+      for (const id of [new Types.ObjectId().toHexString(), 'not-an-id']) {
+        expect(
+          await failure(service.addReply(otherHotel, id, { text: 'Hi' })),
+        ).toBeInstanceOf(NotFoundException);
+      }
+    });
+
+    it('cannot reply to a hidden or deleted review (404)', async () => {
+      const hidden = await posted();
+      await service.hide(hidden);
+      const deleted = await posted();
+      await service.delete(deleted);
+
+      for (const id of [hidden, deleted]) {
+        expect(
+          await failure(service.addReply(moderator, id, { text: 'Hi' })),
+        ).toBeInstanceOf(NotFoundException);
+      }
+    });
+
+    it('any moderator of the hotel edits the reply; created stays', async () => {
+      const id = await posted();
+      await service.addReply(moderator, id, { text: 'Thanks' }, REPLIED);
+
+      const colleague = moderatorOf(hotelId);
+      const review = await service.updateReply(
+        colleague,
+        id,
+        { text: 'Thanks a lot' },
+        EDITED,
+      );
+
+      expect(review.reply).toEqual({
+        text: 'Thanks a lot',
+        createdAt: REPLIED,
+        updatedAt: EDITED,
+      });
+    });
+
+    it('any moderator of the hotel deletes the reply; a new one can follow', async () => {
+      const id = await posted();
+      await service.addReply(moderator, id, { text: 'Thanks' });
+
+      await service.removeReply(moderatorOf(hotelId), id);
+      expect((await reviews.findById(id).lean())?.reply).toBeNull();
+
+      const again = await service.addReply(moderator, id, { text: 'Again' });
+      expect(again.reply?.text).toBe('Again');
+    });
+
+    it('edit and delete: 404 when there is no reply', async () => {
+      const id = await posted();
+
+      expect(
+        await failure(service.updateReply(moderator, id, { text: 'Hi' })),
+      ).toBeInstanceOf(NotFoundException);
+      expect(await failure(service.removeReply(moderator, id))).toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('edit and delete: 403 for another hotel, and 404 once hidden', async () => {
+      const id = await posted();
+      await service.addReply(moderator, id, { text: 'Thanks' });
+
+      expect(
+        await failure(service.updateReply(otherHotel, id, { text: 'x' })),
+      ).toBeInstanceOf(ForbiddenException);
+      expect(await failure(service.removeReply(otherHotel, id))).toBeInstanceOf(
+        ForbiddenException,
+      );
+
+      await service.hide(id);
+      expect(
+        await failure(service.updateReply(moderator, id, { text: 'x' })),
+      ).toBeInstanceOf(NotFoundException);
+      expect(await failure(service.removeReply(moderator, id))).toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('the reply stays when the author edits the review, and goes when they delete it', async () => {
+      const user = await createUser();
+      const reservationId = await stay(user);
+      const { id } = await service.create(user, reservationId, { rating: 3 });
+      await service.addReply(moderator, id, { text: 'Thanks' });
+
+      const edited = await service.update(user, reservationId, { rating: 5 });
+      expect(edited.reply?.text).toBe('Thanks');
+
+      await service.removeOwn(user, reservationId);
+      expect(await reviews.findById(id)).toBeNull();
+    });
+
+    it('does not change the rating summary', async () => {
+      const id = await posted();
+      const before = await service.ratingSummary(hotelId);
+
+      await service.addReply(moderator, id, { text: 'Thanks' });
+
+      expect(await service.ratingSummary(hotelId)).toEqual(before);
     });
   });
 });
