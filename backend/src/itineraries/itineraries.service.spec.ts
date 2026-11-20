@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { ConflictException, Global, Module } from '@nestjs/common';
 import {
   getConnectionToken,
   getModelToken,
@@ -20,7 +20,8 @@ import {
 import { UploadsService } from '../uploads/uploads.service';
 import { DELETED_USER_NAME } from '../users/public-author';
 import { User } from '../users/schemas/user.schema';
-import { AccountStatus } from '../users/user.enums';
+import { AuthenticatedUser } from '../auth/decorators';
+import { AccountStatus, Role } from '../users/user.enums';
 import { ItinerariesModule } from './itineraries.module';
 import { REFERENCE_LOOKUP } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
@@ -516,6 +517,212 @@ describe('ItinerariesService', () => {
 
       expect(unknown.total).toBe(0);
       expect(malformed.total).toBe(0);
+    });
+  });
+
+  describe('findPublicSummaries (BON-02, Member 4)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const publicItinerary = (ownerId: Types.ObjectId, title: string) =>
+      createItinerary(ownerId, {
+        title,
+        visibility: ItineraryVisibility.PUBLIC,
+      });
+
+    it('returns the same summaries as findPublicByOwner, in the order of the ids', async () => {
+      const owner = await createUser();
+      const first = await createItinerary(owner._id, {
+        title: 'First',
+        visibility: ItineraryVisibility.PUBLIC,
+        days: [{ cityId: 'cairo' }],
+      } as Partial<Itinerary>);
+      const second = await publicItinerary(owner._id, 'Second');
+
+      const result = await service.findPublicSummaries([second.id, first.id]);
+
+      expect(result.map((row) => row.title)).toEqual(['Second', 'First']);
+      const { data } = await service.findPublicByOwner(owner.id, 1);
+      expect(result[1]).toEqual(data.find((row) => row.id === first.id));
+      expect(result[1]).toMatchObject({
+        author: { id: owner.id, name: 'Baraa' },
+        cities: [{ cityId: 'cairo', name: 'Cairo' }],
+        dayCount: 1,
+      });
+    });
+
+    it('leaves out private, hidden, deleted and malformed ids, and repeats nothing', async () => {
+      const owner = await createUser();
+      const shown = await publicItinerary(owner._id, 'Shown');
+      const privateOne = await createItinerary(owner._id, { title: 'Private' });
+      const hidden = await createItinerary(owner._id, {
+        title: 'Hidden',
+        visibility: ItineraryVisibility.PUBLIC,
+        isHidden: true,
+      });
+
+      const result = await service.findPublicSummaries([
+        privateOne.id,
+        shown.id,
+        hidden.id,
+        new Types.ObjectId().toString(),
+        'not-an-id',
+        shown.id,
+      ]);
+
+      expect(result.map((row) => row.title)).toEqual(['Shown']);
+    });
+
+    it('leaves out itineraries of a deactivated owner but keeps a suspended one', async () => {
+      const deactivated = await createUser(AccountStatus.DEACTIVATED, 'Gone');
+      const suspended = await createUser(AccountStatus.SUSPENDED, 'Paused');
+      const gone = await publicItinerary(deactivated._id, 'Gone');
+      const paused = await publicItinerary(suspended._id, 'Paused');
+
+      const result = await service.findPublicSummaries([gone.id, paused.id]);
+
+      expect(result.map((row) => row.title)).toEqual(['Paused']);
+    });
+
+    it('agrees with isPublic for every id', async () => {
+      const owner = await createUser();
+      const deactivated = await createUser(AccountStatus.DEACTIVATED, 'Gone');
+      const ids = [
+        (await publicItinerary(owner._id, 'A')).id,
+        (await createItinerary(owner._id, { title: 'B' })).id,
+        (await publicItinerary(deactivated._id, 'C')).id,
+      ];
+
+      const returned = (await service.findPublicSummaries(ids)).map(
+        (row) => row.id,
+      );
+
+      for (const id of ids) {
+        expect(returned.includes(id)).toBe(await service.isPublic(id));
+      }
+    });
+
+    it('does not query the database when no id is valid', async () => {
+      const find = jest.spyOn(itineraries, 'find');
+
+      expect(await service.findPublicSummaries([])).toEqual([]);
+      expect(await service.findPublicSummaries(['nope'])).toEqual([]);
+      expect(find).not.toHaveBeenCalled();
+    });
+
+    it('reads many itineraries with one query for them and one for their owners', async () => {
+      const owners = [await createUser(), await createUser()];
+      const ids: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        ids.push((await publicItinerary(owners[i % 2]._id, `T${i}`)).id);
+      }
+      const findItineraries = jest.spyOn(itineraries, 'find');
+      const findUsers = jest.spyOn(users, 'find');
+
+      const result = await service.findPublicSummaries(ids);
+
+      expect(result).toHaveLength(6);
+      expect(findItineraries).toHaveBeenCalledTimes(1);
+      expect(findUsers).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('days changed by another request at the same time (ITN-05, ITN-08)', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const asOwner = (ownerId: Types.ObjectId) =>
+      ({ id: ownerId.toString(), role: Role.USER }) as AuthenticatedUser;
+
+    /**
+     * Makes the next findById run `change` right after it has read the
+     * itinerary, as if another request changed it in that moment.
+     */
+    function changeAfterNextRead(change: () => Promise<unknown>) {
+      const realFindById = itineraries.findById.bind(itineraries);
+      jest.spyOn(itineraries, 'findById').mockImplementationOnce(((
+        id: string,
+      ) =>
+        realFindById(id).then(async (doc) => {
+          await change();
+          return doc;
+        })) as never);
+    }
+
+    const storedDays = async (id: Types.ObjectId) =>
+      (await itineraries.findById(id).lean())!.days.map((day) => ({
+        id: String(day._id),
+        notes: day.notes,
+      }));
+
+    it('a move answers 409 and keeps a day added meanwhile', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        days: [
+          { cityId: 'cairo', notes: 'a' },
+          { cityId: 'cairo', notes: 'b' },
+        ] as Itinerary['days'],
+      });
+      const [first, second] = itinerary.days.map((day) => String(day._id));
+      changeAfterNextRead(() =>
+        itineraries.updateOne(
+          { _id: itinerary._id },
+          { $push: { days: { cityId: 'cairo', notes: 'added' } } },
+        ),
+      );
+
+      await expect(
+        service.reorderDay(asOwner(owner._id), itinerary.id, {
+          dayId: first,
+          position: 2,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const days = await storedDays(itinerary._id);
+      expect(days.map((day) => day.notes)).toEqual(['a', 'b', 'added']);
+      expect(days.slice(0, 2).map((day) => day.id)).toEqual([first, second]);
+    });
+
+    it('an edit answers 409 instead of changing the wrong day after a move', async () => {
+      const owner = await createUser();
+      const user = asOwner(owner._id);
+      const itinerary = await createItinerary(owner._id, {
+        days: [
+          { cityId: 'cairo', notes: 'a' },
+          { cityId: 'cairo', notes: 'b' },
+        ] as Itinerary['days'],
+      });
+      const [first, second] = itinerary.days.map((day) => String(day._id));
+      changeAfterNextRead(() =>
+        service.reorderDay(user, itinerary.id, { dayId: second, position: 1 }),
+      );
+
+      await expect(
+        service.updateDay(user, itinerary.id, first, { notes: 'edited' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(await storedDays(itinerary._id)).toEqual([
+        { id: second, notes: 'b' },
+        { id: first, notes: 'a' },
+      ]);
+    });
+
+    it('a move with nothing changed meanwhile is saved', async () => {
+      const owner = await createUser();
+      const itinerary = await createItinerary(owner._id, {
+        days: [
+          { cityId: 'cairo', notes: 'a' },
+          { cityId: 'cairo', notes: 'b' },
+        ] as Itinerary['days'],
+      });
+      const [first, second] = itinerary.days.map((day) => String(day._id));
+
+      const detail = await service.reorderDay(
+        asOwner(owner._id),
+        itinerary.id,
+        { dayId: first, position: 2 },
+      );
+
+      expect(detail.days.map((day) => day.id)).toEqual([second, first]);
+      expect(detail.days.map((day) => day.notes)).toEqual(['b', 'a']);
     });
   });
 });

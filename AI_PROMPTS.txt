@@ -1461,3 +1461,52 @@ How the output was used:
 - Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
   passed), reviewed every diff, and I made the commit myself.
 ================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5, with two read-only review agents)
+Related Requirement: ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26 (audit fixes)
+
+Prompt:
+Asked Claude Code to re-check every item of the Milestone 1 audit
+report against the latest develop, say what each member had fixed, and
+recommend whether to fix my own items. Then asked it to fix all of mine
+on a separate branch.
+
+How the output was used:
+- The re-check found most items fixed by their owners. I sent the open
+  ones to the team, including the shared Swagger ?page fix.
+- Fixed my four items:
+  - Moving a day only saves if the days are unchanged, otherwise 409,
+    so a day added at the same moment is never lost. Editing a day
+    after a move also answers 409 instead of changing the wrong day.
+  - No day after 9999-12-31.
+  - Amounts are at most 100,000,000,000 in the smallest unit (I chose
+    the limit).
+  - A clearer ITN-26 message when the default return date is too early.
+- The race tests were run against the old code first, to check that
+  they fail without the fix. A date bug in the first version (text
+  comparison of "+010000-01-01") was caught by the e2e tests and fixed.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (Member 4's bonus); ItinerariesService for other modules
+
+Prompt:
+Member 4 asked for a method returning the summaries of saved public
+itineraries. Asked Claude Code to plan it with the open points as
+questions, then build it on its own branch.
+
+How the output was used:
+- I agreed to the recommended answers:
+  - results in the order of the ids, each once;
+  - any id that is not public is left out without an error;
+  - no paging inside the method.
+- Added findPublicSummaries to ItinerariesService. It reuses the
+  isPublic rule and the findPublicByOwner summary, in two queries.
+- 6 unit tests on a real database. One checks that it agrees with
+  isPublic for every id; another checks the number of queries.
+- Recorded it in my "What Member 7 provides" table in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================

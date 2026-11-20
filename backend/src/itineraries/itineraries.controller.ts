@@ -60,6 +60,7 @@ import {
   ItineraryHotelsQueryDto,
 } from './dto/lookups.dto';
 import { ItinerariesService } from './itineraries.service';
+import { LAST_SUPPORTED_DATE } from './itinerary-dates';
 import { ItineraryLookupsService } from './itinerary-lookups.service';
 import { ItineraryPdfService } from './itinerary-pdf.service';
 import { ItineraryFlightsView, ItineraryHotelsView } from './lookups.views';
@@ -77,6 +78,8 @@ import { MAX_ITINERARY_DAYS } from './schemas/itinerary.schema';
 const NOT_OWNER = 'Not your itinerary, or a password change is required';
 const NOT_FOUND = 'Itinerary not found';
 const INVALID_ID = 'Invalid itinerary id';
+const DAYS_CHANGED =
+  'The days were changed by another request at the same time; reload the itinerary and try again';
 
 /**
  * The single controller for /api/itineraries (Member 7). Every route needs a
@@ -229,7 +232,7 @@ export class ItinerariesController {
   @ApiParam({ name: 'id', description: 'Itinerary id' })
   @ApiOkResponse({ type: ItineraryDetail })
   @ApiErrors({
-    400: 'Invalid id, a field failed validation, or a country is not in the reference data',
+    400: `Invalid id, a field failed validation, a country is not in the reference data, or the new startDate would put the last day after ${LAST_SUPPORTED_DATE}`,
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
@@ -278,7 +281,7 @@ export class ItinerariesController {
   @ApiParam({ name: 'id', description: 'Itinerary id' })
   @ApiCreatedResponse({ type: ItineraryDetail })
   @ApiErrors({
-    400: `Invalid id, a field failed validation, the city is not in the reference data, or the itinerary already has ${MAX_ITINERARY_DAYS} days`,
+    400: `Invalid id, a field failed validation, the city is not in the reference data, the itinerary already has ${MAX_ITINERARY_DAYS} days, or the new day would fall after ${LAST_SUPPORTED_DATE}`,
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: NOT_FOUND,
@@ -305,6 +308,7 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Itinerary or day not found',
+    409: DAYS_CHANGED,
   })
   reorderDay(
     @CurrentUser() user: AuthenticatedUser,
@@ -324,6 +328,7 @@ export class ItinerariesController {
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
     404: 'Itinerary or day not found',
+    409: DAYS_CHANGED,
   })
   updateDay(
     @CurrentUser() user: AuthenticatedUser,

@@ -344,6 +344,17 @@ Baraa (Member 7) audited the backend on 2026-11-20. Mostafa Elsheehy (Member 1) 
 | A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. `confirmPaid` records that id as `paidBookingId` on both legs. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against `paidBookingId`. | Member 3 | Member 6 |
 | The unique index on `refunds.stripeRefundId` only covers refunds that have a Stripe id (`partialFilterExpression`), so several Failed refunds without one no longer collide. An existing database keeps its old `stripeRefundId_1` index until it is dropped (`db.refunds.dropIndex('stripeRefundId_1')`). | Member 6 | |
 
+**Itinerary fixes from the audit (ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26)**
+
+Decided and built by Baraa (Member 7) from the 2026-11-20 audit.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `PATCH /api/itineraries/:id/days/reorder` saves the new order only if the days are unchanged since it read them. If another request added, deleted or moved a day in the meantime, it answers 409 and that change is kept, instead of being overwritten. `PATCH /api/itineraries/:id/days/:dayId` answers 409 too if the days were reordered in the meantime, instead of editing the wrong day. The client reloads and tries again. | Member 7 | |
+| A day's date cannot be after 9999-12-31, the last date with a 4-digit year: adding such a day answers 400, and so does a new start date that would put the last day after it. | Member 7 | |
+| An activity cost, budget entry or transport cost is at most 100,000,000,000 in the currency's smallest unit (1 billion USD); more answers 400 on `amount` (`cost.amount` for an activity). Totals of many amounts then stay exact. | Member 7 | |
+| ITN-26: when no `returnDate` is sent and the default (the last day's date) is before `departureDate`, the 400 on `returnDate` says the date came from the last day and asks for a `returnDate`. The default itself is unchanged. | Member 7 | |
+
 ### Team decisions (2026-11-20, bonus)
 
 **Email verification and password reset (ACC-02, ACC-07)**
@@ -844,6 +855,7 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 | `hide(id)` / `unhide(id)` | Member 8 (GEN-10) | `'changed' \| 'unchanged' \| 'not_found'`. |
 | `delete(id)` | Member 8 (GEN-10) | `boolean`; false if it did not exist. Deletes its activities, budget entries, transport costs and image files too. |
 | `findPublicByOwner(userId, page)` | Member 8 (BLG-12 author page) | A page of public summaries, most recently updated first. Empty for a deactivated or unknown owner. |
+| `findPublicSummaries(ids)` | Member 4 (BON-02 favourites, bonus) | The same summaries for the given ids, in the order given, each once. Only itineraries that `isPublic` would accept (public, not hidden, owner not deactivated); every other id, including a malformed one, is left out without an error. No paging: pass one page of ids. Two queries however many ids. |
 
 None of these take a user or write the audit log (Member 8 records it), and an invalid id counts as not found.
 

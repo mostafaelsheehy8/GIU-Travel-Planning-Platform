@@ -6,9 +6,11 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 import { IsOmittable } from '../../common/validation';
+import { MAX_AMOUNT, MAX_AMOUNT_MESSAGE } from './money.dto';
 import {
   BUDGET_CATEGORIES,
   BudgetCategory,
@@ -18,8 +20,7 @@ import {
   TransportMode,
 } from '../schemas/transport-cost.schema';
 
-const AMOUNT_DESCRIPTION =
-  'A whole number, 0 or more, in the smallest unit of the currency: 1500 is 15.00 USD. JPY has no smaller unit.';
+const AMOUNT_DESCRIPTION = `A whole number from 0 to ${MAX_AMOUNT}, in the smallest unit of the currency: 1500 is 15.00 USD. JPY has no smaller unit.`;
 const CURRENCY_DESCRIPTION = 'A supported currency code (Countries.csv)';
 const CITY_DESCRIPTION =
   'Official city id from the reference data (Cities.csv)';
@@ -46,6 +47,7 @@ export class CreateBudgetEntryDto {
   @ApiProperty({ example: 2500, description: AMOUNT_DESCRIPTION })
   @IsInt()
   @Min(0)
+  @Max(MAX_AMOUNT, MAX_AMOUNT_MESSAGE)
   amount!: number;
 
   @ApiProperty({ example: 'USD', description: CURRENCY_DESCRIPTION })
@@ -65,6 +67,7 @@ export class UpdateBudgetEntryDto {
   @IsOmittable()
   @IsInt()
   @Min(0)
+  @Max(MAX_AMOUNT, MAX_AMOUNT_MESSAGE)
   amount?: number;
 
   @ApiPropertyOptional({ example: 'EGP', description: CURRENCY_DESCRIPTION })
@@ -102,6 +105,7 @@ export class CreateTransportCostDto {
   @ApiProperty({ example: 30000, description: AMOUNT_DESCRIPTION })
   @IsInt()
   @Min(0)
+  @Max(MAX_AMOUNT, MAX_AMOUNT_MESSAGE)
   amount!: number;
 
   @ApiProperty({ example: 'USD', description: CURRENCY_DESCRIPTION })
@@ -138,6 +142,7 @@ export class UpdateTransportCostDto {
   @IsOmittable()
   @IsInt()
   @Min(0)
+  @Max(MAX_AMOUNT, MAX_AMOUNT_MESSAGE)
   amount?: number;
 
   @ApiPropertyOptional({ example: 'USD', description: CURRENCY_DESCRIPTION })
