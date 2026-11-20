@@ -19,14 +19,19 @@ import {
   AdminBookingRow,
   AdminBookingsQuery,
 } from '../integration/integration.ports';
-import { BookingsPort, PassengerCounts } from '../flights/flights.ports';
+import {
+  BookingsPort,
+  FlightBookingView,
+  FlightBookingViewStatus,
+  FlightPassengerView,
+  PassengerCounts,
+} from '../flights/flights.ports';
 import { ProviderPolicy } from '../integration/payment.ports';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import { ProviderStatusService } from '../integration/provider-status.service';
 import { ProviderType } from '../users/user.enums';
 import { FlightsService } from '../flights/flights.service';
-import { AirlineActor, AirlinesService } from '../flights/airlines.service';
-import { assertProviderModeratorOrThrow } from '../auth/ownership';
+import { AirlinesService } from '../flights/airlines.service';
 import { daysRemaining, refundPercent } from '../flights/flight-policy';
 import { SeatInventoryService } from './seat-inventory.service';
 import { FlightBooking, FlightBookingDocument } from './flight-booking.schema';
@@ -58,18 +63,17 @@ export interface CreateFlightBookingInput {
 
 export type BookingGroup = 'Upcoming' | 'Past' | 'Cancelled';
 
-export interface AirlineFlightBookingRow {
-  reference: string | null;
-  passengerNames: string[];
-  cabin: string;
-  seats: number;
-  status: 'Confirmed' | 'Cancelled';
-}
-
-export interface AirlineFlightBookingsView {
-  bookings: AirlineFlightBookingRow[];
-  seatsRemainingByCabin: Record<string, number>;
-}
+/** FLT-29: what the airline moderator's booking list shows. */
+const VIEW_STATUSES: readonly FlightBookingViewStatus[] = [
+  'Confirmed',
+  'Completed',
+  'Cancelled',
+];
+/** FLT-29: the passengers who fly, for the CSV export. */
+const FLYING_STATUSES: readonly FlightBookingViewStatus[] = [
+  'Confirmed',
+  'Completed',
+];
 
 @Injectable()
 export class FlightBookingsService implements PaymentTarget, BookingsPort {
@@ -108,71 +112,80 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     return passengers.adults + (passengers.children ?? 0);
   }
 
-  async listForAirline(
-    actor: AirlineActor,
+  /**
+   * FLT-29: the bookings an airline moderator sees on one flight. Only paid
+   * bookings (they have a reference) in Confirmed, Completed or Cancelled;
+   * oldest confirmation first. Member 2's FlightsService checks the
+   * moderator owns the flight before calling this.
+   */
+  async listForFlight(
     flightId: string,
-  ): Promise<AirlineFlightBookingsView> {
-    const flight = await this.flights.findDetails(flightId);
-    assertProviderModeratorOrThrow(
-      actor,
-      ProviderType.AIRLINE,
-      flight.airline.id,
-    );
-
-    const bookings = await this.bookings.find({
-      'segments.flightId': new Types.ObjectId(flightId),
-      status: { $in: ['Confirmed', 'Cancelled'] },
-    });
-    const cabins = new Map(flight.cabins.map((cabin) => [cabin.id, cabin]));
-    const rows = bookings.map((booking) => {
-      const segment = booking.segments.find(
-        (candidate) => candidate.flightId.toString() === flightId,
-      );
-      const cabin = segment
-        ? cabins.get(segment.cabinId.toString())
-        : undefined;
+    page: number,
+  ): Promise<Page<FlightBookingView>> {
+    const filter = this.flightViewFilter(flightId, VIEW_STATUSES);
+    const [rows, total] = await Promise.all([
+      this.bookings
+        .find(filter)
+        .sort({ confirmedAt: 1, _id: 1 })
+        .skip(pageOffset(page))
+        .limit(PAGE_SIZE),
+      this.bookings.countDocuments(filter),
+    ]);
+    const data = rows.map((booking) => {
+      const segment = this.segmentFor(booking, flightId);
       return {
-        reference: booking.reference,
-        passengerNames: booking.passengers.map(
-          (passenger) => passenger.fullName,
-        ),
-        cabin: cabin?.class ?? segment?.cabinId.toString() ?? 'Unknown',
-        seats: segment?.seatsBooked ?? 0,
-        status: booking.status as 'Confirmed' | 'Cancelled',
+        id: booking.id as string,
+        reference: booking.reference as string,
+        status: booking.status as FlightBookingViewStatus,
+        cabinId: segment.cabinId.toString(),
+        seats: segment.seatsBooked,
+        passengerNames: booking.passengers.map((p) => p.fullName),
       };
     });
+    return toPage(data, total, page);
+  }
 
+  /**
+   * FLT-29: one row per passenger of the Confirmed and Completed bookings on
+   * the flight (the people who fly), for the CSV export. Same order as
+   * listForFlight, passengers in the order they were entered.
+   */
+  async listPassengersForFlight(
+    flightId: string,
+  ): Promise<FlightPassengerView[]> {
+    const rows = await this.bookings
+      .find(this.flightViewFilter(flightId, FLYING_STATUSES))
+      .sort({ confirmedAt: 1, _id: 1 });
+    return rows.flatMap((booking) => {
+      const cabinId = this.segmentFor(booking, flightId).cabinId.toString();
+      return booking.passengers.map((passenger) => ({
+        reference: booking.reference as string,
+        status: booking.status as FlightBookingViewStatus,
+        cabinId,
+        fullName: passenger.fullName,
+        type: passenger.type,
+      }));
+    });
+  }
+
+  private flightViewFilter(
+    flightId: string,
+    statuses: readonly FlightBookingViewStatus[],
+  ): Record<string, unknown> {
     return {
-      bookings: rows,
-      seatsRemainingByCabin: Object.fromEntries(
-        flight.cabins.map((cabin) => [cabin.class, cabin.seatsAvailable]),
-      ),
+      'segments.flightId': new Types.ObjectId(flightId),
+      status: { $in: statuses },
+      reference: { $ne: null },
     };
   }
 
-  async exportPassengersForAirline(
-    actor: AirlineActor,
-    flightId: string,
-  ): Promise<string> {
-    const view = await this.listForAirline(actor, flightId);
-    const rows = [['reference', 'passengerName', 'cabin', 'status']];
-    for (const booking of view.bookings) {
-      for (const passengerName of booking.passengerNames) {
-        rows.push([
-          booking.reference ?? '',
-          passengerName,
-          booking.cabin,
-          booking.status,
-        ]);
-      }
-    }
-    return rows
-      .map((row) => row.map((value) => this.escapeCsv(value)).join(','))
-      .join('\r\n');
-  }
-
-  private escapeCsv(value: string): string {
-    return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  /** The segment of a booking on this flight (a round trip stores one per leg). */
+  private segmentFor(booking: FlightBookingDocument, flightId: string) {
+    const segment = booking.segments.find(
+      (s) => s.flightId.toString() === flightId,
+    );
+    // The query matched on segments.flightId, so the segment is always there.
+    return segment!;
   }
 
   async createPendingForUser(

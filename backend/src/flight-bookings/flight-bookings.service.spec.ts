@@ -91,7 +91,6 @@ describe('FlightBookingsService cancellation', () => {
       amount: 7_500,
       reason: 'USER_CANCELLATION',
     });
-
     expect(notifier.notify).toHaveBeenCalledTimes(1);
   });
 
@@ -259,97 +258,6 @@ describe('FlightBookingsService admin date filtering', () => {
         start: new Date('2026-12-05T10:00:00.000Z'),
         end: new Date('2026-12-10T12:00:00.000Z'),
       },
-    });
-  });
-
-  describe('FlightBookingsService airline booking views (FLT-29)', () => {
-    const flightId = new Types.ObjectId();
-    const cabinId = new Types.ObjectId();
-    const airlineId = new Types.ObjectId();
-    const actor = {
-      id: new Types.ObjectId().toString(),
-      role: 'AIRLINE_MODERATOR',
-      assignedProvider: { type: 'airline', id: airlineId.toString() },
-    } as never;
-
-    function createService() {
-      const bookings = {
-        find: jest.fn().mockResolvedValue([
-          {
-            reference: 'ABC123',
-            status: 'Confirmed',
-            passengers: [
-              { fullName: 'Doe, Jane' },
-              { fullName: 'John "JJ" Doe' },
-            ],
-            segments: [{ flightId, cabinId, seatsBooked: 2 }],
-          },
-          {
-            reference: null,
-            status: 'Cancelled',
-            passengers: [{ fullName: 'Alex Smith' }],
-            segments: [{ flightId, cabinId, seatsBooked: 1 }],
-          },
-        ]),
-      };
-      const flights = {
-        findDetails: jest.fn().mockResolvedValue({
-          airline: { id: airlineId.toString() },
-          cabins: [
-            { id: cabinId.toString(), class: 'Economy', seatsAvailable: 7 },
-          ],
-        }),
-      };
-      const instance = new FlightBookingsService(
-        bookings as never,
-        flights as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        undefined,
-      );
-      return { instance };
-    }
-
-    it('lists confirmed and cancelled bookings with cabin and remaining seats', async () => {
-      const { instance } = createService();
-
-      await expect(
-        instance.listForAirline(actor, flightId.toString()),
-      ).resolves.toEqual({
-        bookings: [
-          {
-            reference: 'ABC123',
-            passengerNames: ['Doe, Jane', 'John "JJ" Doe'],
-            cabin: 'Economy',
-            seats: 2,
-            status: 'Confirmed',
-          },
-          {
-            reference: null,
-            passengerNames: ['Alex Smith'],
-            cabin: 'Economy',
-            seats: 1,
-            status: 'Cancelled',
-          },
-        ],
-        seatsRemainingByCabin: { Economy: 7 },
-      });
-    });
-
-    it('exports a CSV passenger list with escaped values', async () => {
-      const { instance } = createService();
-
-      await expect(
-        instance.exportPassengersForAirline(actor, flightId.toString()),
-      ).resolves.toBe(
-        'reference,passengerName,cabin,status\r\n' +
-          'ABC123,"Doe, Jane",Economy,Confirmed\r\n' +
-          'ABC123,"John ""JJ"" Doe",Economy,Confirmed\r\n' +
-          ',Alex Smith,Economy,Cancelled',
-      );
     });
   });
 });

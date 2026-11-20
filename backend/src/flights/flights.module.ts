@@ -11,7 +11,7 @@ import { FlightStatusJob } from './flight-status.job';
 import { FlightsController } from './flights.controller';
 import { BOOKINGS, REFERENCE_DATA, UPLOADS } from './flights.ports';
 import { FlightsService } from './flights.service';
-import { uploadsStub } from './flights.stubs';
+import { UploadsService } from '../uploads/uploads.service';
 import { Airline, AirlineSchema } from './schemas/airline.schema';
 import { Flight, FlightSchema } from './schemas/flight.schema';
 
@@ -32,9 +32,9 @@ import { Flight, FlightSchema } from './schemas/flight.schema';
     // FLT-30, on Member 6's ScheduleModule.forRoot() in app.module.ts.
     FlightStatusJob,
     { provide: REFERENCE_DATA, useExisting: ReferenceDataService },
-    // Each owner replaces one line with { provide: TOKEN, useExisting: TheirService }.
     // NOTIFIER is not bound here: it comes from Member 6's global IntegrationModule.
-    { provide: UPLOADS, useValue: uploadsStub },
+    // UploadsService also comes from that module, so UploadsModule is not imported.
+    { provide: UPLOADS, useExisting: UploadsService },
     { provide: BOOKINGS, useExisting: FlightBookingsService },
   ],
   // MongooseModule gives Member 3 the Flight model for the atomic seat updates.

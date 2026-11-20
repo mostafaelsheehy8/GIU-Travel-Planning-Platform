@@ -721,6 +721,29 @@ How the output was used:
 - Claude Code ran the tests; I reviewed the changes and the results
   before the commit.
 ================================================
+Date: 2026-11-18
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-01, FLT-11, FLT-17, GEN-08
+
+Prompt:
+After Mostafa approved it, asked Claude Code to replace my UPLOADS 501
+stub with Ahmed's real uploads service: store the airline logo as
+{ id, url, contentType, size } with uploads.replaceLogo, return its URL
+in the airline, search and flight details responses, and replace the 501
+test with real upload tests.
+
+How the output was used:
+- Bound the flights UPLOADS port to Ahmed's UploadsService and removed
+  uploadsStub and the 501 from PATCH /api/airlines/:id in Swagger.
+- Used ImageUploadInterceptor('airline-logo') because the route also
+  takes name and code, as the uploads contract says.
+- Kept the logoUrl response field; old string logos are ignored.
+- Replaced the 501 test with e2e tests for a replaced logo, a non-JPG/PNG
+  file and a file over 5 MB, using a temporary upload folder.
+- Updated API-CONTRACTS.md (new Member 2 section) and FLIGHTS-DESIGN.md.
+- Claude Code ran the tests; I reviewed the changes and the results and
+  made the commit myself.
 Date: 2026-11-08
 Student: Baraa Tantawy (Member 7)
 Tool: Claude Code (Claude Fable 5.2 and Opus 5.5)
@@ -890,4 +913,60 @@ How the output was used:
   API-CONTRACTS.md: routes, limits, errors, the response shape and the
   rule that deleting a post deletes its image files.
 - I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-18
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-29
+
+Prompt:
+In the final check before submission, asked Claude Code to compare the
+endpoint list in the project specification with the code. It found
+that FLT-29 (an airline moderator's bookings per flight and the
+passenger list as CSV) was never built. With the agreement of Member 2
+and Member 3, asked Claude Code to plan it, then approved the plan and
+asked it to build it with tests.
+
+How the output was used:
+- Approved the open points: the list shows Confirmed, Completed and
+  Cancelled bookings; the CSV has the passengers who fly, without date
+  of birth or passport number.
+- Added GET /api/flights/:id/bookings and
+  GET /api/flights/:id/passengers/export to Member 2's FlightsController,
+  with the queries in Member 3's FlightBookingsService through the
+  BOOKINGS port, and Swagger for both routes.
+- Added a CSV unit test and an e2e test that creates real bookings
+  through the API (Confirmed, pending, cancelled, round trip) and checks
+  the list, the seats per cabin, pagination, the CSV and 401/403/404/400.
+  Breaking the status filter on purpose made the tests fail.
+- Recorded the decisions in API-CONTRACTS.md and FLIGHTS-DESIGN.md.
+- I reviewed the changes and ran the tests before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12, FLT-19, FLT-22, FLT-23, FLT-25, FLT-26
+
+Prompt:
+Member 4's read-only review before submission found that the
+flight-booking routes had no Swagger summaries or response types,
+documented 200 for POST routes that return 201, still listed an
+impossible 501 on cancel, and had no USER role restriction. After
+telling Member 3 (the owner), asked Claude Code to verify these points
+and fix the Swagger documentation and the role check.
+
+How the output was used:
+- Added an @ApiOperation summary with the requirement IDs to the 5
+  flight-booking routes, and Swagger-only response DTOs
+  (flight-booking-response.dto.ts) for the booking, the page and the
+  cancel result.
+- POST /flight-bookings is documented as 201; cancel now returns 200
+  with @HttpCode(200), the same as hotel cancellation; the 501 is gone
+  from Swagger.
+- Restricted the controller to @Roles(Role.USER), as the workbook says
+  "registered user", and documented 403 on every route.
+- Added an e2e test that an admin and an airline moderator get 403 and
+  updated the two cancel tests to expect 200. Left the unreachable 501
+  branches in the service for Member 3 to remove later.
+- I reviewed the changes and ran all the checks before the pull request.
 ================================================
