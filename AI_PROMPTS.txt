@@ -565,6 +565,36 @@ How the output was used:
 - I ran the tests (unit 1326/1326, e2e 1191/1191), reviewed the
   changes and made every commit myself.
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-26 (bonus)
+
+Prompt:
+After Member 1 approved the bonus split, asked Claude Code to explain
+HTL-26 (a hotel moderator replies to a review), list the rules the
+workbook leaves open as options, and build it with tests once I had
+decided them.
+
+How the output was used:
+- My decisions: one reply per review; it can be edited and deleted;
+  any moderator of the hotel may do so, since the reply speaks for the
+  hotel; no reply on a hidden or deleted review; the author is not
+  notified; at most 1000 characters, like review text.
+- Added POST, PATCH and DELETE /api/reviews/:id/reply (the path in the
+  project specification) for hotel moderators, checked with Member 1's
+  assertProviderModeratorOrThrow: 404 before 403, 409 for a second
+  reply. The reply is stored on the review and shown with it, also in
+  Member 4's GET /hotels/:id/reviews; the moderator's id is not shown.
+- The reply is added with one conditional update, so of 5 simultaneous
+  replies exactly one wins (tested).
+- Unit and e2e tests with real moderator accounts, and Swagger for
+  every response. Recorded the routes and decisions in API-CONTRACTS.md.
+- I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
+  changes and made the commit myself.
+================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)

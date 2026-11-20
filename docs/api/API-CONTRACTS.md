@@ -611,7 +611,7 @@ Member 2 (Kareem Hany, Jira GPS-5) owns airlines, flights, airports and flight s
 
 ### Contract for other modules (Member 5)
 
-Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24. The code is in `backend/src/hotel-bookings`.
+Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews: HTL-02, HTL-11, HTL-12, HTL-15, HTL-16, HTL-17, HTL-18, HTL-20, HTL-21, HTL-22, HTL-23 and HTL-24, and the bonus HTL-26 (approved by Member 1 on 2026-11-20). The code is in `backend/src/hotel-bookings`.
 
 **Endpoints in `/api/hotel-bookings`** (`@Roles(Role.USER)`; another user's reservation returns 404)
 
@@ -625,6 +625,14 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 | POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
 | PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
 | DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |
+
+**Endpoints in `/api/reviews`** (bonus, `@Roles(Role.HOTEL_MODERATOR)`, only for reviews of the moderator's own hotel; the path is the one in the project specification)
+
+| Method | Endpoint | Requirement | Main errors |
+|---|---|---|---|
+| POST | `/api/reviews/:id/reply` with `{ "text": "…" }` | HTL-26 | 400, 401, 403 (another hotel), 404 (not found, hidden or deleted), 409 (already has a reply) |
+| PATCH | `/api/reviews/:id/reply` with `{ "text": "…" }` | HTL-26 | 400, 401, 403, 404 (also when there is no reply) |
+| DELETE | `/api/reviews/:id/reply` (204) | HTL-26 | 400, 401, 403, 404 |
 
 The public routes (`search`, `:id`, `:id/rooms/available`, `:id/reservations`, `:id/reviews`) are in Member 4's `HotelsController`; see the Hotels contract above. Swagger at `/api/docs` lists every response shape.
 
@@ -666,6 +674,9 @@ Decided by Member 5, where the workbook does not say. The decisions recorded ear
 | A hotel's search price is its cheapest room free for the whole stay. Sorting uses `sortBy=price\|rating` and `order=asc\|desc` (default price, asc); unrated hotels are always last when sorting by rating; ties by name. | HTL-12 | Member 7 |
 | Free rooms (HTL-15) and the hotel details page list rooms cheapest first, 10 per page. The details page shows the first page of reviews. | HTL-02, HTL-15 | Member 4 |
 | ACC-12 blocks deactivation while the user has a Confirmed stay that is upcoming or in progress: check-out today or later, the same rule as the HTL-20 Upcoming group (decided by Member 1). | ACC-12 | Member 1 |
+| A review has at most one reply. Any moderator of the hotel may post, edit or delete it, because it speaks for the hotel. The reply is shown with the review (`reply: { text, createdAt, updatedAt }` or `null`) everywhere the review is shown, including `GET /hotels/:id/reviews`; which moderator wrote it is stored but never shown. | HTL-26 | Member 4 |
+| A hidden or admin-deleted review can't get a reply, and its reply can't be edited or deleted while it is hidden (404, as for a review that does not exist). Hiding a review hides its reply with it. A reply is 1-1000 characters after trimming; blank is 400. The review's author is not notified. | HTL-26 | Member 8 |
+| The reply stays when the author edits the review, and is removed with the review when the author deletes it. It does not affect the rating. | HTL-26 | |
 
 ### Member 8: blog, community, reports and content moderation (2026-11-12)
 
