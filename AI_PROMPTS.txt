@@ -1554,4 +1554,29 @@ How the output was used:
   each trip once in findLinkableMany.
 - Recorded the contract in API-CONTRACTS.md. I reviewed the code and ran
   all the checks before the pull request.
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-27 (Bonus), PAY-01, PAY-03
+
+Prompt:
+Asked Claude Code to plan and build FLT-27 end to end on its own branch:
+changing a Confirmed flight booking to another flight, paying a higher
+fare difference through Stripe or refunding a lower one, including the
+payments and refunds parts in Member 6's module.
+
+How the output was used:
+- Booking side: GET /api/flight-bookings/:id/change-quote and PATCH
+  /api/flight-bookings/:id/change-flight, same route, cabin class and
+  airline, seats held atomically, round-trip order kept, one unpaid
+  change at a time, change history on the leg, BOOKING_CHANGED, unpaid
+  changes expired by the hold job and by cancellations.
+- Payments side: change payments stored under the change id with
+  changeOf (no index change), webhook routes them to confirmChangePaid,
+  retry works on the change hold; refunds can draw on several payments
+  and a FLIGHT_CHANGE refund is recorded under the change id.
+- Tests: real-database unit tests for all three fare cases, expiry,
+  rules, cancellations and refund retry; e2e tests for the routes and
+  for change payments, the webhook and split refunds.
+- Recorded the decisions in API-CONTRACTS.md. I reviewed the code and
+  ran all the checks before the pull request.
 ================================================

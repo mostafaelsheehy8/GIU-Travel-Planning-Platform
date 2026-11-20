@@ -4,6 +4,7 @@ import {
   HttpCode,
   Param,
   Body,
+  Patch,
   Post,
   Query,
   StreamableFile,
@@ -31,6 +32,13 @@ import { FlightBookingQueryDto } from './flight-booking-query.dto';
 import { BookingConfirmationDto } from './booking-confirmation.dto';
 import { CreateFlightBookingDto } from './create-flight-booking.dto';
 import {
+  ChangeFlightDto,
+  ChangeQuoteQueryDto,
+  FlightChangeQuoteDto,
+  FlightChangeResultDto,
+} from './change-flight.dto';
+import { FlightBookingChangesService } from './flight-booking-changes.service';
+import {
   FlightBookingCancelledDto,
   FlightBookingCreatedLegDto,
   FlightBookingDetailsResponseDto,
@@ -52,6 +60,7 @@ export class FlightBookingsController {
   constructor(
     private readonly bookings: FlightBookingsService,
     private readonly etickets: EticketService,
+    private readonly changes: FlightBookingChangesService,
   ) {}
 
   @Get()
@@ -115,6 +124,63 @@ export class FlightBookingsController {
     @Body() dto: CreateFlightBookingDto,
   ) {
     return this.bookings.createPendingForUser(user.id, dto);
+  }
+
+  @Get(':id/change-quote')
+  @ApiOperation({
+    summary:
+      'See the fare difference before changing my flight (FLT-27, bonus)',
+    description:
+      'For one leg of a Confirmed booking: the new flight must fly the same ' +
+      'route, in the same cabin class, with the same airline, and the old ' +
+      'flight must not have departed. Returns both flights, the seats moved, ' +
+      'the old and new fares and the difference (paid if higher, refunded ' +
+      'if lower). Nothing is changed.',
+  })
+  @ApiOkResponse({ type: FlightChangeQuoteDto })
+  @ApiErrors({
+    400: 'Invalid id, another route or airline, or the same flight',
+    401: NOT_LOGGED_IN,
+    403: NOT_A_USER,
+    404: 'Flight booking or flight not found',
+    409: 'Not Confirmed, already departed, no matching cabin, the new flight cannot be booked, or a change is waiting for payment',
+  })
+  changeQuote(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ChangeQuoteQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.changes.quote(id, user.id, query.flightId);
+  }
+
+  @Patch(':id/change-flight')
+  @ApiOperation({
+    summary:
+      'Change my confirmed flight booking to another flight (FLT-27, bonus)',
+    description:
+      'Requires { "flightId", "confirm": true }. Moves one leg (the :id) to ' +
+      'a flight on the same route, cabin class and airline, holding its ' +
+      'seats atomically. Same or lower fare: applied at once, and a lower ' +
+      'fare refunds the difference. Higher fare: the change waits 10 minutes ' +
+      'for payment of the difference with POST /api/payments { bookingType, ' +
+      'bookingId, changeId } (the body is in `payment`); the webhook applies ' +
+      'it, and an unpaid change expires and releases its seats. On a round ' +
+      'trip the outbound must still land before the return leaves.',
+  })
+  @ApiOkResponse({ type: FlightChangeResultDto })
+  @ApiErrors({
+    400: 'Invalid id, confirm not true, another route or airline, the same flight, or a round trip out of order',
+    401: NOT_LOGGED_IN,
+    403: NOT_A_USER,
+    404: 'Flight booking or flight not found',
+    409: 'Not Confirmed, already departed, not enough seats, no matching cabin, the new flight cannot be booked, or another change is waiting for payment',
+  })
+  changeFlight(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Body() dto: ChangeFlightDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.changes.request(id, user.id, dto.flightId);
   }
 
   @Get(':id/cancellation-quote')

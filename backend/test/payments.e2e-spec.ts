@@ -10,6 +10,7 @@ import { PROVIDER_DIRECTORY } from '../src/integration/integration.ports';
 import {
   FLIGHT_PAYMENT_TARGET,
   HOTEL_PAYMENT_TARGET,
+  ChangePayable,
   Payable,
   PaymentTarget,
   ProviderPolicy,
@@ -63,7 +64,35 @@ class FakeBookings implements PaymentTarget {
     return id;
   }
 
+  /** FLT-27: pending booking changes, by change id. */
+  readonly changes = new Map<string, ChangePayable>();
+
+  addChange(
+    userId: string,
+    bookingId: string,
+    overrides: Partial<ChangePayable> = {},
+  ): string {
+    const id = new Types.ObjectId().toString();
+    this.changes.set(id, {
+      id,
+      bookingId,
+      changeOf: bookingId,
+      userId,
+      status: 'Pending Payment',
+      totalAmount: 5_000,
+      currency: 'USD',
+      holdExpiresAt: new Date(Date.now() + 10 * 60_000),
+      providerIds: [new Types.ObjectId().toString()],
+      ...overrides,
+    });
+    return id;
+  }
+
   getPayable = jest.fn(async (id: string) => this.bookings.get(id) ?? null);
+  getChangePayable = jest.fn(
+    async (id: string) => this.changes.get(id) ?? null,
+  );
+  confirmChangePaid = jest.fn();
   getPolicies = jest.fn(async () => this.policies);
   confirmPaid = jest.fn();
   expireHolds = jest.fn(async (): Promise<string[]> => []);
@@ -900,6 +929,222 @@ describe('Payments and policies (e2e)', () => {
           reason: 'USER_CANCELLATION',
         }),
       ).rejects.toThrow('A refund cannot exceed the amount paid');
+    });
+  });
+  describe('Booking changes (FLT-27, bonus)', () => {
+    const refunds = () => ctx.app.get<Refunds>(REFUNDS);
+    const payChange = (
+      cookie: string,
+      bookingId: string,
+      changeId: string,
+      bookingType = 'flight',
+    ) =>
+      ctx
+        .http()
+        .post('/api/payments')
+        .set('Cookie', cookie)
+        .send({ bookingType, bookingId, changeId });
+
+    /** A paid booking (25,000) with a pending change costing 5,000 more. */
+    async function bookingWithChange() {
+      const started = await startedPayment();
+      flights.confirmPaid.mockResolvedValue('confirmed');
+      await sendEvent('payment_intent.succeeded', {
+        id: started.intentId,
+      }).expect(200);
+      const changeId = flights.addChange(started.user.id, started.bookingId);
+      return { ...started, changeId };
+    }
+
+    it('starts a payment for the difference only, stored under the change id', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+
+      const res = await payChange(user.cookie, bookingId, changeId).expect(201);
+
+      expect(res.body).toMatchObject({
+        bookingType: 'flight',
+        bookingId: changeId,
+        changeOf: bookingId,
+        amount: 5_000,
+        status: 'Pending',
+        clientSecret: expect.any(String),
+      });
+      expect(stripe.createPaymentIntent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          amount: 5_000,
+          idempotencyKey: `payment-flight-change-${changeId}`,
+        }),
+      );
+      await payChange(user.cookie, bookingId, changeId).expect(409);
+    });
+
+    it('refuses a change of another booking, user or type', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+      const other = await newUser();
+
+      await payChange(
+        user.cookie,
+        new Types.ObjectId().toString(),
+        changeId,
+      ).expect(404);
+      await payChange(other.cookie, bookingId, changeId).expect(403);
+      await payChange(user.cookie, bookingId, changeId, 'hotel').expect(404);
+      await payChange(
+        user.cookie,
+        bookingId,
+        new Types.ObjectId().toString(),
+      ).expect(404);
+    });
+
+    it('refuses a change whose hold has ended', async () => {
+      const { user, bookingId } = await bookingWithChange();
+      const expired = flights.addChange(user.id, bookingId, {
+        holdExpiresAt: new Date(Date.now() - 1000),
+      });
+      await payChange(user.cookie, bookingId, expired).expect(409);
+    });
+
+    it('confirms the change, not the booking, on a verified success', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+      const res = await payChange(user.cookie, bookingId, changeId).expect(201);
+      const stored = await ctx.connection
+        .collection('payments')
+        .findOne({ _id: new Types.ObjectId(res.body.id) });
+      flights.confirmPaid.mockClear();
+      flights.confirmChangePaid.mockResolvedValue('confirmed');
+
+      await sendEvent('payment_intent.succeeded', {
+        id: stored!.stripePaymentIntentId,
+      }).expect(200);
+
+      expect(flights.confirmChangePaid).toHaveBeenCalledWith(
+        changeId,
+        res.body.id,
+      );
+      expect(flights.confirmPaid).not.toHaveBeenCalled();
+      expect(await paymentStatus(res.body.id)).toBe('Succeeded');
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+    });
+
+    it('refunds a change payment in full when the change can no longer be applied', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+      const res = await payChange(user.cookie, bookingId, changeId).expect(201);
+      const stored = await ctx.connection
+        .collection('payments')
+        .findOne({ _id: new Types.ObjectId(res.body.id) });
+      flights.confirmChangePaid.mockResolvedValue('not_payable');
+
+      await sendEvent('payment_intent.succeeded', {
+        id: stored!.stripePaymentIntentId,
+      }).expect(200);
+
+      expect(stripe.createRefund).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paymentIntentId: stored!.stripePaymentIntentId,
+          amount: 5_000,
+        }),
+      );
+      expect(await refunds().findForBooking('flight', changeId)).toMatchObject({
+        amount: 5_000,
+        reason: 'HOLD_EXPIRED',
+      });
+    });
+
+    it('retries a failed change payment while the change hold lasts', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+      const res = await payChange(user.cookie, bookingId, changeId).expect(201);
+      await ctx.connection
+        .collection('payments')
+        .updateOne(
+          { _id: new Types.ObjectId(res.body.id) },
+          { $set: { status: 'Failed' } },
+        );
+
+      const retry = await ctx
+        .http()
+        .post(`/api/payments/${res.body.id}/retry`)
+        .set('Cookie', user.cookie)
+        .expect(200);
+      expect(retry.body).toMatchObject({
+        status: 'Pending',
+        changeOf: bookingId,
+      });
+    });
+
+    it('splits a cancellation refund across the booking and change payments', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+      const res = await payChange(user.cookie, bookingId, changeId).expect(201);
+      const changePayment = await ctx.connection
+        .collection('payments')
+        .findOne({ _id: new Types.ObjectId(res.body.id) });
+      flights.confirmChangePaid.mockResolvedValue('confirmed');
+      await sendEvent('payment_intent.succeeded', {
+        id: changePayment!.stripePaymentIntentId,
+      }).expect(200);
+      stripe.createRefund.mockClear();
+
+      // 25,000 + 5,000 were paid; Stripe refunds each payment separately.
+      const refund = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        amount: 30_000,
+        reason: 'PROVIDER_CANCELLATION',
+      });
+
+      expect(refund).toMatchObject({ amount: 25_000 });
+      expect(stripe.createRefund).toHaveBeenCalledTimes(2);
+      expect(stripe.createRefund).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paymentIntentId: changePayment!.stripePaymentIntentId,
+          amount: 5_000,
+        }),
+      );
+      expect(await refunds().findForBooking('flight', changeId)).toMatchObject({
+        amount: 5_000,
+        reason: 'PROVIDER_CANCELLATION',
+      });
+      void user;
+    });
+
+    it('refunds a cheaper flight under the change id and leaves the rest refundable', async () => {
+      const { bookingId } = await bookingWithChange();
+      const cheaperChange = new Types.ObjectId().toString();
+
+      const partial = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        changeId: cheaperChange,
+        amount: 3_000,
+        reason: 'FLIGHT_CHANGE',
+      });
+      expect(partial).toMatchObject({ amount: 3_000, reason: 'FLIGHT_CHANGE' });
+      // Repeating returns the same refund.
+      const again = await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        changeId: cheaperChange,
+        amount: 3_000,
+        reason: 'FLIGHT_CHANGE',
+      });
+      expect(again!.id).toBe(partial!.id);
+
+      // 25,000 paid - 3,000 refunded: at most 22,000 is left to refund.
+      await expect(
+        refunds().issueRefund({
+          bookingType: 'flight',
+          bookingId,
+          amount: 22_001,
+          reason: 'USER_CANCELLATION',
+        }),
+      ).rejects.toThrow('A refund cannot exceed the amount paid');
+      await expect(
+        refunds().issueRefund({
+          bookingType: 'flight',
+          bookingId,
+          amount: 22_000,
+          reason: 'USER_CANCELLATION',
+        }),
+      ).resolves.toMatchObject({ amount: 22_000 });
     });
   });
 });

@@ -90,9 +90,16 @@ export class PaymentWebhookService {
       await payment.save();
     }
 
-    const result = await this.targets
-      .get(payment.bookingType)
-      .confirmPaid(payment.bookingId.toString(), payment.id);
+    const target = this.targets.get(payment.bookingType);
+    // FLT-27: a fare-difference payment confirms the change, not the booking.
+    const result = payment.changeOf
+      ? target.confirmChangePaid
+        ? await target.confirmChangePaid(
+            payment.bookingId.toString(),
+            payment.id,
+          )
+        : 'not_payable'
+      : await target.confirmPaid(payment.bookingId.toString(), payment.id);
     if (result === 'not_payable') {
       await this.refunds.issueRefund({
         bookingType: payment.bookingType,
