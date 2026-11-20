@@ -16,6 +16,7 @@ import { Connection, Model, Types } from 'mongoose';
 import { ProviderType, Role } from '../users/user.enums';
 import { CabinDto, CreateFlightDto } from './dto/flight.dto';
 import { CabinClass, FlightStatus } from './flight.enums';
+import { FlightSeatsService } from './flight-seats.service';
 import { FlightsModule } from './flights.module';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { FlightsIntegrationTestModule } from '../../test/flights/integration-test.module';
@@ -87,6 +88,9 @@ describe('FlightsService create and cabins (FLT-03, FLT-04, GEN-06)', () => {
     jest.clearAllMocks();
     await Promise.all([flights.deleteMany({}), airlines.deleteMany({})]);
   });
+
+  /** FLT-28: the seat service, to choose seats the way Member 3 will. */
+  const seats = () => moduleRef.get(FlightSeatsService);
 
   const moderatorOf = (airlineId: string) => ({
     id: new Types.ObjectId().toString(),
@@ -476,6 +480,30 @@ describe('FlightsService create and cabins (FLT-03, FLT-04, GEN-06)', () => {
       expect(flight.cabins[0].seatsBooked).toBe(40);
     });
 
+    it("starts with no chosen seats and keeps the other cabins' seats (FLT-28)", async () => {
+      const { actor, flightId } = await ownFlight();
+      const economy = (await flights.findById(flightId))!.cabins[0];
+      await seats().reserveSeats(
+        flightId,
+        economy._id.toString(),
+        ['1A'],
+        new Types.ObjectId().toString(),
+      );
+
+      const flight = await service.addCabin(
+        actor,
+        flightId,
+        cabin({ class: CabinClass.FIRST, totalSeats: 8 }),
+      );
+
+      expect(flight.cabins[1].seatAssignments).toEqual([]);
+      expect(flight.cabins[0].seatAssignments.map((s) => s.seat)).toEqual([
+        '1A',
+      ]);
+      const raw = await flights.collection.findOne({ _id: flight._id });
+      expect(raw?.cabins[1].seatAssignments).toEqual([]);
+    });
+
     it('409s for a class the flight already has', async () => {
       const { actor, flightId } = await ownFlight();
 
@@ -725,6 +753,89 @@ describe('FlightsService create and cabins (FLT-03, FLT-04, GEN-06)', () => {
         ),
         ForbiddenException,
       );
+    });
+
+    // 10 Economy seats are 1A-1F and 2A-2D; lowering to 7 removes 2B-2D.
+    describe('chosen seats (FLT-28, team decision)', () => {
+      const booking = () => new Types.ObjectId().toString();
+      const chosenSeats = async (flightId: string) =>
+        (await savedCabin(flightId)).seatAssignments.map((s) => s.seat).sort();
+
+      it('409s when lowering would remove a chosen seat, and changes nothing', async () => {
+        const { actor, flightId, cabinId } = await ownCabin({ seatsHeld: 2 });
+        await seats().reserveSeats(flightId, cabinId, ['2D'], booking());
+        await seats().reserveSeats(flightId, cabinId, ['2B'], booking());
+
+        await rejects(
+          service.updateCabin(actor, flightId, cabinId, {
+            totalSeats: 7,
+            price: 1,
+          }),
+          ConflictException,
+          'totalSeats cannot remove seats chosen by passengers: 2B, 2D',
+        );
+        expect(await savedCabin(flightId)).toMatchObject({
+          totalSeats: 10,
+          price: 15000,
+        });
+        expect(await chosenSeats(flightId)).toEqual(['2B', '2D']);
+      });
+
+      it('lowers over free seats and keeps the chosen ones', async () => {
+        const { actor, flightId, cabinId } = await ownCabin({ seatsHeld: 1 });
+        await seats().reserveSeats(flightId, cabinId, ['1A'], booking());
+
+        const flight = await service.updateCabin(actor, flightId, cabinId, {
+          totalSeats: 7,
+        });
+
+        expect(flight.cabins[0].totalSeats).toBe(7);
+        expect(await chosenSeats(flightId)).toEqual(['1A']);
+      });
+
+      it('raises the seat count and keeps the chosen seats', async () => {
+        const { actor, flightId, cabinId } = await ownCabin({ seatsHeld: 1 });
+        await seats().reserveSeats(flightId, cabinId, ['2D'], booking());
+
+        await service.updateCabin(actor, flightId, cabinId, { totalSeats: 20 });
+
+        expect(await chosenSeats(flightId)).toEqual(['2D']);
+      });
+
+      it('409s when a seat is chosen between the read and the write', async () => {
+        const { actor, flightId, cabinId } = await ownCabin({ seatsHeld: 1 });
+        const original = flights.updateOne.bind(flights);
+        // Simulates Member 3 choosing 2C just before our conditional write.
+        jest.spyOn(flights, 'updateOne').mockImplementationOnce(((
+          filter: object,
+          update: object,
+        ) =>
+          seats()
+            .reserveSeats(flightId, cabinId, ['2C'], booking())
+            .then(() => original(filter, update))) as never);
+
+        await rejects(
+          service.updateCabin(actor, flightId, cabinId, { totalSeats: 7 }),
+          ConflictException,
+          'totalSeats cannot remove seats chosen by passengers: 2C',
+        );
+        expect((await savedCabin(flightId)).totalSeats).toBe(10);
+        expect(await chosenSeats(flightId)).toEqual(['2C']);
+      });
+
+      it('lowers a cabin saved before seat selection', async () => {
+        const { actor, flightId, cabinId } = await ownCabin();
+        await flights.collection.updateOne(
+          { _id: new Types.ObjectId(flightId) },
+          { $unset: { 'cabins.$[].seatAssignments': '' } },
+        );
+
+        const flight = await service.updateCabin(actor, flightId, cabinId, {
+          totalSeats: 7,
+        });
+
+        expect(flight.cabins[0].totalSeats).toBe(7);
+      });
     });
   });
 });

@@ -1421,3 +1421,43 @@ How the output was used:
 - Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
   passed) and committed the changes myself.
 ================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (bonus), with FLT-04, FLT-05, FLT-06
+
+Prompt:
+Asked Claude Code to read FLT-28 in the workbook and the specification, my
+flights module and Ali's flight-bookings hold/confirm/cancel flow, and to
+design seat selection as agreed with Ali (Member 3): a seat map per cabin,
+public GET /api/flights/:id/seats?cabinId=, and the BOOKING_SEATS port
+(reserveSeats, confirmSeats, releaseSeats), covering seat labels, flights
+created before the change, FLT-04/05/06 edits, atomicity and concurrency,
+Swagger and tests. After approval, implement it step by step on
+feature/FLT-28-seat-selection, showing the diff and tests after each step.
+Flights files only, no commit or push.
+
+How the output was used:
+- Answered the design's open questions: A-F for Economy and Premium
+  Economy and A-D for Business and First, rows starting at 1 in each
+  cabin, 409 when lowering totalSeats over a chosen seat, cabinId
+  required, and the map shown in any flight status.
+- Added two rules agreed with Ali (409 only for another booking's seats;
+  release frees only this booking's seats). Ali approved the port and its
+  use on 2026-11-20, and closes the failed-release gap with his
+  seatsReleased flag and completion job.
+- Only taken seats are stored, in the embedded cabin, so every seat change
+  is one atomic update with no transaction. The seat map never changes the
+  seat counters.
+- Waited for my PR #70 before changing flights.service.ts, then added the
+  hooks: a new cabin starts with no seats, lowering totalSeats over a
+  chosen seat gives 409 in the same atomic update, and cancelling a flight
+  clears its seats in the same update.
+- Added section 10 to FLIGHTS-DESIGN.md. Left API-CONTRACTS.md for after
+  telling the team, since it is a shared file.
+- Checked the e2e warning "A worker process has failed to exit gracefully":
+  the new specs show no open handles, and clean develop prints the same
+  warning, so it is not from this change.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed), reviewed every diff, and I made the commit myself.
+================================================

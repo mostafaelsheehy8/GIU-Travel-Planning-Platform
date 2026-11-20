@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { CabinClass, FlightStatus } from '../flight.enums';
+import { SEAT_LABEL_PATTERN, SeatState } from '../seat-map';
 
 /** Official airport IDs are IATA codes (team decision, API-CONTRACTS §7). */
 export const IATA_CODE_PATTERN = /^[A-Z]{3}$/;
@@ -15,6 +16,33 @@ const aboveZero = {
   validator: (value: number) => value > 0,
   message: '{PATH} must be greater than 0',
 };
+
+/**
+ * FLT-28. One taken seat of a cabin. Only taken seats are stored; a seat with
+ * no entry is free. Changed only through FlightSeatsService, with one atomic
+ * update each time (FLIGHTS-DESIGN.md §10.6). The seat map never changes the
+ * cabin's counters, and the counters never change it.
+ */
+@Schema({ _id: false })
+export class SeatAssignment {
+  /** A label of the cabin's layout, e.g. "12C" (seat-map.ts). */
+  @Prop({ required: true, match: SEAT_LABEL_PATTERN })
+  seat!: string;
+
+  /** Member 3's FlightBooking document (one leg of a trip). */
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
+  bookingId!: Types.ObjectId;
+
+  /** held: a Pending Payment booking; booked: paid. */
+  @Prop({ type: String, enum: ['held', 'booked'], required: true })
+  state!: SeatState;
+
+  @Prop({ required: true })
+  updatedAt!: Date;
+}
+
+export const SeatAssignmentSchema =
+  SchemaFactory.createForClass(SeatAssignment);
 
 /**
  * FLT-04. Embedded because a cabin belongs to one flight. Only Member 3 changes
@@ -57,6 +85,24 @@ export class Cabin {
   /** Also the weight limit of each extra bag (FLT-08). */
   @Prop({ required: true, validate: aboveZero })
   maxBagWeightKg!: number;
+
+  /**
+   * FLT-28: the taken seats. Flights saved before seat selection have no such
+   * field; the default fills it when a document is read, so nothing is
+   * migrated. A seat appears at most once (a safety net: the atomic filter in
+   * FlightSeatsService is the real guard, and validators don't run on its
+   * updates).
+   */
+  @Prop({
+    type: [SeatAssignmentSchema],
+    default: [],
+    validate: {
+      validator: (seats: SeatAssignment[]) =>
+        new Set(seats.map((item) => item.seat)).size === seats.length,
+      message: 'A seat can be assigned only once per cabin',
+    },
+  })
+  seatAssignments!: SeatAssignment[];
 }
 
 export const CabinSchema = SchemaFactory.createForClass(Cabin);
