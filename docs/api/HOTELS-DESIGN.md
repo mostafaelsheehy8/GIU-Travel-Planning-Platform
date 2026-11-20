@@ -269,6 +269,6 @@ Agreed between Member 4 and Member 5 on 2026-11-20:
 
 ## 10. Open items
 
-- Member 5: add Completed reservations to `findOverlapping`, so past stays show as Booked in the HTL-08 grid (Baraa's report, agreed 2026-11-20). His PR also updates the comments in `hotels.ports.ts` and `room-status.ts` and the `reservationStatus` enum in `dto/availability.dto.ts`.
+None.
 
-Done: Member 5's `GET /hotels/search` is declared before every `:id` route; the photo routes use Member 6's `UploadsService` (`test/hotel-photos.e2e-spec.ts`); `CITY_LOOKUP` uses Member 6's `ReferenceDataService` (cities seeded on Atlas by Member 6); `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
+Done: Member 5's `findOverlapping` returns Completed stays, so past stays show as Booked in the HTL-08 grid; Member 5's `GET /hotels/search` is declared before every `:id` route; the photo routes use Member 6's `UploadsService` (`test/hotel-photos.e2e-spec.ts`); `CITY_LOOKUP` uses Member 6's `ReferenceDataService` (cities seeded on Atlas by Member 6); `RESERVATION_INVENTORY` uses Member 5's service; the startup e2e test Member 1 asked for is `test/hotels-integration.e2e-spec.ts`; Member 5's `GET /hotels/:id`, `:id/rooms/available`, `:id/reservations` and `:id/reviews` are in `HotelsController`.
