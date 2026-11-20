@@ -52,6 +52,21 @@ function pageMeta(page: number, total: number) {
   };
 }
 
+/**
+ * ACC-17: `to=2026-02-01` arrives as midnight at the start of that day. Flights
+ * compare a departure time, so the whole day is included by moving a date-only
+ * value to its last millisecond. Hotels compare the date part, which stays the
+ * same. A value with a time is kept as sent.
+ */
+export function endOfDayIfDateOnly(to: Date): Date {
+  const midnight =
+    to.getUTCHours() === 0 &&
+    to.getUTCMinutes() === 0 &&
+    to.getUTCSeconds() === 0 &&
+    to.getUTCMilliseconds() === 0;
+  return midnight ? new Date(to.getTime() + 24 * 60 * 60 * 1000 - 1) : to;
+}
+
 @Injectable()
 export class AdminService {
   constructor(
@@ -246,7 +261,7 @@ export class AdminService {
       type: query.type,
       status: query.status,
       from: query.from,
-      to: query.to,
+      to: query.to && endOfDayIfDateOnly(query.to),
       page: query.page,
       pageSize: PAGE_SIZE,
     });

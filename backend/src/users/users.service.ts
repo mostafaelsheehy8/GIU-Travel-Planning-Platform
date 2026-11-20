@@ -166,7 +166,12 @@ export class UsersService {
     ) {
       throw new BadRequestException('preferredCurrency is not supported');
     }
-    const user = await this.users.findByIdAndUpdate(id, dto, { new: true });
+    const { phone, ...rest } = dto;
+    const update =
+      phone === ''
+        ? { $set: rest, $unset: { phone: 1 } }
+        : { $set: phone === undefined ? rest : { ...rest, phone } };
+    const user = await this.users.findByIdAndUpdate(id, update, { new: true });
     if (!user) throw new NotFoundException('Account not found');
     return user;
   }
@@ -266,7 +271,16 @@ export class UsersService {
       return await this.users.create(data);
     } catch (error) {
       if (isDuplicateKey(error)) {
-        throw new ConflictException('Email is already registered');
+        // The same shape as a validation error, so the form can show it
+        // inline under the email field (ACC-01).
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Email is already registered',
+          error: 'Conflict',
+          details: [
+            { field: 'email', messages: ['Email is already registered'] },
+          ],
+        });
       }
       throw error;
     }
