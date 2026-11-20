@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
@@ -16,6 +17,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -59,6 +61,7 @@ import {
 } from './dto/lookups.dto';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryLookupsService } from './itinerary-lookups.service';
+import { ItineraryPdfService } from './itinerary-pdf.service';
 import { ItineraryFlightsView, ItineraryHotelsView } from './lookups.views';
 import {
   ItineraryDetail,
@@ -91,6 +94,7 @@ export class ItinerariesController {
     private readonly budgets: BudgetsService,
     private readonly publicItineraries: PublicItinerariesService,
     private readonly lookups: ItineraryLookupsService,
+    private readonly pdfs: ItineraryPdfService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -506,5 +510,40 @@ export class ItinerariesController {
     @Query() query: ItineraryHotelsQueryDto,
   ): Promise<ItineraryHotelsView> {
     return this.lookups.hotels(user, id, query);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Export (ITN-28, Bonus)
+  // ---------------------------------------------------------------------------
+
+  @Get(':id/pdf')
+  @ApiOperation({
+    summary: 'Download an itinerary as a PDF (ITN-28, Bonus)',
+    description:
+      'The days with their activities and costs, the city groups, and the budget totals as entered and converted to the display currency (?currency=, else your preferred currency, else USD). Activity images are not included. If no exchange rates are available, the PDF still has the totals as entered. Text in scripts the font does not cover, such as Arabic, is shown as "?".',
+  })
+  @ApiParam({ name: 'id', description: 'Itinerary id' })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description:
+      'The PDF, as an attachment named after the itinerary title (for example five-days-in-egypt.pdf)',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiErrors({
+    400: 'Invalid id, or ?currency= is not a supported currency',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: NOT_FOUND,
+  })
+  async pdf(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: BudgetSummaryQueryDto,
+  ): Promise<StreamableFile> {
+    const { fileName, pdf } = await this.pdfs.export(user, id, query.currency);
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 }

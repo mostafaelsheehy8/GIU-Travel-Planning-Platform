@@ -1336,3 +1336,58 @@ How the output was used:
 - I checked every statement against the merged code before the pull
   request.
 ================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5, with seven read-only review agents)
+Related Requirement: Milestone 1 audit of all 104 mandatory and 11 bonus requirements
+
+Prompt:
+Asked Claude Code to pull the latest develop and main, check every
+requirement of every member against the workbook, its edge cases and
+its tests without changing anything, split the work across agents, and
+check submission readiness and the bonus requirements. Then asked for a
+PDF report and a WhatsApp message for the team.
+
+How the output was used:
+- Seven read-only agents each reviewed one area (accounts, flights,
+  hotels, payments and general rules, blog and moderation, itineraries,
+  and the specification and bonus). Claude ran the full test suites
+  itself and checked every high-severity finding in the code before
+  reporting it.
+- Result: no missing requirements; 12 partly done, most in flight
+  bookings; 5 serious problems (round-trip refunds, the refund index,
+  no refund preview, flight times not copied to bookings, flight
+  bookings never Completed); none of the bonus requirements done.
+- I sent the PDF report to the team. The owners fixed the items in
+  PRs #56, #58, #62, #63, #65 and #66, and the team split the bonus
+  requirements by module.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-28 (Bonus); API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to plan ITN-27 and ITN-28, with a traceability table
+and the open points as questions with a recommendation, then to build
+ITN-28 in small commits on a new branch, checking the latest develop and
+the open pull requests first.
+
+How the output was used:
+- I agreed to all 13 recommended answers. ITN-28 is owner only, has
+  no images, is still produced when exchange rates are down, and is
+  named after the title. Arabic is a known limitation.
+- The content of the PDF is built by a pure function with unit tests,
+  then drawn with pdfkit, which the project already used for e-tickets.
+- I chose to embed Noto Sans so accented Latin, Greek and Cyrillic
+  print correctly. Claude checked the font's characters, found it has
+  no Arabic and no "≈", and replaced unsupported characters with "?".
+- The shared nest-cli.json copies the fonts into dist; I told the team
+  lead first, and Claude checked a real build.
+- Claude made a sample PDF from the real code so I could check the
+  layout. One e2e test failed because it used the wrong placeholder
+  currency; the test was fixed, not the code.
+- For ITN-27, I agreed the hotel provider with Member 5 (Mohamed),
+  who built it in his module.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
