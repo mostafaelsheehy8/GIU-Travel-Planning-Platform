@@ -625,7 +625,7 @@ Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `
 | `listCities()` / `listCountries()` | Every city or country, sorted by name | Member 7 (ITN-21, ITN-26) |
 | `isSupportedCurrency(code)` | Whether the code is in `Countries.csv` | Members 1, 7 (ACC-09, ITN-18) |
 
-Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
+Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`. Extend `PageQueryDto` for `?page` instead of declaring your own: it carries the Swagger metadata (`@ApiPropertyOptional`, minimum 1, default 1), which the Swagger CLI plugin does not add for `common/pagination.ts` because it only reads `*.dto.ts` files (2026-11-20; `test/pagination-swagger.e2e-spec.ts` checks every paged list).
 
 **Uploads (GEN-08)**
 
