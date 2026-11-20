@@ -271,6 +271,100 @@ describe('Flight and Cabin schemas (FLT-03, FLT-04, FLT-30)', () => {
     });
   });
 
+  describe('seatAssignments (FLT-28)', () => {
+    const assignment = (overrides: Record<string, unknown> = {}) => ({
+      seat: '12C',
+      bookingId: new Types.ObjectId(),
+      state: 'held',
+      updatedAt: new Date(),
+      ...overrides,
+    });
+
+    it('starts empty on a new cabin', async () => {
+      const [cabin] = (await withCabin({})).cabins;
+
+      expect(cabin.seatAssignments).toEqual([]);
+    });
+
+    it('reads a flight saved before seat selection with an empty list', async () => {
+      const { _id } = await withCabin({});
+      // A document as it was stored before this change: no seatAssignments.
+      await flights.collection.updateOne(
+        { _id },
+        { $unset: { 'cabins.$[].seatAssignments': '' } },
+      );
+      const raw = await flights.collection.findOne({ _id });
+      expect(raw?.cabins[0]).not.toHaveProperty('seatAssignments');
+
+      const flight = await flights.findById(_id);
+
+      expect(flight?.cabins[0].seatAssignments).toEqual([]);
+    });
+
+    it('stores a taken seat with its booking as an ObjectId and no _id', async () => {
+      const bookingId = new Types.ObjectId();
+      const { _id } = await withCabin({
+        seatAssignments: [assignment({ bookingId, state: 'booked' })],
+      });
+
+      const raw = await flights.collection.findOne({ _id });
+      const [stored] = raw?.cabins[0].seatAssignments ?? [];
+
+      expect(stored).toMatchObject({ seat: '12C', state: 'booked' });
+      expect(stored.bookingId).toBeInstanceOf(Types.ObjectId);
+      expect(stored.bookingId.equals(bookingId)).toBe(true);
+      expect(stored).not.toHaveProperty('_id');
+    });
+
+    it('rejects the same seat twice in one cabin', async () => {
+      await expect(
+        withCabin({
+          seatAssignments: [assignment(), assignment({ state: 'booked' })],
+        }),
+      ).rejects.toThrow(/only once per cabin/);
+    });
+
+    it('allows the same label in two different cabins', async () => {
+      const flight = await create({
+        cabins: [
+          cabinData({ seatAssignments: [assignment({ seat: '1A' })] }),
+          cabinData({
+            class: CabinClass.BUSINESS,
+            seatAssignments: [assignment({ seat: '1A' })],
+          }),
+        ],
+      });
+
+      expect(
+        flight.cabins.map((cabin) => cabin.seatAssignments.length),
+      ).toEqual([1, 1]);
+    });
+
+    it.each(['12c', '0A', '12', '12G'])(
+      'rejects the seat label "%s"',
+      async (seat) => {
+        await expect(
+          withCabin({ seatAssignments: [assignment({ seat })] }),
+        ).rejects.toThrow(/seat/);
+      },
+    );
+
+    it('rejects an unknown state', async () => {
+      await expect(
+        withCabin({ seatAssignments: [assignment({ state: 'reserved' })] }),
+      ).rejects.toThrow(/state/);
+    });
+
+    it.each(['seat', 'bookingId', 'state', 'updatedAt'])(
+      'requires %s',
+      async (field) => {
+        await expect(
+          withCabin({ seatAssignments: [assignment({ [field]: undefined })] }),
+        ).rejects.toThrow(new RegExp(field));
+      },
+    );
+  });
+
   describe('indexes (design section 2)', () => {
     it('rejects a duplicate flight number for the same airline and local date', async () => {
       await create();

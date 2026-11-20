@@ -18,6 +18,7 @@ import {
   ApiOperation,
   ApiParam,
   ApiProduces,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -49,6 +50,8 @@ import {
   UpdateFlightDto,
 } from './dto/flight.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
+import { SeatMapResponseDto } from './dto/seat-map-response.dto';
+import { FlightSeatsService } from './flight-seats.service';
 import { BOOKINGS, BookingsPort } from './flights.ports';
 import { FlightsService } from './flights.service';
 
@@ -68,6 +71,7 @@ export class FlightsController {
   constructor(
     private readonly flights: FlightsService,
     @Inject(BOOKINGS) private readonly bookings: BookingsPort,
+    private readonly seats: FlightSeatsService,
   ) {}
 
   @Get('search')
@@ -108,6 +112,34 @@ export class FlightsController {
     @Param('id', ParseObjectIdStringPipe) id: string,
   ): Promise<FlightDetailsResponseDto> {
     return this.flights.findDetails(id);
+  }
+
+  @Get(':id/seats')
+  @Public()
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiQuery({
+    name: 'cabinId',
+    required: true,
+    description: 'The cabin whose seats to show',
+  })
+  @ApiOperation({
+    summary: 'Seat map of one cabin (FLT-28, bonus)',
+    description: [
+      'Open to guests. Every seat of the cabin, row by row, as free, held (a booking awaiting payment) or booked. Rows start at 1 in each cabin; Economy and Premium Economy have seats A-F, Business and First A-D. Who holds a seat is never shown.',
+      'Shown in any flight status, like the flight details; a cancelled flight has no taken seats.',
+      'Choosing a seat is part of a booking (`PATCH /api/flight-bookings/:id/seat`). A free seat does not mean a new booking is possible: `seatsAvailable` in the flight details is the capacity, because passengers without a chosen seat also take capacity.',
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: SeatMapResponseDto })
+  @ApiErrors({
+    400: 'Invalid flight id, or cabinId missing or invalid',
+    404: 'Flight not found, or the cabin is not on this flight',
+  })
+  seatMap(
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query('cabinId', ParseObjectIdStringPipe) cabinId: string,
+  ): Promise<SeatMapResponseDto> {
+    return this.seats.getSeatMap(id, cabinId);
   }
 
   @Get(':id/bookings')
@@ -288,7 +320,7 @@ export class FlightsController {
   @ApiOperation({
     summary: "Change a cabin's price or seat count (FLT-04, FLT-05)",
     description:
-      'Seats cannot go below those already booked or held. A price change does not affect existing bookings.',
+      'Seats cannot go below those already booked or held. A price change does not affect existing bookings. Lowering the seat count removes the last seats of the seat map (FLT-28), so it is refused while a passenger has chosen one of them.',
   })
   @ApiOkResponse({ type: FlightResponseDto })
   @ApiErrors({
@@ -296,7 +328,7 @@ export class FlightsController {
     401: NOT_LOGGED_IN,
     403: NOT_OWN_FLIGHT,
     404: 'Flight or cabin not found',
-    409: 'totalSeats would go below the seats booked or held',
+    409: 'totalSeats would go below the seats booked or held, would remove a seat a passenger has chosen, or the flight was changed by another request',
   })
   async updateCabin(
     @CurrentUser() user: AuthenticatedUser,
