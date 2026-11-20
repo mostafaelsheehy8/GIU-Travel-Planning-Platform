@@ -1515,3 +1515,30 @@ How the output was used:
 - Recorded the contract in API-CONTRACTS.md. I reviewed the code and ran
   all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (bonus)
+
+Prompt:
+Shared the team's proposed bonus split, which gives me BON-02
+(favourites), and asked Claude Code to do my part. Claude planned it
+first; I chose USER role only, unavailable items kept and flagged,
+and no rating, then approved the plan.
+
+How the output was used:
+- Added backend/src/favourites: save (PUT), remove (DELETE) and list
+  (GET) favourite hotels and public itineraries, with a unique index
+  so an item is saved once; registered it in app.module.ts.
+- Hotels come from my HotelsService. Saving an itinerary uses Member
+  7's isPublic; listing them uses his findPublicSummaries, which I
+  asked for and he added in his own PR. Until it merged I used a 501
+  placeholder (same approach as the city lookup), then bound his
+  service directly.
+- E2e tests with a fake for Member 7 and one test on his real service,
+  plus unit tests for saving the same item at once.
+- Recorded the decisions in API-CONTRACTS.md and a BON-02 row in my
+  traceability, and marked HTL-08 Done now that Member 5's Completed
+  change is merged.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
