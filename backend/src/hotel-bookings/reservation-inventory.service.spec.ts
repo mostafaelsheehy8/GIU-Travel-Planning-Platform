@@ -362,10 +362,6 @@ describe('ReservationInventoryService (RESERVATION_INVENTORY for Member 4)', () 
         'a Cancelled reservation',
         { status: 'Cancelled', reference: 'HTL-AB12CD' },
       ],
-      [
-        'a Completed reservation',
-        { status: 'Completed', reference: 'HTL-AB12CD' },
-      ],
       ['an Expired reservation', { status: 'Expired' }],
     ])('leaves out %s', async (_label, overrides) => {
       await reserve(overrides);
@@ -378,6 +374,47 @@ describe('ReservationInventoryService (RESERVATION_INVENTORY for Member 4)', () 
           NOW,
         ),
       ).toEqual([]);
+    });
+
+    describe('a Completed stay (HTL-08 grid, past nights)', () => {
+      const completed = () =>
+        reserve({
+          status: 'Completed',
+          reference: 'HTL-AB12CD',
+          checkIn: '2026-11-01',
+          checkOut: '2026-11-05',
+        });
+
+      it('is returned for past nights, with its reference', async () => {
+        const stay = await completed();
+
+        expect(
+          await inventory.findOverlapping(
+            [roomA.toHexString()],
+            '2026-11-01',
+            '2026-11-08',
+            NOW,
+          ),
+        ).toEqual([
+          {
+            roomId: roomA.toHexString(),
+            reservationId: stay.id,
+            reference: 'HTL-AB12CD',
+            status: 'Completed',
+            checkIn: '2026-11-01',
+            checkOut: '2026-11-05',
+          },
+        ]);
+      });
+
+      it('is never seen from today on, so it cannot block deactivating a room', async () => {
+        await completed();
+
+        // NOW is 2026-11-08 in Cairo; the deactivate check asks from today.
+        expect(
+          await inventory.findOverlapping([roomA.toHexString()], '2026-11-08'),
+        ).toEqual([]);
+      });
     });
 
     it('only counts shared nights: adjacent stays do not overlap', async () => {
