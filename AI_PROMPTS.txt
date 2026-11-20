@@ -614,6 +614,32 @@ How the output was used:
 - I ran the tests (unit 1340/1340, e2e 1203/1203), reviewed the
   changes and made the commit myself.
 ================================================
+
+================================================
+Date: 2026-11-20
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (bonus, Member 5's side for Member 7)
+
+Prompt:
+Asked Claude Code to draft the contract Member 7 needs from my module
+for ITN-27 (linking booked hotels to itinerary days and the budget),
+then, after Baraa replied, to build exactly what he asked for with
+tests.
+
+How the output was used:
+- Agreed with Baraa: only Confirmed and Completed stays can be linked
+  (he checks that), he reads the status again each time so a cancelled
+  stay drops out of the budget, and no list method is needed (the app
+  uses HTL-20).
+- Added the HOTEL_BOOKINGS_FOR_ITINERARY token with findLinkable and,
+  at his request, findLinkableMany (one query for the budget summary).
+  Both return the stay whatever its status, and only the user's own.
+- Unit tests on a real database (statuses, other users, invalid ids,
+  one query for many), and an e2e test that the token works in the real
+  app on a paid booking. Recorded it in API-CONTRACTS.md.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
 Date: 2026-11-12
 Student: Mostafa Elsheehy (Member 1)
 Tool: Claude Code (Claude Opus 5.5)
@@ -1165,6 +1191,35 @@ How the output was used:
   now Done, rows for ACC-02, ACC-07 and GEN-01-B; decisions recorded in
   API-CONTRACTS.md.
 - I reviewed the changes and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12(a), FLT-06 (Milestone 1 audit fixes)
+
+Prompt:
+Asked Claude Code to fix two items from Baraa's M1 audit on a new branch
+fix/flights-search-return-date from develop: (1) SearchFlightsDto accepted a
+returnDate before date; add a validator like infantsNotMoreThanAdults so it
+returns 400 with the shared error shape, same day allowed; (2) remove the 501
+still listed on flight cancel in Swagger if it was on my route, or tell me
+if it was on Ali's. Plan first, flights files and tests only, unit and e2e
+tests, then typecheck, lint, prettier, npm test and npm run test:e2e. No
+commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added the ReturnDateNotBeforeDate validator to SearchFlightsDto: a
+  returnDate before date gives 400 "returnDate cannot be before date", the
+  same day is allowed, and an invalid date only gets its format message.
+  Checked with Ali's ownership of the rule first and told him.
+- The 501 was not on my POST /api/flights/:id/cancel. It was on Ali's
+  booking cancel route and Mostafa already removed it in f0969e5, so no
+  change; my Swagger test already checks the cancel responses.
+- Added unit tests and e2e tests (before date 400, same day 200, no
+  returnDate 200) and updated FLIGHTS-DESIGN.md.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
 ================================================
 Date: 2026-11-20
 Student: Ali Issa (Member 3)

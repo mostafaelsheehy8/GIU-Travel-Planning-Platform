@@ -4,9 +4,11 @@ import {
   IsEnum,
   IsInt,
   IsISO8601,
+  isISO8601,
   IsOptional,
   IsString,
   Matches,
+  matches,
   Min,
   Validate,
   ValidationArguments,
@@ -45,6 +47,27 @@ class InfantsNotMoreThanAdults implements ValidatorConstraintInterface {
   }
 }
 
+/** A real YYYY-MM-DD date: the same checks as the date fields' decorators. */
+const isLocalDate = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  matches(value, LOCAL_DATE_PATTERN) &&
+  isISO8601(value, { strict: true });
+
+/** FLT-12(a): the return leg is not before the outbound date. Same day is allowed. */
+@ValidatorConstraint({ name: 'returnDateNotBeforeDate' })
+class ReturnDateNotBeforeDate implements ValidatorConstraintInterface {
+  validate(returnDate: unknown, args: ValidationArguments): boolean {
+    const { date } = args.object as SearchFlightsDto;
+    // A missing or malformed date is reported by its own decorators. Both are
+    // YYYY-MM-DD, so comparing the strings compares the dates.
+    return !isLocalDate(returnDate) || !isLocalDate(date) || returnDate >= date;
+  }
+
+  defaultMessage(): string {
+    return 'returnDate cannot be before date';
+  }
+}
+
 /**
  * One DTO for GET /api/flights/search, shared with Member 3.
  * Member 2: from, to, date, cabinClass, minPrice, maxPrice, sortBy, order, page.
@@ -72,7 +95,10 @@ export class SearchFlightsDto extends PageQueryDto {
   @IsISO8601({ strict: true }, { message: DATE_MESSAGE('date') })
   date!: string;
 
-  /** FLT-12(a): when set, the return leg (to -> from) is searched on this local date. */
+  /**
+   * FLT-12(a): when set, the return leg (to -> from) is searched on this local
+   * date. Must not be before date (same day allowed).
+   */
   @ApiProperty({
     example: '2026-12-08',
     pattern: LOCAL_DATE_PATTERN.source,
@@ -82,6 +108,7 @@ export class SearchFlightsDto extends PageQueryDto {
   @IsString()
   @Matches(LOCAL_DATE_PATTERN, { message: DATE_MESSAGE('returnDate') })
   @IsISO8601({ strict: true }, { message: DATE_MESSAGE('returnDate') })
+  @Validate(ReturnDateNotBeforeDate)
   returnDate?: string;
 
   /** FLT-12(c): only list cabins of this class. */
