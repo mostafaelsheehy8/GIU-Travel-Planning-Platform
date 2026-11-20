@@ -1,325 +1,729 @@
-import { ConflictException } from '@nestjs/common';
-import { Types } from 'mongoose';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import mongoose, { Connection, Model, Types } from 'mongoose';
+import { FlightStatus } from '../flights/flight.enums';
+import { Flight, FlightSchema } from '../flights/schemas/flight.schema';
+import { flightData } from '../../test/flights/fixtures';
+import { FlightBooking, FlightBookingSchema } from './flight-booking.schema';
+import { FlightBookingLegView } from './flight-booking-views';
 import { FlightBookingsService } from './flight-bookings.service';
+import { PassengerValidationService } from './passenger-validation.service';
+import { SeatInventoryService } from './seat-inventory.service';
 
-describe('FlightBookingsService cancellation', () => {
-  const userId = new Types.ObjectId();
-  const bookingId = new Types.ObjectId();
-  const flightId = new Types.ObjectId();
-  const cabinId = new Types.ObjectId();
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const FARE = 15_000;
+const ADULT = {
+  fullName: 'Sara Ali',
+  dateOfBirth: new Date('1990-01-01T00:00:00.000Z'),
+  passportOrIdNumber: 'A1234567',
+};
+// 30+ days: 100%, 7-29 days: 50%, 0-6 days: 0% (FLT-09 tiers).
+const TIERS = [
+  { daysBeforeDeparture: 30, refundPercent: 100 },
+  { daysBeforeDeparture: 7, refundPercent: 50 },
+  { daysBeforeDeparture: 0, refundPercent: 0 },
+];
 
-  function booking(status: 'Confirmed' | 'Pending Payment') {
-    return {
-      _id: bookingId,
-      id: bookingId.toString(),
-      userId,
-      providerId: new Types.ObjectId().toString(),
-      status,
-      totalAmount: 10_000,
-      currency: 'USD',
-      datesStart: new Date('2026-12-20T10:00:00.000Z'),
-      holdExpiresAt: new Date('2026-12-01T10:00:00.000Z'),
-      roundTripGroupId: null as string | null,
-      segments: [
-        {
-          flightId,
-          cabinId,
-          seatsHeld: status === 'Pending Payment' ? 2 : 0,
-          seatsBooked: status === 'Confirmed' ? 2 : 0,
-        },
-      ],
-    };
-  }
+// A real database, because cancellation, refunds and completion rely on
+// conditional updates and on reading the flights' live times.
+describe('FlightBookingsService (real database)', () => {
+  let mongo: MongoMemoryServer;
+  let connection: Connection;
+  let bookings: Model<FlightBooking>;
+  let flights: Model<Flight>;
 
-  function service(current: ReturnType<typeof booking>) {
-    const model = {
-      findOne: jest.fn().mockResolvedValue(current),
-      findById: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(current),
-      }),
-      updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
-      find: jest.fn(),
-    };
-    const inventory = {
-      releaseHold: jest.fn().mockResolvedValue(undefined),
-      releaseBooked: jest.fn().mockResolvedValue(undefined),
-    };
-    const refunds = { issueRefund: jest.fn().mockResolvedValue(null) };
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    connection = await mongoose.createConnection(mongo.getUri()).asPromise();
+    bookings = connection.model(FlightBooking.name, FlightBookingSchema);
+    flights = connection.model(Flight.name, FlightSchema);
+    await Promise.all([bookings.init(), flights.init()]);
+  }, 120_000);
+
+  afterEach(async () => {
+    await Promise.all([bookings.deleteMany({}), flights.deleteMany({})]);
+  });
+
+  afterAll(async () => {
+    await connection.close();
+    await mongo.stop();
+  });
+
+  function setup() {
     const notifier = { notify: jest.fn().mockResolvedValue(undefined) };
+    const refunds = {
+      issueRefund: jest.fn(
+        async (input: { amount: number; bookingId: string }) => ({
+          id: 'refund-1',
+          status: 'Pending' as const,
+          amount: input.amount,
+          currency: 'USD',
+          reason: 'USER_CANCELLATION' as const,
+          createdAt: new Date(),
+        }),
+      ),
+      findForBooking: jest.fn().mockResolvedValue(null),
+    };
     const airlines = {
-      findById: jest.fn().mockResolvedValue({
-        name: 'Test Airline',
-        cancellationTiers: [{ daysBeforeDeparture: 0, refundPercent: 75 }],
-      }),
+      findById: jest.fn(async (id: string) => ({
+        name: `Airline ${id.slice(-4)}`,
+        cancellationTiers: TIERS,
+        baggagePolicy: { extraBagPrice: 2_500, maxExtraBagsPerPassenger: 2 },
+      })),
     };
-    const instance = new FlightBookingsService(
-      model as never,
-      {} as never,
-      airlines as never,
-      {} as never,
-      inventory as never,
-      {} as never,
-      notifier as never,
-      refunds as never,
-    );
-    return { instance, model, inventory, refunds, notifier };
-  }
-
-  it('cancels a confirmed booking, releases booked seats, refunds, and notifies', async () => {
-    const current = booking('Confirmed');
-    const { instance, model, inventory, refunds, notifier } = service(current);
-
-    await instance.cancelConfirmed(
-      bookingId.toString(),
-      userId.toString(),
-      7_500,
-    );
-
-    expect(model.updateOne).toHaveBeenCalledWith(
-      { _id: bookingId, status: 'Confirmed' },
-      expect.objectContaining({
-        $set: expect.objectContaining({ status: 'Cancelled' }),
-      }),
-    );
-    expect(inventory.releaseBooked).toHaveBeenCalledWith(
-      flightId.toString(),
-      cabinId.toString(),
-      2,
-    );
-    expect(refunds.issueRefund).toHaveBeenCalledWith({
-      bookingType: 'flight',
-      bookingId: bookingId.toString(),
-      amount: 7_500,
-      reason: 'USER_CANCELLATION',
-    });
-    expect(notifier.notify).toHaveBeenCalledTimes(1);
-  });
-
-  it('cancels a pending booking by releasing its hold without issuing a refund', async () => {
-    const current = booking('Pending Payment');
-    const { instance, inventory, refunds } = service(current);
-
-    await instance.cancelConfirmed(bookingId.toString(), userId.toString());
-
-    expect(inventory.releaseHold).toHaveBeenCalledWith(
-      flightId.toString(),
-      cabinId.toString(),
-      2,
-    );
-    expect(inventory.releaseBooked).not.toHaveBeenCalled();
-    expect(refunds.issueRefund).not.toHaveBeenCalled();
-  });
-
-  it('does not notify or refund when the conditional cancellation loses a race', async () => {
-    const current = booking('Confirmed');
-    const { instance, model, inventory, refunds, notifier } = service(current);
-    model.updateOne.mockResolvedValue({ modifiedCount: 0 });
-
-    await instance.cancelConfirmed(
-      bookingId.toString(),
-      userId.toString(),
-      5_000,
-    );
-
-    expect(inventory.releaseBooked).not.toHaveBeenCalled();
-    expect(refunds.issueRefund).not.toHaveBeenCalled();
-    expect(notifier.notify).not.toHaveBeenCalled();
-  });
-
-  it('cancels confirmed and pending bookings for a flight only once', async () => {
-    const confirmed = booking('Confirmed');
-    const pending = {
-      ...booking('Pending Payment'),
-      _id: new Types.ObjectId(),
-    };
-    const { instance, model, inventory, refunds, notifier } =
-      service(confirmed);
-    model.find.mockResolvedValue([confirmed, pending]);
-
-    const cancelled = await instance.cancelAllForFlight(flightId.toString());
-
-    expect(cancelled).toEqual({ cancelledCount: 2 });
-    expect(model.updateOne).toHaveBeenCalledTimes(2);
-    expect(inventory.releaseBooked).toHaveBeenCalledTimes(1);
-    expect(inventory.releaseHold).toHaveBeenCalledTimes(1);
-    expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
-    expect(notifier.notify).toHaveBeenCalledTimes(2);
-  });
-
-  function roundTrip() {
-    const outbound = { ...booking('Confirmed'), roundTripGroupId: 'group-1' };
-    const inbound = {
-      ...booking('Confirmed'),
-      _id: new Types.ObjectId(),
-      totalAmount: 20_000,
-      roundTripGroupId: 'group-1',
-    };
-    return { outbound, inbound };
-  }
-
-  it('refunds a cancelled round trip once, against the leg holding the payment', async () => {
-    const { outbound, inbound } = roundTrip();
-    const { instance, model, refunds, notifier } = service(outbound);
-    model.find.mockResolvedValue([outbound, inbound]);
-    // The user paid with the inbound leg's id, so the outbound leg has no payment.
-    refunds.issueRefund
-      .mockRejectedValueOnce(
-        new ConflictException('This booking has no successful payment'),
-      )
-      .mockResolvedValueOnce(null);
-
-    await instance.cancelConfirmed(bookingId.toString(), userId.toString());
-
-    // 75% tier of each leg: 7,500 + 15,000.
-    expect(refunds.issueRefund).toHaveBeenCalledTimes(2);
-    expect(refunds.issueRefund).toHaveBeenNthCalledWith(1, {
-      bookingType: 'flight',
-      bookingId: outbound._id.toString(),
-      amount: 22_500,
-      reason: 'USER_CANCELLATION',
-    });
-    expect(refunds.issueRefund).toHaveBeenNthCalledWith(2, {
-      bookingType: 'flight',
-      bookingId: inbound._id.toString(),
-      amount: 22_500,
-      reason: 'USER_CANCELLATION',
-    });
-    expect(notifier.notify).toHaveBeenCalledTimes(2);
-  });
-
-  it('refunds both legs of a round trip in full once when the airline cancels', async () => {
-    const { outbound, inbound } = roundTrip();
-    const { instance, model, refunds, notifier } = service(outbound);
-    model.find
-      .mockResolvedValueOnce([outbound])
-      .mockResolvedValueOnce([outbound, inbound]);
-
-    const result = await instance.cancelAllForFlight(flightId.toString());
-
-    expect(result).toEqual({ cancelledCount: 2 });
-    expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
-    expect(refunds.issueRefund).toHaveBeenCalledWith({
-      bookingType: 'flight',
-      bookingId: outbound._id.toString(),
-      amount: 30_000,
-      reason: 'PROVIDER_CANCELLATION',
-    });
-    expect(notifier.notify).toHaveBeenCalledTimes(2);
-  });
-
-  it('uses the grouped booking documents as one payable', async () => {
-    const first = booking('Pending Payment');
-    const second = {
-      ...booking('Pending Payment'),
-      _id: new Types.ObjectId(),
-      providerId: new Types.ObjectId().toString(),
-      totalAmount: 12_000,
-      holdExpiresAt: new Date('2026-12-01T10:00:00.000Z'),
-      roundTripGroupId: 'group-1',
-    };
-    first.roundTripGroupId = 'group-1';
-    const model = {
-      findById: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(first),
-      }),
-      find: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue([first, second]),
-      }),
-    };
-    const instance = new FlightBookingsService(
-      model as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
-
-    await expect(instance.getPayable(first._id.toString())).resolves.toEqual(
-      expect.objectContaining({
-        totalAmount: 22_000,
-        holdExpiresAt: first.holdExpiresAt,
-        providerIds: [first.providerId, second.providerId],
-      }),
-    );
-  });
-});
-
-describe('FlightBookingsService admin date filtering', () => {
-  it('filters round trips by outbound date and returns one row with both legs', async () => {
-    const userId = new Types.ObjectId();
-    const providerId = new Types.ObjectId().toString();
-    const groupOutsideRange = 'outside-range';
-    const groupInsideRange = 'inside-range';
-    const bookingDocument = (
-      groupId: string,
-      outboundDate: string,
-    ): Record<string, unknown> =>
-      ({
-        _id: new Types.ObjectId(),
-        roundTripGroupId: groupId,
-        reference: `REF-${groupId}`,
-        userId,
-        providerId,
-        status: 'Confirmed',
-        totalAmount: 100,
-        currency: 'USD',
-        datesStart: new Date(`${outboundDate}T10:00:00.000Z`),
-        datesEnd: new Date(`${outboundDate}T12:00:00.000Z`),
-      }) as Record<string, unknown>;
-    const outsideOutbound = bookingDocument(groupOutsideRange, '2026-12-01');
-    const outsideReturn = {
-      ...bookingDocument(groupOutsideRange, '2026-12-10'),
-      datesStart: new Date('2026-12-10T10:00:00.000Z'),
-      datesEnd: new Date('2026-12-10T12:00:00.000Z'),
-    };
-    const insideOutbound = bookingDocument(groupInsideRange, '2026-12-05');
-    const insideReturn = {
-      ...bookingDocument(groupInsideRange, '2026-12-10'),
-      datesStart: new Date('2026-12-10T10:00:00.000Z'),
-      datesEnd: new Date('2026-12-10T12:00:00.000Z'),
-    };
-    const model = {
-      find: jest.fn().mockReturnValue({
-        sort: jest
-          .fn()
-          .mockResolvedValue([
-            outsideReturn,
-            insideReturn,
-            insideOutbound,
-            outsideOutbound,
-          ]),
+    const flightsService = {
+      findBookable: jest.fn(async (flightId: string, cabinId: string) => {
+        const flight = await flights.findById(flightId);
+        const cabin = flight!.cabins.find((c) => c._id.equals(cabinId))!;
+        return {
+          flight,
+          cabin,
+          airline: {
+            baggagePolicy: {
+              extraBagPrice: 2_500,
+              maxExtraBagsPerPassenger: 2,
+            },
+          },
+        };
       }),
     };
     const service = new FlightBookingsService(
-      model as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
+      bookings,
+      flights,
+      flightsService as never,
+      airlines as never,
+      { assertBookable: jest.fn() } as never,
+      new SeatInventoryService(flights),
+      new PassengerValidationService(),
+      notifier,
+      refunds as never,
     );
+    return { service, notifier, refunds, airlines };
+  }
 
-    const result = await service.listAdmin({
-      page: 1,
-      pageSize: 10,
-      from: new Date('2026-12-04T00:00:00.000Z'),
-      to: new Date('2026-12-11T00:00:00.000Z'),
+  const userId = new Types.ObjectId().toString();
+
+  async function createFlight(
+    flightNumber: string,
+    departureInMs: number,
+    route: [string, string] = ['CAI', 'DXB'],
+    airlineId = new Types.ObjectId(),
+  ) {
+    const departure = new Date(Date.now() + departureInMs);
+    const flight = await flights.create(
+      flightData(airlineId, {
+        flightNumber,
+        departureAirport: route[0],
+        arrivalAirport: route[1],
+        departureTimeZone: route[0] === 'CAI' ? 'Africa/Cairo' : 'Asia/Dubai',
+        arrivalTimeZone: route[1] === 'CAI' ? 'Africa/Cairo' : 'Asia/Dubai',
+        departureTimeUtc: departure,
+        arrivalTimeUtc: new Date(departure.getTime() + 3 * HOUR),
+      }),
+    );
+    return {
+      id: flight.id as string,
+      cabinId: flight.cabins[0]._id.toString(),
+    };
+  }
+
+  async function book(
+    service: FlightBookingsService,
+    segments: { id: string; cabinId: string }[],
+  ): Promise<string[]> {
+    const created = await service.createPendingForUser(userId, {
+      segments: segments.map(({ id, cabinId }) => ({ flightId: id, cabinId })),
+      passengers: [ADULT],
+    });
+    return Array.isArray(created)
+      ? created.map((leg) => leg._id.toString())
+      : [created._id.toString()];
+  }
+
+  async function seats(flightId: string) {
+    const flight = await flights.findById(flightId).lean();
+    const { seatsHeld, seatsBooked, seatsAvailable } = flight!.cabins[0];
+    return { seatsHeld, seatsBooked, seatsAvailable };
+  }
+
+  /** A confirmed round trip, paid under its return leg's id. */
+  async function paidRoundTrip(service: FlightBookingsService) {
+    const outbound = await createFlight('MS100', 10 * DAY);
+    const inbound = await createFlight('MS200', 15 * DAY, ['DXB', 'CAI']);
+    const [outboundId, returnId] = await book(service, [outbound, inbound]);
+    await expect(service.confirmPaid(returnId, 'pay-1')).resolves.toBe(
+      'confirmed',
+    );
+    return { outbound, inbound, outboundId, returnId };
+  }
+
+  describe('booking summary and round-trip rules (FLT-21, FLT-12)', () => {
+    it('returns flight number, airports, local times and cabin class', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS777', 10 * DAY);
+
+      const created = await service.createPendingForUser(userId, {
+        segments: [{ flightId: flight.id, cabinId: flight.cabinId }],
+        passengers: [ADULT],
+      });
+
+      expect(Array.isArray(created)).toBe(false);
+      const trip = created as Exclude<typeof created, FlightBookingLegView[]>;
+      expect(trip.tripTotalAmount).toBe(FARE);
+      expect(trip.bookingIds).toEqual([trip._id.toString()]);
+      expect(trip.segments[0].flight).toMatchObject({
+        flightNumber: 'MS777',
+        departureAirport: 'CAI',
+        arrivalAirport: 'DXB',
+        cabinClass: 'Economy',
+        departure: { timeZone: 'Africa/Cairo', local: expect.any(String) },
+        arrival: { timeZone: 'Asia/Dubai' },
+      });
     });
 
-    expect(result.total).toBe(1);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]).toMatchObject({
-      reference: `REF-${groupInsideRange}`,
-      amount: { value: 200, currency: 'USD' },
-      dates: {
-        start: new Date('2026-12-05T10:00:00.000Z'),
-        end: new Date('2026-12-10T12:00:00.000Z'),
-      },
+    it('returns both round-trip legs with the combined total', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const inbound = await createFlight('MS200', 15 * DAY, ['DXB', 'CAI']);
+
+      const created = (await service.createPendingForUser(userId, {
+        segments: [outbound, inbound].map((f) => ({
+          flightId: f.id,
+          cabinId: f.cabinId,
+        })),
+        passengers: [ADULT],
+      })) as (FlightBookingLegView & { tripTotalAmount: number })[];
+
+      expect(created).toHaveLength(2);
+      expect(created.map((leg) => leg.tripTotalAmount)).toEqual([
+        2 * FARE,
+        2 * FARE,
+      ]);
+      expect(created[1].segments[0].flight?.flightNumber).toBe('MS200');
+    });
+
+    it('rejects a return that is not the reverse route, without holding seats', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const sameWay = await createFlight('MS300', 15 * DAY);
+
+      await expect(book(service, [outbound, sameWay])).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(await seats(outbound.id)).toMatchObject({ seatsHeld: 0 });
+      expect(await bookings.countDocuments()).toBe(0);
+    });
+
+    it('rejects a return that leaves before the outbound lands', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const early = await createFlight('MS200', 10 * DAY + HOUR, [
+        'DXB',
+        'CAI',
+      ]);
+
+      await expect(book(service, [outbound, early])).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('rejects no segments or three segments with 400', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+
+      await expect(book(service, [])).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(
+        book(service, [flight, flight, flight]),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('payment (FLT-22, FLT-23, PAY-02)', () => {
+    it('confirms both legs, books the seats and notifies with the details', async () => {
+      const { service, notifier } = setup();
+      const { outbound, inbound, outboundId, returnId } =
+        await paidRoundTrip(service);
+
+      const legs = await bookings.find({
+        _id: { $in: [outboundId, returnId] },
+      });
+      expect(legs.map((leg) => leg.status)).toEqual(['Confirmed', 'Confirmed']);
+      expect(legs[0].reference).toBeTruthy();
+      expect(legs[0].reference).toBe(legs[1].reference);
+      expect(legs.map((leg) => leg.paidBookingId)).toEqual([
+        returnId,
+        returnId,
+      ]);
+      expect(await seats(outbound.id)).toMatchObject({
+        seatsHeld: 0,
+        seatsBooked: 1,
+      });
+      expect(await seats(inbound.id)).toMatchObject({ seatsBooked: 1 });
+      expect(notifier.notify).toHaveBeenCalledWith(
+        [userId],
+        'BOOKING_CONFIRMED',
+        expect.objectContaining({
+          reference: legs[0].reference,
+          totalAmount: 2 * FARE,
+          passengers: ['Sara Ali'],
+          flights: [
+            expect.objectContaining({ flightNumber: 'MS100' }),
+            expect.objectContaining({ flightNumber: 'MS200' }),
+          ],
+        }),
+      );
+    });
+
+    it('is idempotent and refuses an expired hold', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+
+      expect(await service.confirmPaid(id, 'p')).toBe('confirmed');
+      expect(await service.confirmPaid(id, 'p')).toBe('already_confirmed');
+
+      const [late] = await book(service, [flight]);
+      await bookings.updateOne(
+        { _id: late },
+        { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+      );
+      expect(await service.confirmPaid(late, 'p')).toBe('not_payable');
+    });
+
+    it('confirms a round trip once and rejects a second payment on the other leg', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const inbound = await createFlight('MS200', 15 * DAY, ['DXB', 'CAI']);
+      const [outboundId, returnId] = await book(service, [outbound, inbound]);
+
+      // Two payments, one per leg, completing at the same time.
+      const [first, second] = await Promise.all([
+        service.confirmPaid(outboundId, 'pay-out'),
+        service.confirmPaid(returnId, 'pay-ret'),
+      ]);
+
+      // Exactly one confirms; the other is not payable, so payments refunds it.
+      expect([first, second].sort()).toEqual(['confirmed', 'not_payable']);
+      const winner = first === 'confirmed' ? outboundId : returnId;
+      const loser = winner === outboundId ? returnId : outboundId;
+      const legs = await bookings.find({
+        _id: { $in: [outboundId, returnId] },
+      });
+      expect(legs.map((leg) => leg.status)).toEqual(['Confirmed', 'Confirmed']);
+      expect(legs.map((leg) => leg.paidBookingId)).toEqual([winner, winner]);
+      expect(legs[0].reference).toBe(legs[1].reference);
+      expect(await seats(outbound.id)).toMatchObject({
+        seatsHeld: 0,
+        seatsBooked: 1,
+      });
+
+      // Webhook retries: the winner is already confirmed, the loser stays refused.
+      expect(await service.confirmPaid(winner, 'pay')).toBe(
+        'already_confirmed',
+      );
+      expect(await service.confirmPaid(loser, 'pay')).toBe('not_payable');
+    });
+
+    it('expires an unpaid hold and releases its seats', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+      expect(await seats(flight.id)).toMatchObject({ seatsHeld: 1 });
+
+      const expired = await service.expireHolds(
+        new Date(Date.now() + 11 * 60 * 1000),
+      );
+
+      expect(expired).toEqual([id]);
+      expect((await bookings.findById(id))!.status).toBe('Expired');
+      expect(await seats(flight.id)).toMatchObject({
+        seatsHeld: 0,
+        seatsAvailable: 100,
+      });
+    });
+
+    it('returns the policies of both airlines of a round trip', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const inbound = await createFlight(
+        'EK200',
+        15 * DAY,
+        ['DXB', 'CAI'],
+        new Types.ObjectId(),
+      );
+      const [outboundId, returnId] = await book(service, [outbound, inbound]);
+
+      for (const id of [outboundId, returnId]) {
+        const policies = await service.getPolicies(id);
+        expect(policies).toHaveLength(2);
+        expect(new Set(policies.map((p) => p.providerId)).size).toBe(2);
+      }
+    });
+  });
+
+  describe('user cancellation (FLT-26, FLT-12)', () => {
+    it('quotes the refund from the outbound tier on the whole amount', async () => {
+      const { service } = setup();
+      const { returnId } = await paidRoundTrip(service);
+
+      const quote = await service.quoteCancellation(returnId, userId);
+
+      // 10 days before the outbound flight: the 50% tier.
+      expect(quote).toMatchObject({
+        refundPercent: 50,
+        totalPaid: 2 * FARE,
+        refundAmount: FARE,
+        currency: 'USD',
+      });
+      expect(quote.bookingIds).toHaveLength(2);
+    });
+
+    it('cancels both legs and refunds once against the paid booking id', async () => {
+      const { service, refunds, notifier } = setup();
+      const { outbound, inbound, outboundId, returnId } =
+        await paidRoundTrip(service);
+
+      const result = await service.cancelConfirmed(outboundId, userId);
+
+      expect(result).toMatchObject({
+        cancelled: true,
+        refundPercent: 50,
+        refundAmount: FARE,
+      });
+      expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
+      expect(refunds.issueRefund).toHaveBeenCalledWith({
+        bookingType: 'flight',
+        bookingId: returnId,
+        amount: FARE,
+        reason: 'USER_CANCELLATION',
+      });
+      const legs = await bookings.find({
+        _id: { $in: [outboundId, returnId] },
+      });
+      expect(legs.map((leg) => leg.status)).toEqual(['Cancelled', 'Cancelled']);
+      expect(legs.every((leg) => leg.refundIssued)).toBe(true);
+      expect(await seats(outbound.id)).toMatchObject({ seatsBooked: 0 });
+      expect(await seats(inbound.id)).toMatchObject({ seatsBooked: 0 });
+      expect(notifier.notify).toHaveBeenCalledWith(
+        [userId],
+        'BOOKING_CANCELLED',
+        expect.objectContaining({ refundAmount: FARE }),
+      );
+    });
+
+    it("uses the flight's live departure, not the copy made at booking", async () => {
+      const { service } = setup();
+      const { outbound, outboundId } = await paidRoundTrip(service);
+
+      // Moved later to 40 days: the 100% tier applies.
+      await flights.updateOne(
+        { _id: outbound.id },
+        { $set: { departureTimeUtc: new Date(Date.now() + 40 * DAY) } },
+      );
+      expect(
+        (await service.quoteCancellation(outboundId, userId)).refundPercent,
+      ).toBe(100);
+
+      // Moved earlier and already departed: cancelling is blocked.
+      await flights.updateOne(
+        { _id: outbound.id },
+        { $set: { departureTimeUtc: new Date(Date.now() - HOUR) } },
+      );
+      await expect(
+        service.cancelConfirmed(outboundId, userId),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect((await bookings.findById(outboundId))!.status).toBe('Confirmed');
+    });
+
+    it('retries a refund that failed, then refuses a second cancel', async () => {
+      const { service, refunds } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+      await service.confirmPaid(id, 'p');
+      refunds.issueRefund.mockRejectedValueOnce(new Error('Stripe is down'));
+
+      await expect(service.cancelConfirmed(id, userId)).rejects.toThrow(
+        'Stripe is down',
+      );
+      const failed = await bookings.findById(id);
+      expect(failed).toMatchObject({
+        status: 'Cancelled',
+        refundAmount: FARE / 2,
+        refundIssued: false,
+      });
+
+      await expect(service.cancelConfirmed(id, userId)).resolves.toMatchObject({
+        cancelled: true,
+        refundAmount: FARE / 2,
+      });
+      expect(refunds.issueRefund).toHaveBeenCalledTimes(2);
+      expect((await bookings.findById(id))!.refundIssued).toBe(true);
+
+      await expect(service.cancelConfirmed(id, userId)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('expires a cancelled pending round trip at once and releases its seats', async () => {
+      const { service, refunds } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const inbound = await createFlight('MS200', 15 * DAY, ['DXB', 'CAI']);
+      const [outboundId, returnId] = await book(service, [outbound, inbound]);
+
+      await expect(
+        service.cancelConfirmed(outboundId, userId),
+      ).resolves.toMatchObject({ cancelled: true, refundAmount: 0 });
+
+      const legs = await bookings.find({
+        _id: { $in: [outboundId, returnId] },
+      });
+      expect(legs.map((leg) => leg.status)).toEqual(['Expired', 'Expired']);
+      expect(await service.confirmPaid(outboundId, 'p')).toBe('not_payable');
+      expect(refunds.issueRefund).not.toHaveBeenCalled();
+      expect(await seats(outbound.id)).toMatchObject({ seatsHeld: 0 });
+      expect(await seats(inbound.id)).toMatchObject({ seatsHeld: 0 });
+    });
+
+    it("returns 404 for another user's booking", async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+
+      await expect(
+        service.cancelConfirmed(id, new Types.ObjectId().toString()),
+      ).rejects.toThrow('Flight booking not found');
+    });
+  });
+
+  describe('airline cancellation (FLT-06)', () => {
+    it('cancels the whole round trip with one full refund', async () => {
+      const { service, refunds } = setup();
+      const { inbound, outboundId, returnId } = await paidRoundTrip(service);
+
+      await expect(service.cancelAllForFlight(inbound.id)).resolves.toEqual({
+        cancelledCount: 2,
+      });
+
+      expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
+      expect(refunds.issueRefund).toHaveBeenCalledWith({
+        bookingType: 'flight',
+        bookingId: returnId,
+        amount: 2 * FARE,
+        reason: 'PROVIDER_CANCELLATION',
+      });
+      const legs = await bookings.find({
+        _id: { $in: [outboundId, returnId] },
+      });
+      expect(legs.map((leg) => leg.status)).toEqual(['Cancelled', 'Cancelled']);
+    });
+
+    it('keeps going after a failed refund and retries it on the next call', async () => {
+      const { service, refunds } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [first] = await book(service, [flight]);
+      const [second] = await book(service, [flight]);
+      const [pending] = await book(service, [flight]);
+      await service.confirmPaid(first, 'p1');
+      await service.confirmPaid(second, 'p2');
+      refunds.issueRefund.mockImplementation(async (input) => {
+        if (input.bookingId === first) {
+          throw new Error('Stripe is down');
+        }
+        return null as never;
+      });
+
+      const result = await service.cancelAllForFlight(flight.id);
+
+      expect(result).toEqual({ cancelledCount: 3 });
+      const statuses = await bookings
+        .find({ _id: { $in: [first, second, pending] } })
+        .sort({ _id: 1 });
+      expect(statuses.map((b) => b.status)).toEqual([
+        'Cancelled',
+        'Cancelled',
+        'Expired',
+      ]);
+      expect(await seats(flight.id)).toMatchObject({
+        seatsHeld: 0,
+        seatsBooked: 0,
+        seatsAvailable: 100,
+      });
+
+      refunds.issueRefund.mockClear();
+      refunds.issueRefund.mockResolvedValue(null as never);
+      await expect(service.cancelAllForFlight(flight.id)).resolves.toEqual({
+        cancelledCount: 0,
+      });
+      expect(refunds.issueRefund).toHaveBeenCalledTimes(1);
+      expect(refunds.issueRefund).toHaveBeenCalledWith(
+        expect.objectContaining({ bookingId: first, amount: FARE }),
+      );
+    });
+  });
+
+  describe('completion (GEN-11)', () => {
+    it('completes a trip only after all of its flights have departed', async () => {
+      const { service } = setup();
+      const { outbound, inbound, outboundId, returnId } =
+        await paidRoundTrip(service);
+
+      await flights.updateOne(
+        { _id: outbound.id },
+        { $set: { status: FlightStatus.DEPARTED } },
+      );
+      expect(await service.completeDepartedBookings()).toBe(0);
+
+      await flights.updateOne(
+        { _id: inbound.id },
+        { $set: { status: FlightStatus.DEPARTED } },
+      );
+      expect(await service.completeDepartedBookings()).toBe(2);
+      const legs = await bookings.find({
+        _id: { $in: [outboundId, returnId] },
+      });
+      expect(legs.map((leg) => leg.status)).toEqual(['Completed', 'Completed']);
+      expect(legs[0].completedAt).toBeInstanceOf(Date);
+      expect(await service.completeDepartedBookings()).toBe(0);
+    });
+  });
+
+  describe('booking history (FLT-25)', () => {
+    it('shows a round trip once, with both legs and flight details', async () => {
+      const { service } = setup();
+      const { outboundId, returnId } = await paidRoundTrip(service);
+
+      const page = await service.listForUser(userId, 'Upcoming', 1);
+
+      expect(page.total).toBe(1);
+      expect(page.data[0].bookingIds).toEqual([outboundId, returnId]);
+      expect(page.data[0].tripTotalAmount).toBe(2 * FARE);
+      expect(page.data[0].legs[1].segments[0].flight?.flightNumber).toBe(
+        'MS200',
+      );
+    });
+
+    it('puts a trip whose outbound flight has departed in Past', async () => {
+      const { service } = setup();
+      const { outbound } = await paidRoundTrip(service);
+      await flights.updateOne(
+        { _id: outbound.id },
+        { $set: { departureTimeUtc: new Date(Date.now() - HOUR) } },
+      );
+
+      expect((await service.listForUser(userId, 'Upcoming', 1)).total).toBe(0);
+      expect((await service.listForUser(userId, 'Past', 1)).total).toBe(1);
+    });
+
+    it('shows a live hold in Upcoming and a cancellation in Cancelled', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [pending] = await book(service, [flight]);
+      const [confirmed] = await book(service, [flight]);
+      await service.confirmPaid(confirmed, 'p');
+      await service.cancelConfirmed(confirmed, userId);
+
+      const upcoming = await service.listForUser(userId, 'Upcoming', 1);
+      expect(upcoming.data.map((trip) => trip._id.toString())).toEqual([
+        pending,
+      ]);
+      expect(upcoming.data[0].reference).toBeNull();
+      const cancelled = await service.listForUser(userId, 'Cancelled', 1);
+      expect(cancelled.data.map((trip) => trip._id.toString())).toEqual([
+        confirmed,
+      ]);
+    });
+
+    it('shows the refund status on booking details (PAY-03)', async () => {
+      const { service, refunds } = setup();
+      const { outboundId, returnId } = await paidRoundTrip(service);
+      await service.cancelConfirmed(outboundId, userId);
+
+      await service.getOwnedTrip(outboundId, userId);
+
+      expect(refunds.findForBooking).toHaveBeenCalledWith('flight', returnId);
+    });
+  });
+
+  describe('account deactivation checks (ACC-12)', () => {
+    it('reports a live hold only while it can still be paid', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+
+      expect(await service.hasLiveHold(userId)).toBe(true);
+      expect(
+        await service.hasLiveHold(userId, new Date(Date.now() + 11 * 60_000)),
+      ).toBe(false);
+      await service.confirmPaid(id, 'p');
+      expect(await service.hasLiveHold(userId)).toBe(false);
+      expect(await service.hasLiveHold('not-an-id')).toBe(false);
+    });
+  });
+
+  describe('payable and admin list', () => {
+    it('uses the grouped round-trip legs as one payable', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const inbound = await createFlight(
+        'EK200',
+        15 * DAY,
+        ['DXB', 'CAI'],
+        new Types.ObjectId(),
+      );
+      const [outboundId] = await book(service, [outbound, inbound]);
+
+      const payable = await service.getPayable(outboundId);
+
+      expect(payable).toMatchObject({ totalAmount: 2 * FARE });
+      expect(payable!.providerIds).toHaveLength(2);
+    });
+
+    it('shows a round trip as one row and treats `to` as a whole day (ACC-17)', async () => {
+      const { service } = setup();
+      const { outboundId } = await paidRoundTrip(service);
+      const outbound = await bookings.findById(outboundId);
+      const departureDay = new Date(
+        `${outbound!.datesStart.toISOString().slice(0, 10)}T00:00:00.000Z`,
+      );
+
+      const result = await service.listAdmin({
+        page: 1,
+        pageSize: 10,
+        from: departureDay,
+        to: departureDay,
+      });
+
+      expect(result.total).toBe(1);
+      expect(result.rows[0]).toMatchObject({
+        id: outboundId,
+        amount: { value: 2 * FARE, currency: 'USD' },
+      });
+
+      const dayBefore = new Date(departureDay.getTime() - DAY);
+      expect(
+        (await service.listAdmin({ page: 1, pageSize: 10, to: dayBefore }))
+          .total,
+      ).toBe(0);
+    });
+
+    it('excludes a round trip whose outbound date is outside the range', async () => {
+      const { service } = setup();
+      const { returnId } = await paidRoundTrip(service);
+      const inbound = await bookings.findById(returnId);
+      const returnDay = new Date(
+        `${inbound!.datesStart.toISOString().slice(0, 10)}T00:00:00.000Z`,
+      );
+
+      const result = await service.listAdmin({
+        page: 1,
+        pageSize: 10,
+        from: returnDay,
+      });
+
+      expect(result.total).toBe(0);
     });
   });
 });

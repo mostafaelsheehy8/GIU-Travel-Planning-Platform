@@ -100,7 +100,8 @@ export class EticketService {
         `Status: ${bookings.map((item) => item.status).join(', ')}`,
       );
       document.text(
-        `Total: ${bookings.reduce((sum, item) => sum + item.totalAmount, 0)} ${booking.currency}`,
+        // Amounts are stored in cents (PAY-04).
+        `Total paid: ${(bookings.reduce((sum, item) => sum + item.totalAmount, 0) / 100).toFixed(2)} ${booking.currency}`,
       );
       document.text(`Airline(s): ${airlineNames.join(', ')}`);
       document.moveDown();
@@ -113,10 +114,11 @@ export class EticketService {
       document.moveDown();
       document.text('Segments');
       for (const item of segments) {
-        const departure = DateTime.fromJSDate(item.segment.departureTimeUtc, {
+        // The flight's current times, so a schedule change (FLT-05) is shown.
+        const departure = DateTime.fromJSDate(item.flight.departureTimeUtc, {
           zone: 'utc',
         }).setZone(item.departureAirport.timeZone);
-        const arrival = DateTime.fromJSDate(item.segment.arrivalTimeUtc, {
+        const arrival = DateTime.fromJSDate(item.flight.arrivalTimeUtc, {
           zone: 'utc',
         }).setZone(item.arrivalAirport.timeZone);
         document.text(
