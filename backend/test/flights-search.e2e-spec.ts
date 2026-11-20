@@ -168,6 +168,51 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
       ]);
     });
 
+    it('returns 400 when returnDate is before date (FLT-12a)', async () => {
+      const res = await search({
+        ...baseQuery,
+        returnDate: '2026-11-30',
+      }).expect(400);
+
+      expect(res.body).toEqual({
+        statusCode: 400,
+        message: 'Validation failed',
+        error: 'Bad Request',
+        details: [
+          {
+            field: 'returnDate',
+            messages: ['returnDate cannot be before date'],
+          },
+        ],
+      });
+    });
+
+    it('accepts a returnDate on the same day as date (FLT-12a)', async () => {
+      const airline = await createAirline(ctx, adminCookie);
+      const back = await newFlight(airline.id, {
+        departureAirport: 'DXB',
+        arrivalAirport: 'CAI',
+      });
+
+      const res = await search({ ...baseQuery, returnDate: DATE }).expect(200);
+
+      expect(res.body.return.data.map((f: { id: string }) => f.id)).toEqual([
+        back.id,
+      ]);
+    });
+
+    it('searches one way when returnDate is not sent (FLT-12a)', async () => {
+      const airline = await createAirline(ctx, adminCookie);
+      const out = await newFlight(airline.id);
+
+      const res = await search(baseQuery).expect(200);
+
+      expect(res.body.outbound.data.map((f: { id: string }) => f.id)).toEqual([
+        out.id,
+      ]);
+      expect(res.body).not.toHaveProperty('return');
+    });
+
     it('does not reject a past date', async () => {
       const res = await search({ ...baseQuery, date: '2020-01-01' }).expect(
         200,

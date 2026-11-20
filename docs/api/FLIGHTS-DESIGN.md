@@ -198,7 +198,7 @@ Search: `GET /api/flights/search` has one handler. It searches the outbound leg,
 - A cabin can be added after bookings exist, on Scheduled flights only.
 - Platform currency is USD, stored as integer cents.
 - Search with `from == to` returns 200 with `data: []` (no extra rule; such flights can't exist).
-- Search does not check `returnDate >= date`; that rule belongs to Ali (FLT-12a).
+- `SearchFlightsDto` rejects a `returnDate` before `date` with 400 (`returnDate cannot be before date`); the same day is allowed (FLT-12a, M1 audit; Ali informed).
 - One `page` value applies to both legs of a round trip; each leg has its own `total` and `totalPages`.
 - Flight details for a deactivated airline show the real cabin data plus `airline.isActive: false`; booking is refused by `assertBookable`.
 - Flight edit (FLT-05): resending the stored airport is not an airport change, so it isn't blocked by bookings.
