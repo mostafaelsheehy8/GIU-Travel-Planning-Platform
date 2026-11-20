@@ -9,6 +9,9 @@ import { FlightBookingLegView } from './flight-booking-views';
 import { FlightBookingsService } from './flight-bookings.service';
 import { PassengerValidationService } from './passenger-validation.service';
 import { SeatInventoryService } from './seat-inventory.service';
+import { FlightBookingChangesService } from './flight-booking-changes.service';
+import { FlightSeatsService } from '../flights/flight-seats.service';
+import { FlightBookingSeatsService } from './flight-booking-seats.service';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -88,18 +91,44 @@ describe('FlightBookingsService (real database)', () => {
         };
       }),
     };
+    const providerStatus = { assertBookable: jest.fn() };
+    const inventory = new SeatInventoryService(flights);
+    // FLT-28: Member 2's real seat service on the same database.
+    const seatPort = new FlightSeatsService(flights);
+    const seatsService = new FlightBookingSeatsService(bookings, seatPort);
+    const changes = new FlightBookingChangesService(
+      bookings,
+      flights,
+      flightsService as never,
+      inventory,
+      notifier,
+      refunds as never,
+      providerStatus as never,
+      seatsService,
+    );
     const service = new FlightBookingsService(
       bookings,
       flights,
       flightsService as never,
       airlines as never,
-      { assertBookable: jest.fn() } as never,
-      new SeatInventoryService(flights),
+      providerStatus as never,
+      inventory,
       new PassengerValidationService(),
+      changes,
       notifier,
       refunds as never,
+      seatsService,
     );
-    return { service, notifier, refunds, airlines };
+    return {
+      service,
+      changes,
+      seatsService,
+      seatPort,
+      notifier,
+      refunds,
+      airlines,
+      providerStatus,
+    };
   }
 
   const userId = new Types.ObjectId().toString();
@@ -305,8 +334,11 @@ describe('FlightBookingsService (real database)', () => {
         service.confirmPaid(returnId, 'pay-ret'),
       ]);
 
-      // Exactly one confirms; the other is not payable, so payments refunds it.
-      expect([first, second].sort()).toEqual(['confirmed', 'not_payable']);
+      // Exactly one confirms; the other is a duplicate that payments refunds.
+      expect([first, second].sort()).toEqual([
+        'confirmed',
+        'paid_by_other_payment',
+      ]);
       const winner = first === 'confirmed' ? outboundId : returnId;
       const loser = winner === outboundId ? returnId : outboundId;
       const legs = await bookings.find({
@@ -320,11 +352,14 @@ describe('FlightBookingsService (real database)', () => {
         seatsBooked: 1,
       });
 
-      // Webhook retries: the winner is already confirmed, the loser stays refused.
+      // Webhook resends: the winner is already confirmed (never refunded),
+      // the loser stays a duplicate.
       expect(await service.confirmPaid(winner, 'pay')).toBe(
         'already_confirmed',
       );
-      expect(await service.confirmPaid(loser, 'pay')).toBe('not_payable');
+      expect(await service.confirmPaid(loser, 'pay')).toBe(
+        'paid_by_other_payment',
+      );
     });
 
     it('expires an unpaid hold and releases its seats', async () => {
@@ -724,6 +759,748 @@ describe('FlightBookingsService (real database)', () => {
       await service.confirmPaid(id, 'p');
       expect(await service.hasLiveHold(userId)).toBe(false);
       expect(await service.hasLiveHold('not-an-id')).toBe(false);
+    });
+  });
+
+  describe('changing a confirmed booking (FLT-27, bonus)', () => {
+    const airline = new Types.ObjectId();
+
+    /** A same-airline CAI->DXB flight with this Economy fare. */
+    async function sameAirlineFlight(
+      flightNumber: string,
+      departureInMs: number,
+      fare = FARE,
+    ) {
+      const flight = await createFlight(
+        flightNumber,
+        departureInMs,
+        ['CAI', 'DXB'],
+        airline,
+      );
+      if (fare !== FARE) {
+        await flights.updateOne(
+          { _id: flight.id },
+          { $set: { 'cabins.0.price': fare } },
+        );
+      }
+      return flight;
+    }
+
+    /** A paid one-way booking on MS100 (10 days out) of this airline. */
+    async function confirmedBooking(service: FlightBookingsService) {
+      const flight = await sameAirlineFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+      await service.confirmPaid(id, 'pay-1');
+      return { flight, id };
+    }
+
+    it('quotes the fare difference without changing anything', async () => {
+      const { service, changes } = setup();
+      const { flight, id } = await confirmedBooking(service);
+      const later = await sameAirlineFlight('MS102', 12 * DAY, FARE + 4_000);
+
+      const quote = await changes.quote(id, userId, later.id);
+
+      expect(quote).toMatchObject({
+        bookingId: id,
+        cabinClass: 'Economy',
+        seats: 1,
+        oldFare: FARE,
+        newFare: FARE + 4_000,
+        difference: 4_000,
+        amountDue: 4_000,
+        refundAmount: 0,
+        currency: 'USD',
+        from: expect.objectContaining({ flightNumber: 'MS100' }),
+        to: expect.objectContaining({ flightNumber: 'MS102' }),
+      });
+      expect(await seats(later.id)).toMatchObject({ seatsHeld: 0 });
+      expect(
+        (await bookings.findById(id))!.segments[0].flightId.toString(),
+      ).toBe(flight.id);
+    });
+
+    it('moves the booking at once when the fare is the same', async () => {
+      const { service, changes, notifier, refunds } = setup();
+      const { flight, id } = await confirmedBooking(service);
+      const later = await sameAirlineFlight('MS102', 12 * DAY);
+
+      const result = await changes.request(id, userId, later.id);
+
+      expect(result).toMatchObject({
+        status: 'Confirmed',
+        difference: 0,
+        amountDue: 0,
+        payment: null,
+        refund: null,
+      });
+      const booking = await bookings.findById(id);
+      expect(booking!.segments[0].flightId.toString()).toBe(later.id);
+      expect(booking!.totalAmount).toBe(FARE);
+      expect(booking!.reference).toBeTruthy();
+      expect(await seats(flight.id)).toMatchObject({ seatsBooked: 0 });
+      expect(await seats(later.id)).toMatchObject({
+        seatsBooked: 1,
+        seatsHeld: 0,
+      });
+      expect(refunds.issueRefund).not.toHaveBeenCalled();
+      expect(notifier.notify).toHaveBeenCalledWith(
+        [userId],
+        'BOOKING_CHANGED',
+        expect.objectContaining({
+          from: expect.objectContaining({ flightNumber: 'MS100' }),
+          to: expect.objectContaining({ flightNumber: 'MS102' }),
+        }),
+      );
+      expect(await service.hasAnyBooking(flight.id)).toBe(true);
+    });
+
+    it('refunds the difference when the new flight is cheaper', async () => {
+      const { service, changes, refunds } = setup();
+      const { id } = await confirmedBooking(service);
+      const cheaper = await sameAirlineFlight('MS104', 12 * DAY, FARE - 3_000);
+
+      const result = await changes.request(id, userId, cheaper.id);
+
+      expect(result).toMatchObject({
+        status: 'Confirmed',
+        difference: -3_000,
+        refundAmount: 3_000,
+      });
+      expect(refunds.issueRefund).toHaveBeenCalledWith({
+        bookingType: 'flight',
+        bookingId: id,
+        changeId: result.changeId,
+        amount: 3_000,
+        reason: 'FLIGHT_CHANGE',
+      });
+      const booking = await bookings.findById(id);
+      expect(booking!.totalAmount).toBe(FARE - 3_000);
+      expect(booking!.changes[0].refundIssued).toBe(true);
+    });
+
+    it('waits for payment when the new flight costs more, then applies it once', async () => {
+      const { service, changes } = setup();
+      const { flight, id } = await confirmedBooking(service);
+      const dearer = await sameAirlineFlight('MS106', 12 * DAY, FARE + 5_000);
+
+      const result = await changes.request(id, userId, dearer.id);
+
+      expect(result).toMatchObject({
+        status: 'Pending Payment',
+        amountDue: 5_000,
+        payment: { bookingType: 'flight', bookingId: id },
+      });
+      // Held on the new flight, still on the old one until paid.
+      expect(await seats(dearer.id)).toMatchObject({ seatsHeld: 1 });
+      expect(
+        (await bookings.findById(id))!.segments[0].flightId.toString(),
+      ).toBe(flight.id);
+      await expect(
+        service.getChangePayable(result.changeId),
+      ).resolves.toMatchObject({
+        id: result.changeId,
+        bookingId: id,
+        changeOf: id,
+        userId,
+        status: 'Pending Payment',
+        totalAmount: 5_000,
+        currency: 'USD',
+      });
+
+      expect(await service.confirmChangePaid(result.changeId, 'pay-2')).toBe(
+        'confirmed',
+      );
+      const booking = await bookings.findById(id);
+      expect(booking!.segments[0].flightId.toString()).toBe(dearer.id);
+      expect(booking!.totalAmount).toBe(FARE + 5_000);
+      expect(await seats(dearer.id)).toMatchObject({
+        seatsHeld: 0,
+        seatsBooked: 1,
+      });
+      expect(await seats(flight.id)).toMatchObject({ seatsBooked: 0 });
+      expect(await service.confirmChangePaid(result.changeId, 'pay-2')).toBe(
+        'already_confirmed',
+      );
+    });
+
+    it('expires an unpaid change and refuses a late payment', async () => {
+      const { service, changes } = setup();
+      const { flight, id } = await confirmedBooking(service);
+      const dearer = await sameAirlineFlight('MS106', 12 * DAY, FARE + 5_000);
+      const { changeId } = await changes.request(id, userId, dearer.id);
+
+      const expired = await service.expireHolds(
+        new Date(Date.now() + 11 * 60 * 1000),
+      );
+
+      expect(expired).toContain(changeId);
+      expect(await seats(dearer.id)).toMatchObject({ seatsHeld: 0 });
+      expect(await service.confirmChangePaid(changeId, 'late')).toBe(
+        'not_payable',
+      );
+      expect(
+        (await bookings.findById(id))!.segments[0].flightId.toString(),
+      ).toBe(flight.id);
+    });
+
+    it('refuses another route, another airline, a second unpaid change and a departed flight', async () => {
+      const { service, changes } = setup();
+      const { flight, id } = await confirmedBooking(service);
+      const otherRoute = await createFlight(
+        'MS300',
+        12 * DAY,
+        ['DXB', 'CAI'],
+        airline,
+      );
+      const otherAirline = await createFlight('EK300', 12 * DAY);
+      const dearer = await sameAirlineFlight('MS106', 12 * DAY, FARE + 5_000);
+      const other = await sameAirlineFlight('MS108', 13 * DAY);
+
+      await expect(
+        changes.request(id, userId, otherRoute.id),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        changes.request(id, userId, otherAirline.id),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        changes.request(id, userId, flight.id),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await changes.request(id, userId, dearer.id);
+      await expect(
+        changes.request(id, userId, other.id),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      // Another booking whose flight has already left.
+      const [pendingId] = await book(service, [other]);
+      await expect(
+        changes.request(pendingId, userId, flight.id),
+      ).rejects.toThrow('Only a Confirmed booking can be changed');
+      await service.confirmPaid(pendingId, 'p');
+      await flights.updateOne(
+        { _id: other.id },
+        { $set: { departureTimeUtc: new Date(Date.now() - HOUR) } },
+      );
+      await expect(
+        changes.request(pendingId, userId, flight.id),
+      ).rejects.toThrow('The flight has already departed');
+      await expect(
+        changes.request(id, new Types.ObjectId().toString(), other.id),
+      ).rejects.toThrow('Flight booking not found');
+    });
+
+    it('keeps the outbound of a round trip before its return', async () => {
+      const { service, changes } = setup();
+      const outbound = await createFlight(
+        'MS100',
+        10 * DAY,
+        ['CAI', 'DXB'],
+        airline,
+      );
+      const inbound = await createFlight(
+        'MS200',
+        15 * DAY,
+        ['DXB', 'CAI'],
+        airline,
+      );
+      const [outboundId] = await book(service, [outbound, inbound]);
+      await service.confirmPaid(outboundId, 'p');
+      const tooLate = await sameAirlineFlight('MS110', 16 * DAY);
+
+      await expect(
+        changes.request(outboundId, userId, tooLate.id),
+      ).rejects.toThrow(
+        'The outbound flight must land before the return flight leaves',
+      );
+    });
+
+    it('drops an unpaid change when the booking is cancelled', async () => {
+      const { service, changes } = setup();
+      const { id } = await confirmedBooking(service);
+      const dearer = await sameAirlineFlight('MS106', 12 * DAY, FARE + 5_000);
+      const { changeId } = await changes.request(id, userId, dearer.id);
+
+      await service.cancelConfirmed(id, userId);
+
+      expect(await seats(dearer.id)).toMatchObject({ seatsHeld: 0 });
+      expect(
+        (await bookings.findById(id))!.changes.find((c) =>
+          c._id.equals(changeId),
+        )?.status,
+      ).toBe('Expired');
+      expect(await service.confirmChangePaid(changeId, 'late')).toBe(
+        'not_payable',
+      );
+    });
+
+    it('drops an unpaid change when the airline cancels the new flight', async () => {
+      const { service, changes } = setup();
+      const { id } = await confirmedBooking(service);
+      const dearer = await sameAirlineFlight('MS106', 12 * DAY, FARE + 5_000);
+      await changes.request(id, userId, dearer.id);
+
+      await service.cancelAllForFlight(dearer.id);
+
+      expect(await seats(dearer.id)).toMatchObject({ seatsHeld: 0 });
+      expect((await bookings.findById(id))!.status).toBe('Confirmed');
+    });
+
+    it('refunds what was paid in total after a dearer change', async () => {
+      const { service, changes, refunds } = setup();
+      const { id } = await confirmedBooking(service);
+      const dearer = await sameAirlineFlight('MS106', 12 * DAY, FARE + 5_000);
+      const { changeId } = await changes.request(id, userId, dearer.id);
+      await service.confirmChangePaid(changeId, 'pay-2');
+
+      await service.cancelConfirmed(id, userId);
+
+      // 12 days before the new flight: the 50% tier, on 15,000 + 5,000.
+      expect(refunds.issueRefund).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bookingId: id,
+          amount: (FARE + 5_000) / 2,
+          reason: 'USER_CANCELLATION',
+        }),
+      );
+    });
+
+    it('retries a change refund that failed', async () => {
+      const { service, changes, refunds } = setup();
+      const { id } = await confirmedBooking(service);
+      const cheaper = await sameAirlineFlight('MS104', 12 * DAY, FARE - 3_000);
+      refunds.issueRefund.mockRejectedValueOnce(new Error('Stripe is down'));
+
+      const result = await changes.request(id, userId, cheaper.id);
+
+      expect(result.refund).toBeNull();
+      expect((await bookings.findById(id))!.changes[0].refundIssued).toBe(
+        false,
+      );
+      expect(await changes.retryChangeRefunds()).toBe(1);
+      expect((await bookings.findById(id))!.changes[0].refundIssued).toBe(true);
+      expect(await changes.retryChangeRefunds()).toBe(0);
+    });
+  });
+
+  describe('seat selection (FLT-28, bonus)', () => {
+    const CHILD = {
+      fullName: 'Omar Ali',
+      dateOfBirth: new Date(Date.now() - 6 * 365 * DAY),
+      passportOrIdNumber: 'C7654321',
+    };
+    const INFANT = {
+      fullName: 'Lina Ali',
+      dateOfBirth: new Date(Date.now() - 200 * DAY),
+      passportOrIdNumber: 'I1112223',
+    };
+
+    /** The seat map entries of the flight's first cabin. */
+    async function seatMap(flightId: string) {
+      const flight = await flights.findById(flightId).lean();
+      return (flight!.cabins[0].seatAssignments ?? []).map((a) => ({
+        seat: a.seat,
+        bookingId: a.bookingId.toString(),
+        state: a.state,
+      }));
+    }
+
+    async function bookWithSeats(
+      service: FlightBookingsService,
+      flight: { id: string; cabinId: string },
+      seats: { passenger: number; seat: string }[],
+      passengers = [ADULT, CHILD],
+    ) {
+      const created = await service.createPendingForUser(userId, {
+        segments: [{ flightId: flight.id, cabinId: flight.cabinId, seats }],
+        passengers,
+      });
+      return (created as { _id: Types.ObjectId })._id.toString();
+    }
+
+    it('holds the chosen seats with the booking and books them on payment', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+
+      const id = await bookWithSeats(service, flight, [
+        { passenger: 0, seat: '1A' },
+        { passenger: 1, seat: '1B' },
+      ]);
+
+      const booking = await bookings.findById(id);
+      expect(
+        booking!.segments[0].seatAssignments.map((a) => ({
+          passengerId: a.passengerId.toString(),
+          seat: a.seat,
+        })),
+      ).toEqual([
+        { passengerId: booking!.passengers[0]._id.toString(), seat: '1A' },
+        { passengerId: booking!.passengers[1]._id.toString(), seat: '1B' },
+      ]);
+      expect(await seatMap(flight.id)).toEqual([
+        { seat: '1A', bookingId: id, state: 'held' },
+        { seat: '1B', bookingId: id, state: 'held' },
+      ]);
+      // The counters are unchanged by seats: 2 held for 2 passengers.
+      expect(await seats(flight.id)).toMatchObject({ seatsHeld: 2 });
+
+      await service.confirmPaid(id, 'pay');
+      expect((await seatMap(flight.id)).map((a) => a.state)).toEqual([
+        'booked',
+        'booked',
+      ]);
+    });
+
+    it('lets some passengers have no seat', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+
+      const id = await bookWithSeats(service, flight, [
+        { passenger: 1, seat: '3C' },
+      ]);
+
+      expect(
+        (await bookings.findById(id))!.segments[0].seatAssignments,
+      ).toHaveLength(1);
+      expect(await seats(flight.id)).toMatchObject({ seatsHeld: 2 });
+    });
+
+    it('rejects an infant seat, a seat twice or a passenger twice, holding nothing', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+
+      for (const request of [
+        [{ passenger: 2, seat: '1A' }],
+        [
+          { passenger: 0, seat: '1A' },
+          { passenger: 1, seat: '1A' },
+        ],
+        [
+          { passenger: 0, seat: '1A' },
+          { passenger: 0, seat: '1B' },
+        ],
+        [{ passenger: 5, seat: '1A' }],
+      ]) {
+        await expect(
+          bookWithSeats(service, flight, request, [ADULT, CHILD, INFANT]),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+      expect(await seats(flight.id)).toMatchObject({ seatsHeld: 0 });
+      expect(await seatMap(flight.id)).toEqual([]);
+      expect(await bookings.countDocuments()).toBe(0);
+    });
+
+    it('refuses a taken seat with 409 and releases everything it held', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const first = await bookWithSeats(service, flight, [
+        { passenger: 0, seat: '1A' },
+      ]);
+
+      await expect(
+        bookWithSeats(service, flight, [
+          { passenger: 0, seat: '1B' },
+          { passenger: 1, seat: '1A' },
+        ]),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      // Only the first booking's 2 counters and its one seat remain.
+      expect(await seats(flight.id)).toMatchObject({ seatsHeld: 2 });
+      expect(await seatMap(flight.id)).toEqual([
+        { seat: '1A', bookingId: first, state: 'held' },
+      ]);
+      expect(await bookings.countDocuments()).toBe(1);
+    });
+
+    it('rolls back the first leg of a round trip when the return seat is taken', async () => {
+      const { service } = setup();
+      const outbound = await createFlight('MS100', 10 * DAY);
+      const inbound = await createFlight('MS200', 15 * DAY, ['DXB', 'CAI']);
+      await bookWithSeats(service, inbound, [{ passenger: 0, seat: '2A' }]);
+
+      await expect(
+        service.createPendingForUser(userId, {
+          segments: [
+            {
+              flightId: outbound.id,
+              cabinId: outbound.cabinId,
+              seats: [{ passenger: 0, seat: '1A' }],
+            },
+            {
+              flightId: inbound.id,
+              cabinId: inbound.cabinId,
+              seats: [{ passenger: 0, seat: '2A' }],
+            },
+          ],
+          passengers: [ADULT],
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(await seats(outbound.id)).toMatchObject({ seatsHeld: 0 });
+      expect(await seatMap(outbound.id)).toEqual([]);
+    });
+
+    it('frees the seats when the hold expires or the booking is cancelled', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const expiring = await bookWithSeats(service, flight, [
+        { passenger: 0, seat: '1A' },
+      ]);
+      const paid = await bookWithSeats(service, flight, [
+        { passenger: 0, seat: '2A' },
+      ]);
+      await service.confirmPaid(paid, 'pay');
+
+      await service.expireHolds(new Date(Date.now() + 11 * 60 * 1000));
+      expect((await seatMap(flight.id)).map((a) => a.seat)).toEqual(['2A']);
+      expect((await bookings.findById(expiring))!.seatsReleased).toBe(true);
+
+      await service.cancelConfirmed(paid, userId);
+      expect(await seatMap(flight.id)).toEqual([]);
+      expect((await bookings.findById(paid))!.seatsReleased).toBe(true);
+    });
+
+    it('retries a seat release that failed', async () => {
+      const { service, seatsService, seatPort } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const id = await bookWithSeats(service, flight, [
+        { passenger: 0, seat: '1A' },
+      ]);
+      const release = jest
+        .spyOn(seatPort, 'releaseSeats')
+        .mockRejectedValueOnce(new Error('database blip'));
+
+      await service.cancelConfirmed(id, userId);
+      expect((await bookings.findById(id))!.seatsReleased).toBe(false);
+      expect(await seatMap(flight.id)).toHaveLength(1);
+
+      expect(await seatsService.retryReleases()).toBe(1);
+      expect(await seatMap(flight.id)).toEqual([]);
+      expect((await bookings.findById(id))!.seatsReleased).toBe(true);
+      expect(await seatsService.retryReleases()).toBe(0);
+      release.mockRestore();
+    });
+
+    describe('PATCH /:id/seat', () => {
+      it('changes, swaps and removes seats while held', async () => {
+        const { service, seatsService } = setup();
+        const flight = await createFlight('MS100', 10 * DAY);
+        const id = await bookWithSeats(service, flight, [
+          { passenger: 0, seat: '1A' },
+          { passenger: 1, seat: '1B' },
+        ]);
+        const booking = await bookings.findById(id);
+        const [adult, child] = booking!.passengers.map((p) => p._id.toString());
+
+        // Move the adult to 5F: 5F held, 1A freed.
+        await seatsService.change(id, userId, [
+          { passengerId: adult, seat: '5F' },
+          { passengerId: child, seat: '1B' },
+        ]);
+        expect((await seatMap(flight.id)).map((a) => a.seat).sort()).toEqual([
+          '1B',
+          '5F',
+        ]);
+
+        // Swap: only who sits where changes.
+        const swapped = await seatsService.change(id, userId, [
+          { passengerId: adult, seat: '1B' },
+          { passengerId: child, seat: '5F' },
+        ]);
+        expect(swapped.seatAssignments).toEqual([
+          { passengerId: adult, seat: '1B' },
+          { passengerId: child, seat: '5F' },
+        ]);
+        expect((await seatMap(flight.id)).map((a) => a.seat).sort()).toEqual([
+          '1B',
+          '5F',
+        ]);
+
+        // Empty list: no seats left.
+        await seatsService.change(id, userId, []);
+        expect(await seatMap(flight.id)).toEqual([]);
+        expect(
+          (await bookings.findById(id))!.segments[0].seatAssignments,
+        ).toHaveLength(0);
+      });
+
+      it('books the new seat at once on a Confirmed booking', async () => {
+        const { service, seatsService } = setup();
+        const flight = await createFlight('MS100', 10 * DAY);
+        const id = await bookWithSeats(service, flight, [
+          { passenger: 0, seat: '1A' },
+        ]);
+        await service.confirmPaid(id, 'pay');
+        const adult = (await bookings.findById(
+          id,
+        ))!.passengers[0]._id.toString();
+
+        await seatsService.change(id, userId, [
+          { passengerId: adult, seat: '7C' },
+        ]);
+
+        expect(await seatMap(flight.id)).toEqual([
+          { seat: '7C', bookingId: id, state: 'booked' },
+        ]);
+      });
+
+      it('keeps the old seat when the new one is taken', async () => {
+        const { service, seatsService } = setup();
+        const flight = await createFlight('MS100', 10 * DAY);
+        const other = await bookWithSeats(service, flight, [
+          { passenger: 0, seat: '9A' },
+        ]);
+        const id = await bookWithSeats(service, flight, [
+          { passenger: 0, seat: '1A' },
+        ]);
+        const adult = (await bookings.findById(
+          id,
+        ))!.passengers[0]._id.toString();
+
+        await expect(
+          seatsService.change(id, userId, [{ passengerId: adult, seat: '9A' }]),
+        ).rejects.toBeInstanceOf(ConflictException);
+
+        expect(
+          (await bookings.findById(id))!.segments[0].seatAssignments[0].seat,
+        ).toBe('1A');
+        expect(await seatMap(flight.id)).toEqual([
+          { seat: '9A', bookingId: other, state: 'held' },
+          { seat: '1A', bookingId: id, state: 'held' },
+        ]);
+      });
+
+      it("refuses an infant, another user's booking and an expired hold", async () => {
+        const { service, seatsService } = setup();
+        const flight = await createFlight('MS100', 10 * DAY);
+        const id = await bookWithSeats(service, flight, [], [ADULT, INFANT]);
+        const infant = (await bookings.findById(
+          id,
+        ))!.passengers[1]._id.toString();
+
+        await expect(
+          seatsService.change(id, userId, [
+            { passengerId: infant, seat: '1A' },
+          ]),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          seatsService.change(id, new Types.ObjectId().toString(), []),
+        ).rejects.toThrow('Flight booking not found');
+        await expect(
+          seatsService.change(
+            id,
+            userId,
+            [],
+            new Date(Date.now() + 11 * 60 * 1000),
+          ),
+        ).rejects.toBeInstanceOf(ConflictException);
+      });
+    });
+  });
+
+  describe('changing a flight with seats (FLT-27 with FLT-28)', () => {
+    const airline = new Types.ObjectId();
+
+    async function seatMap(flightId: string) {
+      const flight = await flights.findById(flightId).lean();
+      return (flight!.cabins[0].seatAssignments ?? []).map((a) => ({
+        seat: a.seat,
+        bookingId: a.bookingId.toString(),
+        state: a.state,
+      }));
+    }
+
+    /** A paid booking on MS100 with seat 1A, and a same-airline MS102. */
+    async function seatedBooking(service: FlightBookingsService, fare = FARE) {
+      const flight = await createFlight(
+        'MS100',
+        10 * DAY,
+        ['CAI', 'DXB'],
+        airline,
+      );
+      const later = await createFlight(
+        'MS102',
+        12 * DAY,
+        ['CAI', 'DXB'],
+        airline,
+      );
+      if (fare !== FARE) {
+        await flights.updateOne(
+          { _id: later.id },
+          { $set: { 'cabins.0.price': fare } },
+        );
+      }
+      const created = await service.createPendingForUser(userId, {
+        segments: [
+          {
+            flightId: flight.id,
+            cabinId: flight.cabinId,
+            seats: [{ passenger: 0, seat: '1A' }],
+          },
+        ],
+        passengers: [ADULT],
+      });
+      const id = (created as { _id: Types.ObjectId })._id.toString();
+      await service.confirmPaid(id, 'pay');
+      return { flight, later, id };
+    }
+
+    it('frees the old seats when the change is applied, then seats can be chosen again', async () => {
+      const { service, changes, seatsService } = setup();
+      const { flight, later, id } = await seatedBooking(service);
+      expect(await seatMap(flight.id)).toEqual([
+        { seat: '1A', bookingId: id, state: 'booked' },
+      ]);
+
+      await changes.request(id, userId, later.id);
+
+      expect(await seatMap(flight.id)).toEqual([]);
+      const booking = await bookings.findById(id);
+      expect(booking!.segments[0].seatAssignments).toHaveLength(0);
+      expect(booking!.changes[0]).toMatchObject({
+        oldSeats: ['1A'],
+        oldSeatsReleased: true,
+      });
+
+      // A seat on the new flight, booked at once (the booking is Confirmed).
+      const adult = booking!.passengers[0]._id.toString();
+      await seatsService.change(id, userId, [
+        { passengerId: adult, seat: '2C' },
+      ]);
+      expect(await seatMap(later.id)).toEqual([
+        { seat: '2C', bookingId: id, state: 'booked' },
+      ]);
+    });
+
+    it('keeps the old seats while a dearer change waits for payment', async () => {
+      const { service, changes } = setup();
+      const { flight, id } = await seatedBooking(service, FARE + 5_000);
+      const later = (await flights.findOne({ flightNumber: 'MS102' }))!;
+
+      const { changeId } = await changes.request(id, userId, later.id);
+      expect(await seatMap(flight.id)).toHaveLength(1);
+
+      await service.confirmChangePaid(changeId, 'pay-2');
+      expect(await seatMap(flight.id)).toEqual([]);
+    });
+
+    it('retries freeing the old seats if it failed', async () => {
+      const { service, changes, seatPort } = setup();
+      const { flight, later, id } = await seatedBooking(service);
+      const release = jest
+        .spyOn(seatPort, 'releaseSeats')
+        .mockRejectedValueOnce(new Error('database blip'));
+
+      await changes.request(id, userId, later.id);
+      expect(await seatMap(flight.id)).toHaveLength(1);
+      expect((await bookings.findById(id))!.changes[0].oldSeatsReleased).toBe(
+        false,
+      );
+
+      expect(await changes.retryOldSeatReleases()).toBe(1);
+      expect(await seatMap(flight.id)).toEqual([]);
+      expect(await changes.retryOldSeatReleases()).toBe(0);
+      release.mockRestore();
     });
   });
 

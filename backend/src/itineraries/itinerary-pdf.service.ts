@@ -33,11 +33,13 @@ export class ItineraryPdfService {
     const detail = await this.itineraries.getOwned(user, itineraryId);
     const [budget, names] = await Promise.all([
       // The detail already holds the numbered days and the city groups.
+      // ITN-27: the owner's linked bookings count in the PDF's budget too.
       this.budgets.summaryForReader(
         itineraryId,
         { days: detail.days, groups: detail.groups },
         user,
         requestedCurrency,
+        { withBookingsOf: user.id },
       ),
       this.itineraries.placeNames(),
     ]);

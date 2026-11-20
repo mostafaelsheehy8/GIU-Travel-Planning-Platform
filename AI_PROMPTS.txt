@@ -1585,6 +1585,141 @@ How the output was used:
 Date: 2026-11-20
 Student: Mostafa Elsheehy (Member 1, team lead)
 Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-01 (Bonus, Accounts & Admin; uses ACC-17)
+
+Prompt:
+Asked Claude Code to plan BON-01 (an admin analytics dashboard with
+bookings and revenue per provider over a selected period) with a
+traceability table and recommended answers for the points the workbook
+leaves open, then to build it after my approval.
+
+How the output was used:
+- I approved the plan: the period by booking start date as in ACC-17,
+  revenue from Confirmed and Completed bookings only, Cancelled bookings
+  counted but not in revenue (recorded as a known limitation), from and to
+  required, and providers paged 10 at a time with totals for the period.
+- Claude added GET /api/admin/analytics/providers to my admin module. It
+  reads the same ADMIN_BOOKINGS sources as ACC-17 and reuses its date and
+  name helpers (the provider name lookup is now one shared helper), so no
+  other module changed.
+- Added test/admin-analytics.e2e-spec.ts with the real booking sources
+  (bookings inserted into Members 3 and 5's collections): counts, revenue,
+  round trips, the period edges, the type filter, paging, validation and
+  admin-only access. Recorded the decisions in API-CONTRACTS.md.
+- I ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-03, GEN-11
+
+Prompt:
+Asked Claude Code to fix the two payment items from Baraa's audit that
+Ahmed and I agreed on, both his side and mine: cancel a Stripe payment
+left open on a booking that no longer awaits it, and refund a duplicate
+round-trip payment with its own reason instead of HOLD_EXPIRED.
+
+How the output was used:
+- Hold-expiry worker: after expiring holds, cancels any Pending or
+  Failed payment whose booking is no longer Pending Payment with a live
+  hold (cancelled while unpaid, Confirmed by another payment, or gone).
+  FLT-27 change payments are left to their own expiry.
+- ConfirmResult gains paid_by_other_payment and RefundReason gains
+  DUPLICATE_PAYMENT; the webhook refunds it in full and still never
+  refunds already_confirmed, so a resent event cannot refund a real
+  payment. My confirmPaid returns it for the other leg's payment.
+- Tests: the double-payment race, the webhook mapping, a resent event,
+  and the worker cancelling stale payments but not a live one.
+- Updated API-CONTRACTS.md and removed the last flight row from the
+  known-limitations section. I reviewed the code and ran all the checks
+  before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-27 (Bonus), PAY-01, PAY-03
+
+Prompt:
+Asked Claude Code to plan and build FLT-27 end to end on its own branch:
+changing a Confirmed flight booking to another flight, paying a higher
+fare difference through Stripe or refunding a lower one, including the
+payments and refunds parts in Member 6's module.
+
+How the output was used:
+- Booking side: GET /api/flight-bookings/:id/change-quote and PATCH
+  /api/flight-bookings/:id/change-flight, same route, cabin class and
+  airline, seats held atomically, round-trip order kept, one unpaid
+  change at a time, change history on the leg, BOOKING_CHANGED, unpaid
+  changes expired by the hold job and by cancellations.
+- Payments side: change payments stored under the change id with
+  changeOf (no index change), webhook routes them to confirmChangePaid,
+  retry works on the change hold; refunds can draw on several payments
+  and a FLIGHT_CHANGE refund is recorded under the change id.
+- Tests: real-database unit tests for all three fare cases, expiry,
+  rules, cancellations and refund retry; e2e tests for the routes and
+  for change payments, the webhook and split refunds.
+- Recorded the decisions in API-CONTRACTS.md. I reviewed the code and
+  ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5; a Sonnet sub-agent for one test file)
+Related Requirement: ITN-27 (Bonus); API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to agree read-only booking providers with Member 5
+(Mohamed) and Member 3 (Ali Issa), check their pull requests against
+what we agreed, list the open points of ITN-27 with a recommendation,
+then build it on its own branch.
+
+How the output was used:
+- I agreed to the 13 plan points, plus 6 more about the request,
+  where links appear, the budget and PDF, unreadable bookings, errors
+  and limits. I also chose to show the return flight as a note on its
+  day.
+- Built POST, GET and DELETE /api/itineraries/:id/bookings. Only a
+  reference is stored; each booking is read again through the two
+  providers, in one batched call each.
+- Counted bookings feed the owner's budget summary and the ITN-28 PDF
+  (hotel under accommodation, flight under intercity transport). The
+  public view and clones never include them. Deleting a day or an
+  itinerary deletes its links.
+- Tests:
+  - unit tests for the budget and PDF lines;
+  - 30 e2e tests with fake providers, drafted by a Sonnet sub-agent
+    from a written brief and reviewed before use;
+  - 3 e2e tests against real paid hotel and flight bookings, with no
+    fakes. One failed first because it booked a room that was already
+    taken; the test was fixed, not the code.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (Bonus, with Member 2)
+
+Prompt:
+Asked Claude Code to build my side of Kareem's seat selection on top of
+his PR #73 (BOOKING_SEATS port), before it is merged into develop.
+
+How the output was used:
+- Bookings take optional seats per segment, by passenger position; the
+  counts are checked (adults and children only, each once), the seats
+  are reserved after the counter hold and rolled back on any failure,
+  including the first leg of a round trip.
+- Seats are booked on payment and released wherever counters are
+  (expiry, cancellations, airline cancellation); failed releases are
+  retried by the completion job.
+- PATCH /api/flight-bookings/:id/seat changes or swaps seats, reserving
+  the new ones first so a taken seat changes nothing.
+- Seats show in booking views and on the e-ticket.
+- Tests on a real database with Kareem's FlightSeatsService, plus an e2e
+  test through his public seat map. Recorded in API-CONTRACTS.md. I
+  reviewed the code and ran all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: BLG-13 (Bonus, Member 8's blog module)
 
 Prompt:

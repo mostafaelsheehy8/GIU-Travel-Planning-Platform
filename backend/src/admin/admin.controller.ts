@@ -26,6 +26,10 @@ import { ProviderType, Role } from '../users/user.enums';
 import { AdminService } from './admin.service';
 import { AdminBookingsPageDto } from './dto/admin-bookings-page.dto';
 import {
+  ProviderAnalyticsDto,
+  ProviderAnalyticsQueryDto,
+} from './dto/admin-analytics.dto';
+import {
   AccountsPageDto,
   CreateModeratorDto,
   ListAccountsQueryDto,
@@ -174,5 +178,26 @@ export class AdminController {
     @Query() query: ListBookingsQueryDto,
   ): Promise<AdminBookingsPageDto> {
     return this.admin.listBookings(query);
+  }
+
+  @Get('analytics/providers')
+  @ApiOperation({
+    summary: 'Bookings and revenue per provider over a period (BON-01, bonus)',
+    description: [
+      'For each airline and hotel with bookings in the period: the number of Confirmed, Completed and Cancelled bookings, and the revenue (Confirmed + Completed, in cents of USD), with totals for the whole period. Pending Payment and Expired bookings were never paid and are not counted.',
+      'The period is by booking start date (departure or check-in), like the ACC-17 bookings list; from and to are inclusive, and a date without a time covers the whole day (UTC). A round trip counts once, by its outbound date.',
+      'Cancelled bookings add nothing to revenue, because the share kept after the refund is not known here (known limitation).',
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: ProviderAnalyticsDto })
+  @ApiErrors({
+    400: 'from or to missing or not a date, from after to, or an invalid type or page',
+    401: NOT_LOGGED_IN,
+    403: NOT_ADMIN,
+  })
+  providerAnalytics(
+    @Query() query: ProviderAnalyticsQueryDto,
+  ): Promise<ProviderAnalyticsDto> {
+    return this.admin.providerAnalytics(query);
   }
 }

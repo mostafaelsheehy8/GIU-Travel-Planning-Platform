@@ -6,6 +6,8 @@ import { FlightBooking, FlightBookingSchema } from './flight-booking.schema';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingsController } from './flight-bookings.controller';
 import { EticketService } from './eticket.service';
+import { FlightBookingChangesService } from './flight-booking-changes.service';
+import { FlightBookingSeatsService } from './flight-booking-seats.service';
 import { FlightBookingCompletionJob } from './flight-booking-completion.job';
 import {
   FlightAdminBookingsSource,
@@ -27,6 +29,10 @@ import { FLIGHT_BOOKINGS_FOR_ITINERARY } from './itinerary-bookings.port';
   ],
   providers: [
     FlightBookingsService,
+    // FLT-27 (Bonus): changing a Confirmed booking to another flight.
+    FlightBookingChangesService,
+    // FLT-28 (Bonus): seats chosen in a booking, through Member 2's port.
+    FlightBookingSeatsService,
     PassengerValidationService,
     SeatInventoryService,
     EticketService,

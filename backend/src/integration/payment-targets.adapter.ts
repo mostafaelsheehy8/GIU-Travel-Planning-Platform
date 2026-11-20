@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import type { ModuleRef } from '@nestjs/core';
 import type {
+  ChangePayable,
   ConfirmResult,
   Payable,
   PaymentTarget,
@@ -45,6 +46,22 @@ export class LazyPaymentTarget implements PaymentTarget {
     providerId: string,
   ): Promise<string[]> {
     return this.resolve().findUserIdsWithUpcomingConfirmedBookings(providerId);
+  }
+
+  /** FLT-27: flights implement these; a target without them answers null. */
+  async getChangePayable(changeId: string): Promise<ChangePayable | null> {
+    const target = this.resolve();
+    return target.getChangePayable ? target.getChangePayable(changeId) : null;
+  }
+
+  async confirmChangePaid(
+    changeId: string,
+    paymentId: string,
+  ): Promise<ConfirmResult> {
+    const target = this.resolve();
+    return target.confirmChangePaid
+      ? target.confirmChangePaid(changeId, paymentId)
+      : 'not_payable';
   }
 
   private resolve(): PaymentTarget {

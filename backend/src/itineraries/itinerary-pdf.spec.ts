@@ -1,3 +1,4 @@
+import { BookingLinkView } from './booking-link.views';
 import { BudgetSummaryView, CategoryTotalsView } from './budget.views';
 import {
   buildItineraryPdf,
@@ -198,6 +199,7 @@ describe('itinerary PDF content (ITN-28)', () => {
           cityId: 'cairo',
           budgetEntries: [],
           transportCosts: [],
+          bookings: [],
           totals: [
             {
               currency: 'EGP',
@@ -226,6 +228,7 @@ describe('itinerary PDF content (ITN-28)', () => {
           cityId: 'dubai',
           budgetEntries: [],
           transportCosts: [],
+          bookings: [],
           totals: [],
           converted: { byCategory: categories(), total: 0 },
         },
@@ -313,6 +316,106 @@ describe('itinerary PDF content (ITN-28)', () => {
       const content = build({ detail: detail({ days }), budget: noRates });
 
       expect(content.days[0].total).toBe('1,800.00 EGP + 250.00 USD');
+    });
+  });
+
+  describe('linked bookings (ITN-27)', () => {
+    const link = (extra: Partial<BookingLinkView>): BookingLinkView => ({
+      id: 'l1',
+      type: 'hotel',
+      dayId: 'd1',
+      dayNumber: 1,
+      date: '2026-12-20',
+      status: 'Confirmed',
+      counted: true,
+      reference: 'HTL-4F2A9C',
+      amount: { amount: 36000, currency: 'USD' },
+      hotel: {
+        hotelId: 'h1',
+        hotelName: 'Nile View',
+        checkIn: '2026-12-20',
+        checkOut: '2026-12-22',
+      },
+      flight: null,
+      ...extra,
+    });
+    const trip = link({
+      id: 'l2',
+      type: 'flight',
+      reference: 'FLT-77AB',
+      amount: { amount: 50000, currency: 'USD' },
+      hotel: null,
+      flight: {
+        flightNumbers: ['MS777', 'MS778'],
+        departureDate: '2026-12-20',
+        returnDate: '2026-12-21',
+        returnDayNumber: 2,
+      },
+    });
+    const withBookings = (bookings: BookingLinkView[]): BudgetSummaryView => ({
+      ...emptyBudget(),
+      days: [
+        {
+          dayId: 'd1',
+          dayNumber: 1,
+          date: '2026-12-20',
+          cityId: 'cairo',
+          budgetEntries: [],
+          transportCosts: [],
+          bookings,
+          totals: [],
+          converted: { byCategory: categories(), total: 0 },
+        },
+      ],
+    });
+    const days = [day(1, '2026-12-20', 'cairo'), day(2, '2026-12-21', 'cairo')];
+
+    it('lists them under their day with what was paid', () => {
+      const content = build({
+        detail: detail({ days }),
+        budget: withBookings([link({}), trip]),
+      });
+
+      expect(content.days[0].costs).toEqual([
+        { label: 'Hotel: Nile View (HTL-4F2A9C)', value: '360.00 USD' },
+        { label: 'Flight MS777, MS778 (FLT-77AB)', value: '500.00 USD' },
+      ]);
+    });
+
+    it('notes the return flight on its day without counting it again', () => {
+      const content = build({
+        detail: detail({ days }),
+        budget: withBookings([trip]),
+      });
+
+      expect(content.days[1].costs).toEqual([
+        { label: 'Return flight MS778', value: 'Counted on day 1' },
+      ]);
+    });
+
+    it('says when a booking no longer counts', () => {
+      const content = build({
+        detail: detail({ days }),
+        budget: withBookings([
+          link({ status: 'Cancelled', counted: false }),
+          link({
+            id: 'l3',
+            status: 'Unavailable',
+            counted: false,
+            reference: null,
+            amount: null,
+            hotel: null,
+          }),
+        ]),
+      });
+
+      expect(content.days[0].costs).toEqual([
+        {
+          label: 'Hotel: Nile View (HTL-4F2A9C)',
+          value: '360.00 USD, Cancelled, not counted',
+        },
+        { label: 'Booked hotel (no longer available)', value: 'Not counted' },
+      ]);
     });
   });
 

@@ -9,6 +9,8 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Connection, Model, Types } from 'mongoose';
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
+import { FLIGHT_BOOKINGS_FOR_ITINERARY } from '../flight-bookings/itinerary-bookings.port';
+import { HOTEL_BOOKINGS_FOR_ITINERARY } from '../hotel-bookings/itinerary-bookings.port';
 import { FlightsModule } from '../flights/flights.module';
 import { FlightsService } from '../flights/flights.service';
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
@@ -65,14 +67,20 @@ class FakeIntegrationModule {}
 class StubFlightsModule {}
 
 @Module({
-  providers: [{ provide: FlightBookingsService, useValue: {} }],
-  exports: [FlightBookingsService],
+  providers: [
+    { provide: FlightBookingsService, useValue: {} },
+    { provide: FLIGHT_BOOKINGS_FOR_ITINERARY, useValue: {} },
+  ],
+  exports: [FlightBookingsService, FLIGHT_BOOKINGS_FOR_ITINERARY],
 })
 class StubFlightBookingsModule {}
 
 @Module({
-  providers: [{ provide: HotelSearchService, useValue: {} }],
-  exports: [HotelSearchService],
+  providers: [
+    { provide: HotelSearchService, useValue: {} },
+    { provide: HOTEL_BOOKINGS_FOR_ITINERARY, useValue: {} },
+  ],
+  exports: [HotelSearchService, HOTEL_BOOKINGS_FOR_ITINERARY],
 })
 class StubHotelBookingsModule {}
 

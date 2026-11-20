@@ -367,6 +367,187 @@ describe('Flight bookings', () => {
     });
   });
 
+  it('quotes and changes a confirmed booking to another flight (FLT-27)', async () => {
+    const cookie = await login(ctx, (await registerUser(ctx)).email);
+    const flight = await createFlight('BK-CHG-OLD', 18);
+    const later = await createFlight('BK-CHG-NEW', 19);
+    const [bookingId] = await createBooking(cookie, [flight]);
+
+    // Only a Confirmed booking can be changed.
+    await ctx
+      .http()
+      .get(
+        `/api/flight-bookings/${bookingId}/change-quote?flightId=${later.id}`,
+      )
+      .set('Cookie', cookie)
+      .expect(409);
+    await confirmBooking(bookingId);
+
+    const quote = await ctx
+      .http()
+      .get(
+        `/api/flight-bookings/${bookingId}/change-quote?flightId=${later.id}`,
+      )
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(quote.body).toMatchObject({
+      bookingId,
+      seats: 1,
+      difference: 0,
+      amountDue: 0,
+      to: expect.objectContaining({ flightNumber: 'BK-CHG-NEW' }),
+    });
+
+    await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/change-flight`)
+      .set('Cookie', cookie)
+      .send({ flightId: later.id })
+      .expect(400);
+    const changed = await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/change-flight`)
+      .set('Cookie', cookie)
+      .send({ flightId: later.id, confirm: true })
+      .expect(200);
+    expect(changed.body).toMatchObject({
+      bookingId,
+      status: 'Confirmed',
+      payment: null,
+    });
+
+    const details = await ctx
+      .http()
+      .get(`/api/flight-bookings/${bookingId}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(details.body.segments[0].flight.flightNumber).toBe('BK-CHG-NEW');
+    expect(details.body.changes).toHaveLength(1);
+  });
+
+  it('rejects a change to another route, a bad id or another user (FLT-27)', async () => {
+    const cookie = await login(ctx, (await registerUser(ctx)).email);
+    const flight = await createFlight('BK-CHG-A', 20);
+    const otherRoute = await createFlight('BK-CHG-B', 21, 'DXB', 'CAI');
+    const [bookingId] = await createBooking(cookie, [flight]);
+    await confirmBooking(bookingId);
+
+    await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/change-flight`)
+      .set('Cookie', cookie)
+      .send({ flightId: otherRoute.id, confirm: true })
+      .expect(400);
+    await ctx
+      .http()
+      .patch('/api/flight-bookings/abc/change-flight')
+      .set('Cookie', cookie)
+      .send({ flightId: otherRoute.id, confirm: true })
+      .expect(400);
+    await ctx
+      .http()
+      .get(`/api/flight-bookings/${bookingId}/change-quote?flightId=bad`)
+      .set('Cookie', cookie)
+      .expect(400);
+    await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/change-flight`)
+      .set('Cookie', otherUserCookie)
+      .send({ flightId: flight.id, confirm: true })
+      .expect(404);
+  });
+
+  it('holds chosen seats and changes them through PATCH /seat (FLT-28)', async () => {
+    const cookie = await login(ctx, (await registerUser(ctx)).email);
+    const flight = await createFlight('BK-SEATS', 22);
+    const seatMap = async () => {
+      const res = await ctx
+        .http()
+        .get(`/api/flights/${flight.id}/seats?cabinId=${flight.cabinId}`)
+        .expect(200);
+      return (res.body.rows as { seats: { seat: string; status: string }[] }[])
+        .flatMap((row) => row.seats)
+        .filter((seat) => seat.status !== 'free');
+    };
+
+    const created = await ctx
+      .http()
+      .post('/api/flight-bookings')
+      .set('Cookie', cookie)
+      .send({
+        segments: [
+          {
+            flightId: flight.id,
+            cabinId: flight.cabinId,
+            seats: [{ passenger: 0, seat: '1A' }],
+          },
+        ],
+        passengers: [PASSENGER],
+      })
+      .expect(201);
+    const bookingId = created.body._id as string;
+    const passengerId = created.body.passengers[0]._id as string;
+    expect(created.body.segments[0].seatAssignments).toEqual([
+      { passengerId, seat: '1A' },
+    ]);
+    expect(await seatMap()).toEqual([{ seat: '1A', status: 'held' }]);
+
+    const changed = await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/seat`)
+      .set('Cookie', cookie)
+      .send({ seats: [{ passengerId, seat: '3D' }] })
+      .expect(200);
+    expect(changed.body.seatAssignments).toEqual([{ passengerId, seat: '3D' }]);
+    expect(await seatMap()).toEqual([{ seat: '3D', status: 'held' }]);
+
+    // Another booking cannot take 3D (the cabin has 20 seats: rows 1-3 and 4A-4B).
+    await ctx
+      .http()
+      .post('/api/flight-bookings')
+      .set('Cookie', cookie)
+      .send({
+        segments: [
+          {
+            flightId: flight.id,
+            cabinId: flight.cabinId,
+            seats: [{ passenger: 0, seat: '3D' }],
+          },
+        ],
+        passengers: [PASSENGER],
+      })
+      .expect(409);
+
+    // Not yours, bad id, bad body.
+    await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/seat`)
+      .set('Cookie', otherUserCookie)
+      .send({ seats: [] })
+      .expect(404);
+    await ctx
+      .http()
+      .patch('/api/flight-bookings/abc/seat')
+      .set('Cookie', cookie)
+      .send({ seats: [] })
+      .expect(400);
+    await ctx
+      .http()
+      .patch(`/api/flight-bookings/${bookingId}/seat`)
+      .set('Cookie', cookie)
+      .send({ seats: [{ passengerId: 'nope', seat: '1A' }] })
+      .expect(400);
+
+    // Cancelling frees the seat.
+    await ctx
+      .http()
+      .post(`/api/flight-bookings/${bookingId}/cancel`)
+      .set('Cookie', cookie)
+      .send({ confirm: true })
+      .expect(200);
+    expect(await seatMap()).toEqual([]);
+  });
+
   it('serves a confirmed e-ticket and rejects a pending e-ticket', async () => {
     const confirmedFlight = await createFlight('BK-TICKET-CONFIRMED', 5);
     const pendingFlight = await createFlight('BK-TICKET-PENDING', 6);
