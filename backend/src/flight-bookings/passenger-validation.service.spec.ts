@@ -113,4 +113,25 @@ describe('PassengerValidationService', () => {
       ),
     ).toThrow('Passenger baggage count exceeds the limit');
   });
+
+  // FLT-12(b): adult 12+, child 2-11, infant under 2, on the birthday itself.
+  it.each([
+    ['the day before the 2nd birthday', 2, 1, 'infant'],
+    ['the 2nd birthday', 2, 0, 'child'],
+    ['the day before the 12th birthday', 12, 1, 'child'],
+    ['the 12th birthday', 12, 0, 'adult'],
+  ])('types a passenger on %s', (_label, years, daysShort, expected) => {
+    const birthday = dob(years);
+    const dateOfBirth = new Date(birthday.getTime() + daysShort * 86_400_000);
+    const result = service.validateAndPrice(
+      [
+        { fullName: 'Adult', dateOfBirth: dob(30), passportOrIdNumber: 'A1' },
+        { fullName: 'Young', dateOfBirth, passportOrIdNumber: 'Y1' },
+      ],
+      10000,
+      policy,
+      now,
+    );
+    expect(result.passengers[1].type).toBe(expected);
+  });
 });

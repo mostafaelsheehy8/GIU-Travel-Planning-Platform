@@ -1,8 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PLATFORM_CURRENCY } from '../../common/currency';
 import { AirlineDocument } from '../schemas/airline.schema';
-
-/** Money is stored in USD cents (team decision). */
-export const PLATFORM_CURRENCY = 'USD';
 
 export class BaggagePolicyResponseDto {
   /** USD cents. */

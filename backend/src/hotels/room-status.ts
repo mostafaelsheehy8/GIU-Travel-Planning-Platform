@@ -23,7 +23,7 @@ export interface NightStatusView {
   status: NightStatus;
   /** Booked only. Null while the reservation is waiting for payment. */
   reference?: string | null;
-  /** Booked only: 'Confirmed' or 'Pending Payment'. */
+  /** Booked only: 'Confirmed', 'Completed' (a past stay) or 'Pending Payment'. */
   reservationStatus?: BookingStatus;
   /** Blocked only: the block to remove with action "unblock". */
   blockId?: string;

@@ -9,6 +9,28 @@ function blankToUndefined(value: unknown): unknown {
 }
 
 /**
+ * HTL-26 (Bonus): the hotel's one reply to a review. Member 5's decisions:
+ * one reply per review; any moderator of the hotel may write, edit or delete
+ * it, since it speaks for the hotel.
+ */
+@Schema({ _id: false })
+export class ReviewReply {
+  @Prop({ required: true, trim: true, maxlength: MAX_REVIEW_LENGTH })
+  text!: string;
+
+  /** The moderator who last wrote it; never shown publicly. */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
+  moderatorId!: Types.ObjectId;
+
+  @Prop({ type: Date, required: true })
+  createdAt!: Date;
+
+  @Prop({ type: Date, required: true })
+  updatedAt!: Date;
+}
+export const ReviewReplySchema = SchemaFactory.createForClass(ReviewReply);
+
+/**
  * HTL-23, HTL-24. One review per Completed stay, so the reservation id is
  * unique.
  * - Hidden (GEN-10, Member 8): visible only to its author and admins, and not
@@ -55,6 +77,10 @@ export class HotelReview {
 
   @Prop({ type: Date, default: null })
   deletedAt!: Date | null;
+
+  /** HTL-26: null until a moderator of the hotel replies. */
+  @Prop({ type: ReviewReplySchema, default: null })
+  reply!: ReviewReply | null;
 
   createdAt!: Date;
   updatedAt!: Date;
