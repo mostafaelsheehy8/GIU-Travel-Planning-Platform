@@ -344,6 +344,23 @@ Baraa (Member 7) audited the backend on 2026-11-20. Mostafa Elsheehy (Member 1) 
 | A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against the leg that holds the payment. | Member 3 | Member 6 |
 | The unique index on `refunds.stripeRefundId` only covers refunds that have a Stripe id (`partialFilterExpression`), so several Failed refunds without one no longer collide. An existing database keeps its old `stripeRefundId_1` index until it is dropped (`db.refunds.dropIndex('stripeRefundId_1')`). | Member 6 | |
 
+### Team decisions (2026-11-20, bonus)
+
+**Email verification and password reset (ACC-02, ACC-07)**
+
+Built by Mostafa Elsheehy (Member 1) after Milestone 1 was submitted. The workbook does not specify the points below; Mostafa decided them.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Registration emails a verification link to `CLIENT_ORIGIN/verify-email?token=…`. It works once, for 24 hours, and `POST /api/auth/resend-verification` sends a new one that replaces it (409 if already verified). `POST /api/auth/verify-email {token}` answers 204, or 400 for an unknown, used or expired link. | Member 1 | |
+| Only users who register themselves need to verify. The admin, moderators the admin creates, and accounts that existed before ACC-02 count as verified (`emailVerifiedAt` is missing). `GET /api/auth/me` returns `emailVerified`. | Member 1 | |
+| Booking is blocked when it is created: `@RequireVerifiedEmail()` on `POST /api/flight-bookings` and `POST /api/hotel-bookings` answers 403 `Email not verified`. Everything else, including reading bookings, still works. | Member 1 | Members 3 and 5 |
+| `POST /api/auth/forgot-password {email}` always answers 202 with the same message; the email is sent after the answer, so neither the body nor the timing reveals whether the account exists. Only `ACTIVE` accounts get a link. The link works once, for 30 minutes, and a newer request replaces it. | Member 1 | |
+| `POST /api/auth/reset-password {token, newPassword}` sets the password (same rules as ACC-01), signs out every session, clears the failed-login count and lock, and clears `mustChangePassword`. | Member 1 | |
+| Link tokens are stored only as SHA-256 hashes in `auth_tokens`, removed when used and by a TTL index when expired. | Member 1 | |
+| Email is sent through the `MAILER` port (`backend/src/mail`) by SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). Without `SMTP_HOST` outside production, emails are printed in the server log. Member 6 can reuse `MailModule` for GEN-01-B instead of adding a second sender. | Member 1 | Member 6 |
+| Tests: `registerUser` in `test/helpers.ts` marks the user verified so existing tests keep booking; `registerUnverifiedUser` is for verification tests. | Member 1 | All |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -362,7 +379,7 @@ myRoute(@CurrentUser() user: AuthenticatedUser) {
 }
 ```
 
-- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
+- **Current user** (`GET /api/auth/me`): `id`, `name`, `email`, `role`, `status`, `mustChangePassword`, `emailVerified`, `phone?`, `preferredCurrency?`, `assignedProvider?: { type, id }`, `createdAt`.
 - **Roles:** `USER`, `ADMIN`, `HOTEL_MODERATOR`, `AIRLINE_MODERATOR`.
 - **Account status:** `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
 - **Status codes:** 401 not logged in or session expired; 403 wrong role, not the owner, or a password change is required; 423 account locked.

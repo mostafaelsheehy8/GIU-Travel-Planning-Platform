@@ -1,18 +1,30 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
+  Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { MAILER, Mailer } from '../mail/mail.port';
 import { UserDocument } from '../users/schemas/user.schema';
 import { UsersService } from '../users/users.service';
 import { AccountStatus } from '../users/user.enums';
-import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+} from './dto/auth.dto';
 import { hashPassword, verifyPassword } from './password';
 import { SessionsService } from './sessions/sessions.service';
+import { AuthTokensService } from './tokens/auth-tokens.service';
 
 export interface IssuedTokens {
   accessToken: string;
@@ -20,17 +32,85 @@ export interface IssuedTokens {
 }
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
+const INVALID_LINK = 'The link is invalid, already used or expired';
 
 /** Verified when the email is unknown, so response time does not reveal it. */
 const dummyHash = hashPassword('timing-equalizer-not-a-real-password-1');
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly users: UsersService,
     private readonly sessions: SessionsService,
     private readonly jwt: JwtService,
+    private readonly tokens: AuthTokensService,
+    @Inject(MAILER) private readonly mailer: Mailer,
+    private readonly config: ConfigService,
   ) {}
+
+  /**
+   * ACC-01 and ACC-02: creates the account and emails the verification link.
+   * A failed email does not undo the registration; the user can ask for a new
+   * link with POST /auth/resend-verification.
+   */
+  async register(dto: RegisterDto): Promise<UserDocument> {
+    const user = await this.users.register(dto);
+    try {
+      await this.sendVerification(user);
+    } catch (error) {
+      this.logger.error(`Verification email to user ${user.id} failed`, error);
+    }
+    return user;
+  }
+
+  /** ACC-02: a new link; the previous one stops working. */
+  async resendVerification(userId: string): Promise<void> {
+    const user = await this.users.findById(userId);
+    if (!user) throw new UnauthorizedException('Authentication required');
+    if (user.emailVerifiedAt !== null) {
+      throw new ConflictException('Email is already verified');
+    }
+    try {
+      await this.sendVerification(user);
+    } catch (error) {
+      this.logger.error(`Verification email to user ${user.id} failed`, error);
+      throw new ServiceUnavailableException('The email could not be sent');
+    }
+  }
+
+  /** ACC-02: opening the link verifies the email. Each link works once. */
+  async verifyEmail(token: string): Promise<void> {
+    const userId = await this.tokens.consume(token, 'EMAIL_VERIFICATION');
+    if (!userId) throw new BadRequestException(INVALID_LINK);
+    await this.users.markEmailVerified(userId);
+  }
+
+  /**
+   * ACC-07: emails a reset link to an active account. The caller always gets
+   * the same answer, and the work runs after the response so its timing does
+   * not reveal whether the email exists either.
+   */
+  requestPasswordReset(email: string): void {
+    void this.sendPasswordReset(email).catch((error: unknown) =>
+      this.logger.error('Password reset email failed', error),
+    );
+  }
+
+  /**
+   * ACC-07: sets the new password with a link that is at most 30 minutes old,
+   * not used before and not replaced by a newer request. Every session of the
+   * account is signed out, and the failed-login count and lock are cleared.
+   */
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const userId = await this.tokens.consume(dto.token, 'PASSWORD_RESET');
+    if (!userId) throw new BadRequestException(INVALID_LINK);
+    await this.users.setPassword(userId, await hashPassword(dto.newPassword), {
+      mustChangePassword: false,
+    });
+    await this.sessions.revokeAllForUser(userId);
+  }
 
   async login(
     dto: LoginDto,
@@ -110,6 +190,46 @@ export class AuthService {
       mustChangePassword: false,
     });
     await this.sessions.revokeAllForUser(userId, sessionId);
+  }
+
+  private async sendVerification(user: UserDocument): Promise<void> {
+    const token = await this.tokens.issue(user.id, 'EMAIL_VERIFICATION');
+    await this.mailer.send({
+      to: user.email,
+      subject: 'Verify your email',
+      text: [
+        `Hello ${user.name},`,
+        '',
+        'Open this link to verify your email. It works once and expires in 24 hours:',
+        this.link('verify-email', token),
+        '',
+        'You can book flights and hotels after verifying.',
+      ].join('\n'),
+    });
+  }
+
+  private async sendPasswordReset(email: string): Promise<void> {
+    const user = await this.users.findByEmail(email);
+    if (!user || user.status !== AccountStatus.ACTIVE) return;
+    const token = await this.tokens.issue(user.id, 'PASSWORD_RESET');
+    await this.mailer.send({
+      to: user.email,
+      subject: 'Reset your password',
+      text: [
+        `Hello ${user.name},`,
+        '',
+        'Open this link to choose a new password. It works once and expires in 30 minutes:',
+        this.link('reset-password', token),
+        '',
+        'If you did not ask for this, ignore this email.',
+      ].join('\n'),
+    });
+  }
+
+  /** The frontend page that reads the token and calls the API. */
+  private link(page: string, token: string): string {
+    const origin = this.config.get<string>('CLIENT_ORIGIN') ?? '';
+    return `${origin.replace(/\/+$/, '')}/${page}?token=${token}`;
   }
 
   private signAccessToken(userId: string, sessionId: string): Promise<string> {

@@ -16,6 +16,7 @@ import {
   AuthenticatedUser,
   IS_PUBLIC_KEY,
   OPTIONAL_AUTH_KEY,
+  REQUIRE_VERIFIED_EMAIL_KEY,
 } from '../decorators';
 import { SessionsService } from '../sessions/sessions.service';
 
@@ -52,6 +53,15 @@ export class JwtAuthGuard implements CanActivate {
     );
     if (user.mustChangePassword && !allowed) {
       throw new ForbiddenException('Password change required');
+    }
+    if (
+      !user.emailVerified &&
+      this.reflector.getAllAndOverride<boolean>(
+        REQUIRE_VERIFIED_EMAIL_KEY,
+        targets,
+      )
+    ) {
+      throw new ForbiddenException('Email not verified');
     }
 
     request.user = user;

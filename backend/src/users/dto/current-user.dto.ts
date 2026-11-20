@@ -14,6 +14,8 @@ export class CurrentUserDto {
   role!: Role;
   status!: AccountStatus;
   mustChangePassword!: boolean;
+  /** ACC-02: false until a self-registered user opens the verification link. */
+  emailVerified!: boolean;
   phone?: string;
   preferredCurrency?: string;
   assignedProvider?: ProviderAssignmentDto;
@@ -28,6 +30,7 @@ export function toCurrentUser(user: UserDocument): CurrentUserDto {
     role: user.role,
     status: user.status,
     mustChangePassword: user.mustChangePassword,
+    emailVerified: user.emailVerifiedAt !== null,
     phone: user.phone,
     preferredCurrency: user.preferredCurrency,
     assignedProvider: user.assignedProvider
