@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { FlightBookingsService } from './flight-bookings.service';
+import { FlightBookingChangesService } from './flight-booking-changes.service';
 
 /**
  * GEN-11: Confirmed flight bookings become Completed once their flights have
@@ -12,7 +13,10 @@ import { FlightBookingsService } from './flight-bookings.service';
 export class FlightBookingCompletionJob {
   private readonly logger = new Logger(FlightBookingCompletionJob.name);
 
-  constructor(private readonly bookings: FlightBookingsService) {}
+  constructor(
+    private readonly bookings: FlightBookingsService,
+    private readonly changes: FlightBookingChangesService,
+  ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES, {
     name: 'complete-departed-flight-bookings',
@@ -21,6 +25,9 @@ export class FlightBookingCompletionJob {
     try {
       const count = await this.bookings.completeDepartedBookings();
       if (count > 0) this.logger.log(`Completed ${count} flight booking(s)`);
+      // FLT-27: refunds for cheaper flights that failed are sent again.
+      const refunds = await this.changes.retryChangeRefunds();
+      if (refunds > 0) this.logger.log(`Retried ${refunds} change refund(s)`);
     } catch (error) {
       this.logger.error(
         'Completing departed flight bookings failed',

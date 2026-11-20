@@ -169,6 +169,45 @@ export class FlightBookingRefundDto {
   createdAt!: Date;
 }
 
+/** FLT-27: one change of a leg to another flight. */
+export class FlightBookingChangeResponseDto {
+  @ApiProperty({ description: 'The change id (used to pay a difference)' })
+  _id!: string;
+
+  @ApiProperty({ enum: ['Pending Payment', 'Confirmed', 'Expired'] })
+  status!: string;
+
+  @ApiProperty()
+  fromFlightId!: string;
+
+  @ApiProperty()
+  toFlightId!: string;
+
+  @ApiProperty({ description: 'Seats moved' })
+  seats!: number;
+
+  @ApiProperty({ description: 'Cents' })
+  oldFare!: number;
+
+  @ApiProperty({ description: 'Cents' })
+  newFare!: number;
+
+  @ApiProperty({ description: 'newFare - oldFare, in cents' })
+  difference!: number;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  holdExpiresAt!: Date | null;
+
+  @ApiProperty({ description: 'Refund for a cheaper flight, in cents' })
+  refundAmount!: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt!: Date;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  confirmedAt!: Date | null;
+}
+
 /** One leg (booking document). A one-way trip has one, a round trip two. */
 export class FlightBookingLegResponseDto {
   @ApiProperty()
@@ -254,6 +293,12 @@ export class FlightBookingLegResponseDto {
 
   @ApiProperty()
   refundIssued!: boolean;
+
+  @ApiProperty({
+    type: [FlightBookingChangeResponseDto],
+    description: 'FLT-27: changes of this leg to another flight, newest last',
+  })
+  changes!: FlightBookingChangeResponseDto[];
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: Date;

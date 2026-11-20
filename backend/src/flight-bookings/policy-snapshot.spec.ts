@@ -32,6 +32,7 @@ describe('Flight booking policy snapshots', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect(

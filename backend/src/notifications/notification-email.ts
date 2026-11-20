@@ -19,6 +19,10 @@ const COPY: Record<NotificationType, { subject: string; text: string }> = {
     subject: 'Your flight schedule changed',
     text: 'The airline changed the time of a flight you booked.',
   },
+  BOOKING_CHANGED: {
+    subject: 'Your booking was changed',
+    text: 'Your flight booking was moved to the flight you chose.',
+  },
   ACCOUNT_SUSPENDED: {
     subject: 'Your account was suspended',
     text: 'An administrator suspended your account. You cannot log in until it is reactivated.',
