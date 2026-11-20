@@ -16,7 +16,12 @@ import {
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
-import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  RequireVerifiedEmail,
+  Roles,
+} from '../auth/decorators';
 import { Role } from '../users/user.enums';
 import { assertOwnerOrThrow } from '../auth/ownership';
 import { EticketService } from './eticket.service';
@@ -65,6 +70,7 @@ export class FlightBookingsController {
   }
 
   @Post()
+  @RequireVerifiedEmail()
   @ApiOperation({
     summary: 'Book a one-way or round-trip flight (FLT-19, FLT-22, FLT-12)',
     description:
@@ -89,7 +95,7 @@ export class FlightBookingsController {
   @ApiErrors({
     400: 'A field failed validation',
     401: NOT_LOGGED_IN,
-    403: NOT_A_USER,
+    403: 'Not a registered user, or the email is not verified (ACC-02)',
     404: 'The flight, cabin, or airline does not exist',
     409: 'The flight or airline cannot be booked',
   })

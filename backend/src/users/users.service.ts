@@ -44,6 +44,19 @@ export class UsersService {
     return this.users.findById(id).select('+passwordHash');
   }
 
+  findByEmail(email: string): Promise<UserDocument | null> {
+    return this.users.findOne({ email: email.trim().toLowerCase() });
+  }
+
+  /** ACC-02: returns false if the account was already verified. */
+  async markEmailVerified(id: string): Promise<boolean> {
+    const changed = await this.users.updateOne(
+      { _id: id, emailVerifiedAt: null },
+      { emailVerifiedAt: new Date() },
+    );
+    return changed.modifiedCount === 1;
+  }
+
   findByEmailWithPassword(email: string): Promise<UserDocument | null> {
     return this.users.findOne({ email }).select('+passwordHash');
   }
@@ -55,6 +68,8 @@ export class UsersService {
       passwordHash: await hashPassword(dto.password),
       role: Role.USER,
       consentAcceptedAt: new Date(),
+      // ACC-02: booking stays blocked until the emailed link is opened.
+      emailVerifiedAt: null,
     });
   }
 

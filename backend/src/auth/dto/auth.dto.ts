@@ -41,3 +41,27 @@ export class ChangePasswordDto {
   @IsValidPassword()
   newPassword!: string;
 }
+
+export class VerifyEmailDto {
+  /** The token from the emailed verification link. */
+  @IsString()
+  @IsNotEmpty()
+  token!: string;
+}
+
+export class ForgotPasswordDto {
+  @Transform(normalizeEmail)
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  /** The token from the emailed reset link. */
+  @IsString()
+  @IsNotEmpty()
+  token!: string;
+
+  /** At least 8 characters, including one letter and one digit. */
+  @IsValidPassword()
+  newPassword!: string;
+}

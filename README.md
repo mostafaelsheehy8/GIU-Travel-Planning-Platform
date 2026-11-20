@@ -84,6 +84,12 @@ Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secu
 
 Other modules should follow the authentication contract in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
 
+### Email verification and password reset (bonus ACC-02, ACC-07)
+
+A new user gets a verification link by email and cannot book flights or hotels until it is opened. `POST /api/auth/forgot-password` emails a reset link that works once for 30 minutes. The links point to `CLIENT_ORIGIN` (`/verify-email?token=…`, `/reset-password?token=…`); until the frontend exists, copy the token from the email into `POST /api/auth/verify-email` or `POST /api/auth/reset-password` in Swagger.
+
+To see the emails in development, either leave `SMTP_HOST` empty (each email is printed in the server log), or run a test inbox such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`), set `SMTP_HOST=localhost` and `SMTP_PORT=1025`, and open `http://localhost:8025`.
+
 ## Payments and shared services (Member 6)
 
 | Module (`backend/src/`) | Requirements | What it does |

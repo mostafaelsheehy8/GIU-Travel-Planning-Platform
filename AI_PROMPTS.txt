@@ -980,3 +980,36 @@ How the output was used:
   fixed in time.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-02, ACC-07 (bonus)
+
+Prompt:
+After Milestone 1 was submitted, asked Claude Code to plan my two bonus
+requirements: email verification before booking (ACC-02) and a
+forgot-password email link (ACC-07). Approved the plan and its answers
+to the points the workbook leaves open, then asked it to build them
+with tests.
+
+How the output was used:
+- Decided: verification links last 24 hours; only self-registered users
+  must verify (admin, moderators and older accounts count as verified);
+  booking is blocked when it is created; a password reset signs out
+  every session and clears the lock; a logged-in unverified user can ask
+  for a new link.
+- Added POST /api/auth/verify-email, /resend-verification,
+  /forgot-password and /reset-password, an auth_tokens collection that
+  stores only token hashes (single use, TTL, a newer link replaces the
+  old one) and emailVerified on /auth/me.
+- Added @RequireVerifiedEmail() and put it on POST /flight-bookings and
+  POST /hotel-bookings (Members 3 and 5 told first).
+- Added a MAILER port with an SMTP sender (nodemailer); without
+  SMTP_HOST in development the emails are printed in the server log.
+  Member 6 can reuse it for GEN-01-B.
+- registerUser in test/helpers.ts now verifies the user so other
+  members' tests keep working; added 13 e2e tests for both requirements.
+- Recorded the decisions in API-CONTRACTS.md, the env variables in
+  .env.example and the setup in the README.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
