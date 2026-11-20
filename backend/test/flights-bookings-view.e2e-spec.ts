@@ -164,7 +164,7 @@ describe('Flights: bookings view and passenger export (FLT-29)', () => {
         .post(`/api/flight-bookings/${pendingCancelled}/cancel`)
         .set('Cookie', traveller)
         .send({ confirm: true })
-        .expect(201);
+        .expect(200);
 
       // 4. Confirmed, then Cancelled (shown in the list, not in the CSV).
       // The status is set directly: the user's cancel would call Stripe.

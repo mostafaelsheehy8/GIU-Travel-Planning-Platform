@@ -153,6 +153,26 @@ describe('Flight bookings', () => {
       .expect(404);
   });
 
+  it('allows only registered users (USER role) to book or list', async () => {
+    const flight = await createFlight('BK-ROLE', 3);
+    for (const cookie of [adminCookie, moderatorCookie]) {
+      await ctx
+        .http()
+        .post('/api/flight-bookings')
+        .set('Cookie', cookie)
+        .send({
+          segments: [{ flightId: flight.id, cabinId: flight.cabinId }],
+          passengers: [PASSENGER],
+        })
+        .expect(403);
+      await ctx
+        .http()
+        .get('/api/flight-bookings')
+        .set('Cookie', cookie)
+        .expect(403);
+    }
+  });
+
   it('rejects invalid passengers with 400', async () => {
     const flight = await createFlight('BK-PASSENGER', 3);
 
@@ -187,7 +207,7 @@ describe('Flight bookings', () => {
       .post(`/api/flight-bookings/${bookingId}/cancel`)
       .set('Cookie', userCookie)
       .send({ confirm: true })
-      .expect(201);
+      .expect(200);
   });
 
   it('serves a confirmed e-ticket and rejects a pending e-ticket', async () => {
