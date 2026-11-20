@@ -1,4 +1,9 @@
-import { addDays, dateOfDay, isCalendarDate } from './itinerary-dates';
+import {
+  addDays,
+  dateOfDay,
+  isAfterLastSupportedDate,
+  isCalendarDate,
+} from './itinerary-dates';
 
 describe('itinerary dates', () => {
   describe('isCalendarDate', () => {
@@ -38,6 +43,18 @@ describe('itinerary dates', () => {
       // Egypt and Europe change clocks in late March and October.
       expect(addDays('2026-03-28', 2)).toBe('2026-03-30');
       expect(addDays('2026-10-24', 2)).toBe('2026-10-26');
+    });
+  });
+
+  describe('isAfterLastSupportedDate', () => {
+    it.each([
+      ['9999-12-30', false],
+      ['9999-12-31', false],
+      ['2026-12-20', false],
+      [addDays('9999-12-31', 1), true], // "+010000-01-01": "+" sorts before digits
+      [addDays('9999-12-31', 400), true],
+    ])('%s is after the last date: %p', (date, expected) => {
+      expect(isAfterLastSupportedDate(date)).toBe(expected);
     });
   });
 

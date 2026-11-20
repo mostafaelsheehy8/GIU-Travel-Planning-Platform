@@ -7,6 +7,21 @@
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * The last date a day can fall on. Dates are written with a 4-digit year, so
+ * a later one cannot be shown as YYYY-MM-DD (team decision, audit 2026-11-20).
+ */
+export const LAST_SUPPORTED_DATE = '9999-12-31';
+
+/**
+ * True for a date after LAST_SUPPORTED_DATE. Such a date no longer has a
+ * 4-digit year ("+010000-01-01"), and "+" sorts before digits, so comparing
+ * the text alone would call it earlier.
+ */
+export function isAfterLastSupportedDate(date: string): boolean {
+  return !DATE_ONLY.test(date) || date > LAST_SUPPORTED_DATE;
+}
+
 /** True for a real calendar date in "YYYY-MM-DD" form (not 2026-02-30). */
 export function isCalendarDate(value: unknown): value is string {
   if (typeof value !== 'string') return false;
