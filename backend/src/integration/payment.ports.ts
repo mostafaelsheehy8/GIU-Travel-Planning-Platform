@@ -104,6 +104,34 @@ export interface PaymentTarget {
   findUserIdsWithUpcomingConfirmedBookings(
     providerId: string,
   ): Promise<string[]>;
+
+  /**
+   * FLT-27 (Bonus, flights only): the fare difference of a pending booking
+   * change, to pay with `POST /api/payments { bookingType, bookingId,
+   * changeId }`. Null when the change does not exist.
+   */
+  getChangePayable?(changeId: string): Promise<ChangePayable | null>;
+
+  /**
+   * FLT-27: after a verified Stripe success for a change payment. Only a
+   * Pending Payment change with an unexpired hold, on a booking that is still
+   * Confirmed, is applied; otherwise `not_payable` and payments refunds it.
+   */
+  confirmChangePaid?(
+    changeId: string,
+    paymentId: string,
+  ): Promise<ConfirmResult>;
+}
+
+/**
+ * FLT-27: a fare difference to pay. `id` is the change id; the payment is
+ * stored under it. `bookingId` is the leg being changed, and `changeOf` the
+ * booking id the trip's original payment is stored under, so refunds can
+ * draw on every payment of the trip.
+ */
+export interface ChangePayable extends Payable {
+  bookingId: string;
+  changeOf: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +149,8 @@ export type RefundReason =
   | 'USER_CANCELLATION'
   | 'PROVIDER_CANCELLATION'
   | 'HOLD_EXPIRED'
+  /** FLT-27: the difference when a booking moves to a cheaper flight. */
+  | 'FLIGHT_CHANGE'
   /** A second payment for a booking another payment already confirmed. */
   | 'DUPLICATE_PAYMENT';
 
@@ -143,6 +173,12 @@ export interface IssueRefundInput {
    */
   amount: number;
   reason: RefundReason;
+  /**
+   * FLT-27: set for the partial refund of a change to a cheaper flight. The
+   * refund is recorded under this id and drawn from the payments of
+   * `bookingId`, which stays Confirmed and can still be cancelled later.
+   */
+  changeId?: string;
 }
 
 export interface Refunds {
@@ -170,7 +206,9 @@ export type NotificationType =
   | 'BOOKING_CONFIRMED'
   | 'BOOKING_CANCELLED'
   | 'REFUND_UPDATED'
-  | 'FLIGHT_SCHEDULE_CHANGED';
+  | 'FLIGHT_SCHEDULE_CHANGED'
+  /** FLT-27: the user moved a Confirmed booking to another flight. */
+  | 'BOOKING_CHANGED';
 
 export interface Notifier {
   /** One in-app notification per user; `payload` holds the event details. */

@@ -16,12 +16,17 @@ export const REFUND_REASONS: readonly RefundReason[] = [
   'USER_CANCELLATION',
   'PROVIDER_CANCELLATION',
   'HOLD_EXPIRED',
+  'FLIGHT_CHANGE',
   'DUPLICATE_PAYMENT',
 ];
 
 /**
  * PAY-03: a Stripe refund for a cancelled booking. Bookings are only ever
- * cancelled as a whole, so there is at most one refund per booking.
+ * cancelled as a whole, so there is at most one refund per booking id.
+ * FLT-27: a refund for a change to a cheaper flight is recorded under the
+ * change id, and when a cancellation is drawn from several payments, each
+ * extra part is recorded under that payment's own booking id, so the unique
+ * index below still holds.
  */
 @Schema({ collection: 'refunds', timestamps: true })
 export class Refund {

@@ -90,9 +90,16 @@ export class PaymentWebhookService {
       await payment.save();
     }
 
-    const result = await this.targets
-      .get(payment.bookingType)
-      .confirmPaid(payment.bookingId.toString(), payment.id);
+    const target = this.targets.get(payment.bookingType);
+    // FLT-27: a fare-difference payment confirms the change, not the booking.
+    const result = payment.changeOf
+      ? target.confirmChangePaid
+        ? await target.confirmChangePaid(
+            payment.bookingId.toString(),
+            payment.id,
+          )
+        : 'not_payable'
+      : await target.confirmPaid(payment.bookingId.toString(), payment.id);
     // Refund in full only when this payment did not confirm the booking:
     // its hold ended, or another payment confirmed it first. Never on
     // `already_confirmed`, which a resent event for the paid booking returns.
