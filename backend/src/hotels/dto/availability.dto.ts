@@ -156,8 +156,8 @@ export class NightStatusDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   reference?: string | null;
 
-  /** Booked only. */
-  @ApiPropertyOptional({ enum: ['Confirmed', 'Pending Payment'] })
+  /** Booked only. Completed is a past stay. */
+  @ApiPropertyOptional({ enum: ['Confirmed', 'Completed', 'Pending Payment'] })
   reservationStatus?: BookingStatus;
 
   /** Blocked only: pass it to action "unblock" to remove the block. */
