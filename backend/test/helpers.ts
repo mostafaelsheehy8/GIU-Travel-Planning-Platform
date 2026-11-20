@@ -22,7 +22,10 @@ export const ADMIN = { email: 'admin@test.local', password: 'Adm1n-test-pass' };
 export function createFakes() {
   return {
     currencies: { isSupported: jest.fn(async (c: string) => c !== 'XXX') },
-    bookings: { hasUpcomingConfirmedBookings: jest.fn(async () => false) },
+    bookings: {
+      hasUpcomingConfirmedBookings: jest.fn(async () => false),
+      hasLiveHolds: jest.fn(async () => false),
+    },
     adminBookings: { list: jest.fn(async () => ({ rows: [], total: 0 })) },
     providers: {
       exists: jest.fn(async () => true),

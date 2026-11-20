@@ -361,6 +361,17 @@ Built by Mostafa Elsheehy (Member 1) after Milestone 1 was submitted. The workbo
 | Email is sent through the `MAILER` port (`backend/src/mail`) by SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). Without `SMTP_HOST` outside production, emails are printed in the server log. Member 6 can reuse `MailModule` for GEN-01-B instead of adding a second sender. | Member 1 | Member 6 |
 | Tests: `registerUser` in `test/helpers.ts` marks the user verified so existing tests keep booking; `registerUnverifiedUser` is for verification tests. | Member 1 | All |
 
+**Notifications by email and the ACC-12 hold check (GEN-01-B, ACC-12)**
+
+Built by Mostafa Elsheehy (Member 1) on 2026-11-20 with the team's agreement as reported by Mostafa. GEN-01-B is Member 6's (Ahmed's) bonus requirement, built in his module at the team lead's request.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Every in-app notification (GEN-01) is also emailed to each recipient through the `MAILER` port, with a subject per type and the notification data as `key: value` lines. Deactivated accounts get no email; suspended ones do, like their in-app notifications. | Member 6 | Members 1, 2, 3, 5 |
+| The email is sent after the action, so a slow or failing mail server never fails or delays a booking, refund or admin action; failures are logged. | Member 6 | |
+| Creating a moderator (ACC-13) emails an invitation with the provider's name, the login link (`CLIENT_ORIGIN/login`) and the temporary password the admin chose, which must be changed at first login. | Member 1 | Member 6 |
+| ACC-12: deactivation is also blocked (409) while the user has a Pending Payment flight or hotel booking whose hold has not expired, because it could still be paid afterwards. `BookingActivity` gains an optional `hasLiveHolds(userId)`, implemented by Members 3 and 5's sources and combined like `hasUpcomingConfirmedBookings`. | Member 1 | Members 3 and 5 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -815,6 +826,5 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 | Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment, and a failed refund cannot be retried from the cancel route because the status changes first. | PAY-01, PAY-03 |
 | Flights | Flight booking views and schedule-change notifications give times in UTC, without the airport time zone. | GEN-06 |
 | Admin | The flight part of the admin booking list reads `to` as the start of that day, so flights later that day are left out. | ACC-17 |
-| Admin | A user with a booking awaiting payment can be deactivated. | ACC-12 |
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
