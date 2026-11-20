@@ -425,6 +425,16 @@ Decided and built by Ali Issa (Member 3) on 2026-11-20 from Baraa's audit (PR #6
 | PAY-01: a round trip has one payment. `confirmPaid` first claims the trip on its outbound leg with one conditional update, so if both legs are paid (two tabs) only one payment confirms it; the other gets `not_payable` and the webhook refunds it in full. | Member 3 | Member 6 |
 | The e-ticket shows each flight's current times and the total in dollars (`150.00 USD`). | Member 3 | |
 
+**Member 3: flight trips for itineraries (ITN-27, bonus)**
+
+Agreed by Ali Issa (Member 3) and Baraa (Member 7) on 2026-11-20, the flight counterpart of Member 5's `HOTEL_BOOKINGS_FOR_ITINERARY`.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `FLIGHT_BOOKINGS_FOR_ITINERARY` (`ItineraryBookingsService`, `flight-bookings/itinerary-bookings.port.ts`), exported by `FlightBookingsModule`, read-only. `findLinkable(userId, bookingId)` returns `{ id, reference, flightNumbers, departureLocalDate, returnLocalDate, totalAmount, currency, status }`, or `null` for a missing, another user's or an invalid id, without throwing. `findLinkableMany(userId, bookingIds)` does the same for many ids in at most three queries, in any order. | Member 3 | Member 7 |
+| A round trip is one trip: either leg's id finds it, `findLinkableMany` returns it once, `id` is the outbound leg's id, `flightNumbers` is outbound first, and `totalAmount` is both legs in cents (what was paid). `status` is the stored status of any kind (both legs share it); `reference` is `null` until Confirmed. | Member 3 | Member 7 |
+| `departureLocalDate` and `returnLocalDate` (`null` for one-way) are each flight's current departure date (`YYYY-MM-DD`) in its departure airport's time zone, so they follow the flight if the airline moves it. Member 7 links the trip once, on the outbound day, counts it once in the budget, and shows the return date only as a note. | Member 3 | Member 7 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -612,7 +622,7 @@ Reference data (GEN-12) is the exception: import `ReferenceDataModule` and use `
 | `listCities()` / `listCountries()` | Every city or country, sorted by name | Member 7 (ITN-21, ITN-26) |
 | `isSupportedCurrency(code)` | Whether the code is in `Countries.csv` | Members 1, 7 (ACC-09, ITN-18) |
 
-Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`.
+Shared helpers in `backend/src/common`: `PageQueryDto`, `pageOffset`, `toPage` and `PAGE_SIZE` (pagination.ts), `ApiErrors` (api-errors.ts), `ParseObjectIdStringPipe`, `todayInPlatformZone()` (time.ts) and `PLATFORM_CURRENCY`. Extend `PageQueryDto` for `?page` instead of declaring your own: it carries the Swagger metadata (`@ApiPropertyOptional`, minimum 1, default 1), which the Swagger CLI plugin does not add for `common/pagination.ts` because it only reads `*.dto.ts` files (2026-11-20; `test/pagination-swagger.e2e-spec.ts` checks every paged list).
 
 **Uploads (GEN-08)**
 
