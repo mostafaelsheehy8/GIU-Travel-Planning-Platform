@@ -923,3 +923,31 @@ How the output was used:
 - Recorded the decisions in API-CONTRACTS.md and FLIGHTS-DESIGN.md.
 - I reviewed the changes and ran the tests before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-12, FLT-19, FLT-22, FLT-23, FLT-25, FLT-26
+
+Prompt:
+Member 4's read-only review before submission found that the
+flight-booking routes had no Swagger summaries or response types,
+documented 200 for POST routes that return 201, still listed an
+impossible 501 on cancel, and had no USER role restriction. After
+telling Member 3 (the owner), asked Claude Code to verify these points
+and fix the Swagger documentation and the role check.
+
+How the output was used:
+- Added an @ApiOperation summary with the requirement IDs to the 5
+  flight-booking routes, and Swagger-only response DTOs
+  (flight-booking-response.dto.ts) for the booking, the page and the
+  cancel result.
+- POST /flight-bookings is documented as 201; cancel now returns 200
+  with @HttpCode(200), the same as hotel cancellation; the 501 is gone
+  from Swagger.
+- Restricted the controller to @Roles(Role.USER), as the workbook says
+  "registered user", and documented 403 on every route.
+- Added an e2e test that an admin and an airline moderator get 403 and
+  updated the two cancel tests to expect 200. Left the unreachable 501
+  branches in the service for Member 3 to remove later.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
