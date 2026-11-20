@@ -1125,6 +1125,55 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   }
 
   /**
+   * FLT-05, called by Member 2 after a flight's times change. Copies the new
+   * times onto every booking of the flight (segment times, datesStart and
+   * datesEnd), so the admin list (ACC-17) and the upcoming-booking checks
+   * (ACC-12, ACC-15) see the new schedule. Cancel, the quote, history and
+   * the e-ticket already read the flight's live times. Safe to repeat.
+   * Returns how many bookings changed.
+   */
+  async syncFlightSchedule(flightId: string): Promise<number> {
+    const flight = await this.flightModel.findById(flightId).lean();
+    if (!flight) return 0;
+    const { departureTimeUtc, arrivalTimeUtc } = flight;
+    await this.bookings.updateMany(
+      { 'segments.flightId': flight._id },
+      {
+        $set: {
+          'segments.$[leg].departureTimeUtc': departureTimeUtc,
+          'segments.$[leg].arrivalTimeUtc': arrivalTimeUtc,
+          'segments.$[leg].startDate': departureTimeUtc,
+          'segments.$[leg].endDate': arrivalTimeUtc,
+        },
+      },
+      { arrayFilters: [{ 'leg.flightId': flight._id }] },
+    );
+
+    let changed = 0;
+    const affected = await this.bookings.find({
+      'segments.flightId': flight._id,
+    });
+    for (const booking of affected) {
+      const starts = booking.segments.map((s) => s.departureTimeUtc.getTime());
+      const ends = booking.segments.map((s) => s.arrivalTimeUtc.getTime());
+      const datesStart = new Date(Math.min(...starts));
+      const datesEnd = new Date(Math.max(...ends));
+      if (
+        datesStart.getTime() === booking.datesStart.getTime() &&
+        datesEnd.getTime() === booking.datesEnd.getTime()
+      ) {
+        continue;
+      }
+      await this.bookings.updateOne(
+        { _id: booking._id },
+        { $set: { datesStart, datesEnd } },
+      );
+      changed += 1;
+    }
+    return changed;
+  }
+
+  /**
    * GEN-11 (with FLT-30): a Confirmed booking becomes Completed once every
    * flight in it has Departed. A round trip completes as a whole, after its
    * return flight departs. Run by FlightBookingCompletionJob; returns how

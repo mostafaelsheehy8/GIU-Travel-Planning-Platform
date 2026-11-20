@@ -647,6 +647,70 @@ describe('FlightBookingsService (real database)', () => {
     });
   });
 
+  describe('schedule changes (FLT-05)', () => {
+    it("copies a moved flight's times onto its bookings", async () => {
+      const { service } = setup();
+      const { outbound, outboundId, returnId } = await paidRoundTrip(service);
+      expect(await service.hasUpcomingConfirmedBooking(userId)).toBe(true);
+
+      // The airline moves the outbound flight into the past.
+      const departure = new Date(Date.now() - 2 * HOUR);
+      const arrival = new Date(Date.now() - HOUR);
+      await flights.updateOne(
+        { _id: outbound.id },
+        { $set: { departureTimeUtc: departure, arrivalTimeUtc: arrival } },
+      );
+
+      expect(await service.syncFlightSchedule(outbound.id)).toBe(1);
+
+      const leg = await bookings.findById(outboundId);
+      expect(leg!.segments[0].departureTimeUtc).toEqual(departure);
+      expect(leg!.segments[0].arrivalTimeUtc).toEqual(arrival);
+      expect(leg!.datesStart).toEqual(departure);
+      expect(leg!.datesEnd).toEqual(arrival);
+      // The return leg is on another flight and keeps its times.
+      const other = await bookings.findById(returnId);
+      expect(other!.datesStart.getTime()).toBeGreaterThan(Date.now());
+      // Repeating changes nothing; an unknown flight is ignored.
+      expect(await service.syncFlightSchedule(outbound.id)).toBe(0);
+      expect(
+        await service.syncFlightSchedule(new Types.ObjectId().toString()),
+      ).toBe(0);
+    });
+
+    it('updates the upcoming-booking checks (ACC-12, ACC-15)', async () => {
+      const { service } = setup();
+      const flight = await createFlight('MS100', 10 * DAY);
+      const [id] = await book(service, [flight]);
+      await service.confirmPaid(id, 'p');
+      const booking = await bookings.findById(id);
+      expect(await service.hasUpcomingConfirmedBooking(userId)).toBe(true);
+      expect(
+        await service.findUserIdsWithUpcomingConfirmedBookings(
+          booking!.providerId,
+        ),
+      ).toEqual([userId]);
+
+      await flights.updateOne(
+        { _id: flight.id },
+        {
+          $set: {
+            departureTimeUtc: new Date(Date.now() - 2 * HOUR),
+            arrivalTimeUtc: new Date(Date.now() - HOUR),
+          },
+        },
+      );
+      await service.syncFlightSchedule(flight.id);
+
+      expect(await service.hasUpcomingConfirmedBooking(userId)).toBe(false);
+      expect(
+        await service.findUserIdsWithUpcomingConfirmedBookings(
+          booking!.providerId,
+        ),
+      ).toEqual([]);
+    });
+  });
+
   describe('account deactivation checks (ACC-12)', () => {
     it('reports a live hold only while it can still be paid', async () => {
       const { service } = setup();
