@@ -435,6 +435,17 @@ Agreed by Ali Issa (Member 3) and Baraa (Member 7) on 2026-11-20, the flight cou
 | A round trip is one trip: either leg's id finds it, `findLinkableMany` returns it once, `id` is the outbound leg's id, `flightNumbers` is outbound first, and `totalAmount` is both legs in cents (what was paid). `status` is the stored status of any kind (both legs share it); `reference` is `null` until Confirmed. | Member 3 | Member 7 |
 | `departureLocalDate` and `returnLocalDate` (`null` for one-way) are each flight's current departure date (`YYYY-MM-DD`) in its departure airport's time zone, so they follow the flight if the airline moves it. Member 7 links the trip once, on the outbound day, counts it once in the budget, and shows the return date only as a note. | Member 3 | Member 7 |
 
+**Admin analytics per provider (BON-01)**
+
+Built by Mostafa Elsheehy (Member 1) in the admin module on 2026-11-20. The workbook says "bookings and revenue per provider over a selected period"; the points below are team decisions. It reads the same booking sources as ACC-17 (`ADMIN_BOOKINGS`), so no other module changed.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/admin/analytics/providers?from=&to=&type=&page=` (ADMIN only). `from` and `to` are required and inclusive, `from` must not be after `to` (400), and a date-only `to` covers that whole day (UTC), as in ACC-17. `type` is `flight` or `hotel`. | Member 1 | |
+| The period is by booking start date (departure or check-in), like the ACC-17 filter; a round trip counts once, by its outbound date, with both legs in its amount. | Member 1 | Members 3, 5 |
+| Counted bookings are Confirmed, Completed and Cancelled (they were paid); Pending Payment and Expired are not counted. Revenue is the total of Confirmed and Completed bookings, in cents of USD. | Member 1 | |
+| The response has `totals` for the whole period and `providers`, a page of 10 (GEN-05) with each provider's type, id, name, counts and revenue, by revenue, then number of bookings, then name. Only providers with a counted booking in the period are listed. | Member 1 | |
+
 **Favourites (BON-02)**
 
 Built by Mostafa Ayman (Member 4) in `backend/src/favourites` from the bonus split proposed on 2026-11-20. The workbook only says a registered user saves hotels and public itineraries and views the list; the points below were decided by Member 4.
@@ -910,3 +921,4 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 | Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment; a payment completed afterwards is refunded in full. Member 6 is adding the cancellation to the hold-expiry worker. | PAY-01 |
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
+| Admin analytics | A Cancelled booking adds nothing to revenue, because the share kept after a partial refund is not known through the ACC-17 sources. | BON-01 |

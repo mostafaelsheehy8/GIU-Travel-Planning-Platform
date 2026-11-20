@@ -1582,3 +1582,29 @@ How the output was used:
   change is merged.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-01 (Bonus, Accounts & Admin; uses ACC-17)
+
+Prompt:
+Asked Claude Code to plan BON-01 (an admin analytics dashboard with
+bookings and revenue per provider over a selected period) with a
+traceability table and recommended answers for the points the workbook
+leaves open, then to build it after my approval.
+
+How the output was used:
+- I approved the plan: the period by booking start date as in ACC-17,
+  revenue from Confirmed and Completed bookings only, Cancelled bookings
+  counted but not in revenue (recorded as a known limitation), from and to
+  required, and providers paged 10 at a time with totals for the period.
+- Claude added GET /api/admin/analytics/providers to my admin module. It
+  reads the same ADMIN_BOOKINGS sources as ACC-17 and reuses its date and
+  name helpers (the provider name lookup is now one shared helper), so no
+  other module changed.
+- Added test/admin-analytics.e2e-spec.ts with the real booking sources
+  (bookings inserted into Members 3 and 5's collections): counts, revenue,
+  round trips, the period edges, the type filter, paging, validation and
+  admin-only access. Recorded the decisions in API-CONTRACTS.md.
+- I ran all the checks before the pull request.
+================================================
