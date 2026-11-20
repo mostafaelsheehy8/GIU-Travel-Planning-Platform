@@ -4,10 +4,14 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { FilterQuery, Types } from 'mongoose';
 import { hashPassword } from '../auth/password';
+import { MAILER, Mailer } from '../mail/mail.port';
 import { SessionsService } from '../auth/sessions/sessions.service';
 import {
   ADMIN_BOOKINGS,
@@ -58,7 +62,11 @@ export class AdminService {
     @Inject(NOTIFICATIONS) private readonly notifications: Notifications,
     @Inject(AUDIT_LOG) private readonly audit: AuditLog,
     @Inject(PROVIDER_NAMES) private readonly names: ProviderNames,
+    @Optional() @Inject(MAILER) private readonly mailer?: Mailer,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  private readonly logger = new Logger(AdminService.name);
 
   async createModerator(dto: CreateModeratorDto): Promise<UserDocument> {
     const type =
@@ -68,12 +76,48 @@ export class AdminService {
     if (!(await this.providers.exists(type, dto.providerId))) {
       throw new NotFoundException(`The ${type} does not exist`);
     }
-    return this.users.createModerator({
+    const moderator = await this.users.createModerator({
       name: dto.name,
       email: dto.email,
       role: dto.role,
       temporaryPassword: dto.temporaryPassword,
       assignedProvider: { type, id: new Types.ObjectId(dto.providerId) },
+    });
+    // GEN-01-B: the invitation is sent after the answer, so a mail failure
+    // never undoes the account; the admin can still share the password.
+    void this.sendInvitation(moderator, type, dto).catch((error: unknown) =>
+      this.logger.error(
+        `Invitation to moderator ${moderator.id} failed`,
+        error,
+      ),
+    );
+    return moderator;
+  }
+
+  private async sendInvitation(
+    moderator: UserDocument,
+    type: ProviderType,
+    dto: CreateModeratorDto,
+  ): Promise<void> {
+    if (!this.mailer) return;
+    const provider = (await this.names.findName(type, dto.providerId)) ?? type;
+    const origin = (this.config?.get<string>('CLIENT_ORIGIN') ?? '').replace(
+      /\/+$/,
+      '',
+    );
+    await this.mailer.send({
+      to: moderator.email,
+      subject: `You are invited to manage ${provider}`,
+      text: [
+        `Hello ${moderator.name},`,
+        '',
+        `An administrator created a ${type} moderator account for you to manage ${provider}.`,
+        '',
+        `Log in at ${origin}/login with this email and the temporary password:`,
+        dto.temporaryPassword,
+        '',
+        'You will be asked to choose a new password at your first login.',
+      ].join('\n'),
     });
   }
 

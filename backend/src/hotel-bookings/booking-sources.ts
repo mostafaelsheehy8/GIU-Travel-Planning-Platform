@@ -42,6 +42,17 @@ export class HotelBookingActivitySource implements BookingActivity {
     });
     return found !== null;
   }
+
+  /** ACC-12: a hold that could still be paid after deactivation. */
+  async hasLiveHolds(userId: string, now: Date = new Date()): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    const found = await this.reservations.exists({
+      userId: new Types.ObjectId(userId),
+      status: 'Pending Payment',
+      holdExpiresAt: { $gt: now },
+    });
+    return found !== null;
+  }
 }
 
 /**

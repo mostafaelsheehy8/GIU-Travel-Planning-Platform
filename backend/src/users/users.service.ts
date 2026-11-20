@@ -178,6 +178,12 @@ export class UsersService {
         'Account cannot be deactivated while it has upcoming confirmed bookings',
       );
     }
+    // A hold could still be paid after deactivation, so it blocks too.
+    if (await this.bookings.hasLiveHolds?.(id)) {
+      throw new ConflictException(
+        'Account cannot be deactivated while a booking is awaiting payment; pay for it, cancel it or wait for the hold to expire',
+      );
+    }
     await this.users.updateOne(
       { _id: id },
       { status: AccountStatus.DEACTIVATED },
@@ -197,6 +203,25 @@ export class UsersService {
       })
       .select('_id');
     return moderators.map((moderator) => moderator.id);
+  }
+
+  /**
+   * GEN-01-B (Member 6): who gets the email copy of a notification. Deactivated
+   * accounts get none; suspended ones do, like their in-app notifications.
+   */
+  async findEmailRecipients(
+    ids: string[],
+  ): Promise<{ id: string; email: string; name: string }[]> {
+    const valid = ids.filter((id) => isValidObjectId(id));
+    if (valid.length === 0) return [];
+    const users = await this.users
+      .find({ _id: { $in: valid }, status: { $ne: AccountStatus.DEACTIVATED } })
+      .select('email name');
+    return users.map((user) => ({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    }));
   }
 
   /** Moves an account between statuses; null if it is not in the expected one. */

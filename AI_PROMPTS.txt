@@ -1013,3 +1013,29 @@ How the output was used:
   .env.example and the setup in the README.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01-B (bonus, Member 6's module), ACC-12
+
+Prompt:
+Asked Claude Code to finish the work Member 6 and I share: notifications
+by email (GEN-01-B, using the MAILER I built for ACC-02/ACC-07) and the
+ACC-12 limitation from Baraa's audit (deactivation while a booking is
+awaiting payment).
+
+How the output was used:
+- ACC-12: chose to block deactivation while a Pending Payment hold has
+  not expired. Added an optional hasLiveHolds to the BookingActivity
+  port, implemented in the flight and hotel sources (Members 3 and 5
+  told), combined by my adapter.
+- GEN-01-B: NotificationsService now emails a copy of every
+  notification after storing it, without failing the action if the
+  email fails. Creating a moderator emails an invitation with the
+  temporary password.
+- Tests: unit tests for the hold checks, the adapter and the email
+  copies; e2e tests for the 409 and the invitation.
+- Recorded the decisions in API-CONTRACTS.md and removed the ACC-12 row
+  from Known limitations.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================

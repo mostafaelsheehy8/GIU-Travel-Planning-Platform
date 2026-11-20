@@ -8,6 +8,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { assertOwnerOrThrow } from '../auth/ownership';
+import { MAILER, Mailer } from '../mail/mail.port';
 import { Page, pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
 import {
   AccountEvent,
@@ -24,6 +25,7 @@ import {
 import { ProviderType, Role } from '../users/user.enums';
 import { UsersService } from '../users/users.service';
 import { NotificationDto, toNotificationDto } from './dto/notification.dto';
+import { notificationEmail } from './notification-email';
 import {
   Notification,
   NotificationDocument,
@@ -55,6 +57,7 @@ export class NotificationsService implements Notifications, Notifier {
     @Optional()
     @Inject(HOTEL_PAYMENT_TARGET)
     private readonly hotelReservations?: PaymentTarget,
+    @Optional() @Inject(MAILER) private readonly mailer?: Mailer,
   ) {}
 
   async notify(
@@ -140,6 +143,28 @@ export class NotificationsService implements Notifications, Notifier {
     await this.notifications.insertMany(
       recipients.map((userId) => ({ userId, type, data })),
     );
+    // GEN-01-B: an email copy, sent after the action so a slow or failing
+    // mail server never fails or delays the booking, refund or admin action.
+    void this.email(recipients, type, data).catch((error: unknown) =>
+      this.logger.error(`Email for ${type} failed`, error),
+    );
+  }
+
+  private async email(
+    userIds: string[],
+    type: NotificationType,
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    const mailer = this.mailer;
+    if (!mailer) return;
+    const recipients = await this.users.findEmailRecipients(userIds);
+    const results = await Promise.allSettled(
+      recipients.map((to) => mailer.send(notificationEmail(to, type, data))),
+    );
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) {
+      this.logger.error(`${failed} of ${results.length} ${type} emails failed`);
+    }
   }
 
   private async customersOf(

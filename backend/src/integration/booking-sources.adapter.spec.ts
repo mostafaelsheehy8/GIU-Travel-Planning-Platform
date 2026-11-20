@@ -251,3 +251,23 @@ describe('CombinedAdminBookings (ACC-17)', () => {
     );
   });
 });
+
+describe('CombinedBookingActivity.hasLiveHolds (ACC-12)', () => {
+  const holds = (answer: boolean) => ({
+    hasUpcomingConfirmedBookings: jest.fn(async () => false),
+    hasLiveHolds: jest.fn(async () => answer),
+  });
+
+  it('is true when any source has a live hold', async () => {
+    const combined = new CombinedBookingActivity([holds(false), holds(true)]);
+    await expect(combined.hasLiveHolds('u1')).resolves.toBe(true);
+  });
+
+  it('is false when no source has one, or a source does not report holds', async () => {
+    const combined = new CombinedBookingActivity([
+      holds(false),
+      activity(false),
+    ]);
+    await expect(combined.hasLiveHolds('u1')).resolves.toBe(false);
+  });
+});

@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { todayInPlatformZone } from '../src/common/time';
+import { MAILER, Mailer } from '../src/mail/mail.port';
 import { ProviderType } from '../src/users/user.enums';
 import { UsersService } from '../src/users/users.service';
 import {
@@ -115,6 +116,16 @@ describe('Users and administration', () => {
       await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
     });
 
+    it('is blocked while a booking is awaiting payment', async () => {
+      const { id, email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      ctx.fakes.bookings.hasLiveHolds.mockResolvedValueOnce(true);
+      const res = await remove(cookie, { confirm: true }).expect(409);
+      expect(res.body.message).toContain('awaiting payment');
+      expect(ctx.fakes.bookings.hasLiveHolds).toHaveBeenCalledWith(id);
+      await ctx.http().get('/api/auth/me').set('Cookie', cookie).expect(200);
+    });
+
     it('ends sessions and blocks login with the generic message', async () => {
       const { email } = await registerUser(ctx);
       const cookie = await login(ctx, email);
@@ -154,6 +165,25 @@ describe('Users and administration', () => {
   });
 
   describe('ACC-13 moderators', () => {
+    it('emails the moderator an invitation with the temporary password (GEN-01-B)', async () => {
+      const send = jest
+        .spyOn(ctx.app.get<Mailer>(MAILER), 'send')
+        .mockResolvedValue(undefined);
+      const email = uniqueEmail();
+      await createModerator({ email }).expect(201);
+
+      for (let i = 0; i < 50 && send.mock.calls.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(send).toHaveBeenCalledTimes(1);
+      const message = send.mock.calls[0][0];
+      expect(message.to).toBe(email);
+      expect(message.subject).toContain('invited');
+      expect(message.text).toContain(TEMP_PASSWORD);
+      expect(message.text).toContain('/login');
+      send.mockRestore();
+    });
+
     it('links the moderator to one provider and forces a password change', async () => {
       const providerId = objectId();
       const email = uniqueEmail();

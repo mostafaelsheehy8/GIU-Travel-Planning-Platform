@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import {
   NOTIFIER,
   PaymentTarget,
@@ -581,6 +581,18 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         userId: new Types.ObjectId(userId),
         status: 'Confirmed',
         datesStart: { $gt: new Date() },
+      }),
+    );
+  }
+
+  /** ACC-12: a hold that could still be paid. */
+  async hasLiveHold(userId: string, now = new Date()): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    return Boolean(
+      await this.bookings.exists({
+        userId: new Types.ObjectId(userId),
+        status: 'Pending Payment',
+        holdExpiresAt: { $gt: now },
       }),
     );
   }
