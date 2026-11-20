@@ -425,6 +425,40 @@ Decided and built by Ali Issa (Member 3) on 2026-11-20 from Baraa's audit (PR #6
 | PAY-01: a round trip has one payment. `confirmPaid` first claims the trip on its outbound leg with one conditional update, so if both legs are paid (two tabs) only one payment confirms it; the other gets `paid_by_other_payment` and the webhook refunds it in full with reason `DUPLICATE_PAYMENT`. | Member 3 | Member 6 |
 | The e-ticket shows each flight's current times and the total in dollars (`150.00 USD`). | Member 3 | |
 
+**Member 3: flight trips for itineraries (ITN-27, bonus)**
+
+Agreed by Ali Issa (Member 3) and Baraa (Member 7) on 2026-11-20, the flight counterpart of Member 5's `HOTEL_BOOKINGS_FOR_ITINERARY`.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `FLIGHT_BOOKINGS_FOR_ITINERARY` (`ItineraryBookingsService`, `flight-bookings/itinerary-bookings.port.ts`), exported by `FlightBookingsModule`, read-only. `findLinkable(userId, bookingId)` returns `{ id, reference, flightNumbers, departureLocalDate, returnLocalDate, totalAmount, currency, status }`, or `null` for a missing, another user's or an invalid id, without throwing. `findLinkableMany(userId, bookingIds)` does the same for many ids in at most three queries, in any order. | Member 3 | Member 7 |
+| A round trip is one trip: either leg's id finds it, `findLinkableMany` returns it once, `id` is the outbound leg's id, `flightNumbers` is outbound first, and `totalAmount` is both legs in cents (what was paid). `status` is the stored status of any kind (both legs share it); `reference` is `null` until Confirmed. | Member 3 | Member 7 |
+| `departureLocalDate` and `returnLocalDate` (`null` for one-way) are each flight's current departure date (`YYYY-MM-DD`) in its departure airport's time zone, so they follow the flight if the airline moves it. Member 7 links the trip once, on the outbound day, counts it once in the budget, and shows the return date only as a note. | Member 3 | Member 7 |
+
+**Admin analytics per provider (BON-01)**
+
+Built by Mostafa Elsheehy (Member 1) in the admin module on 2026-11-20. The workbook says "bookings and revenue per provider over a selected period"; the points below are team decisions. It reads the same booking sources as ACC-17 (`ADMIN_BOOKINGS`), so no other module changed.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/admin/analytics/providers?from=&to=&type=&page=` (ADMIN only). `from` and `to` are required and inclusive, `from` must not be after `to` (400), and a date-only `to` covers that whole day (UTC), as in ACC-17. `type` is `flight` or `hotel`. | Member 1 | |
+| The period is by booking start date (departure or check-in), like the ACC-17 filter; a round trip counts once, by its outbound date, with both legs in its amount. | Member 1 | Members 3, 5 |
+| Counted bookings are Confirmed, Completed and Cancelled (they were paid); Pending Payment and Expired are not counted. Revenue is the total of Confirmed and Completed bookings, in cents of USD. | Member 1 | |
+| The response has `totals` for the whole period and `providers`, a page of 10 (GEN-05) with each provider's type, id, name, counts and revenue, by revenue, then number of bookings, then name. Only providers with a counted booking in the period are listed. | Member 1 | |
+
+**Favourites (BON-02)**
+
+Built by Mostafa Ayman (Member 4) in `backend/src/favourites` from the bonus split proposed on 2026-11-20. The workbook only says a registered user saves hotels and public itineraries and views the list; the points below were decided by Member 4.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| Only the `USER` role has favourites. Admins and moderators get 403. | Member 4 | |
+| `PUT /api/favourites/:type/:id` (`type` is `hotels` or `itineraries`) saves and answers 204; saving it again changes nothing. `DELETE` on the same path removes it and answers 204, also when it was not saved. | Member 4 | |
+| A hotel can be saved only while it is active (shown in search, HTL-11), and an itinerary only while Member 7's `isPublic(id)` is true. Otherwise 404, the same as an unknown id, so a private itinerary is never revealed. | Member 4 | Member 7 |
+| `GET /api/favourites?type=&page=` lists newest first, 10 per page. A hotel shows its name, city, country, star class and first photo; an itinerary shows Member 7's public summary (the one public search uses). No rating is shown. | Member 4 | Member 7 |
+| A favourite is kept when its item stops being visible (a deactivated hotel; an itinerary made private, hidden, deleted, or whose author is deactivated). It is listed as `{ type, id, savedAt, available: false }` with no details, can still be removed, and shows its details again if the item becomes visible again. | Member 4 | Members 1, 7 |
+| Itineraries come from Member 7's `ItinerariesService` (`isPublic` to save, `findPublicSummaries` for one page of ids to list), bound with `useExisting` to the `FAVOURITE_ITINERARIES` port. An id it leaves out is listed as unavailable. | Member 4 | Member 7 |
+
 ### Authentication contract for other modules (Member 1)
 
 **Every route requires login by default.** Do not add your own authentication.
@@ -886,3 +920,4 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 |---|---|---|
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
+| Admin analytics | A Cancelled booking adds nothing to revenue, because the share kept after a partial refund is not known through the ACC-17 sources. | BON-01 |

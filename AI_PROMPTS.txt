@@ -1422,6 +1422,46 @@ How the output was used:
   passed) and committed the changes myself.
 ================================================
 Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (bonus), with FLT-04, FLT-05, FLT-06
+
+Prompt:
+Asked Claude Code to read FLT-28 in the workbook and the specification, my
+flights module and Ali's flight-bookings hold/confirm/cancel flow, and to
+design seat selection as agreed with Ali (Member 3): a seat map per cabin,
+public GET /api/flights/:id/seats?cabinId=, and the BOOKING_SEATS port
+(reserveSeats, confirmSeats, releaseSeats), covering seat labels, flights
+created before the change, FLT-04/05/06 edits, atomicity and concurrency,
+Swagger and tests. After approval, implement it step by step on
+feature/FLT-28-seat-selection, showing the diff and tests after each step.
+Flights files only, no commit or push.
+
+How the output was used:
+- Answered the design's open questions: A-F for Economy and Premium
+  Economy and A-D for Business and First, rows starting at 1 in each
+  cabin, 409 when lowering totalSeats over a chosen seat, cabinId
+  required, and the map shown in any flight status.
+- Added two rules agreed with Ali (409 only for another booking's seats;
+  release frees only this booking's seats). Ali approved the port and its
+  use on 2026-11-20, and closes the failed-release gap with his
+  seatsReleased flag and completion job.
+- Only taken seats are stored, in the embedded cabin, so every seat change
+  is one atomic update with no transaction. The seat map never changes the
+  seat counters.
+- Waited for my PR #70 before changing flights.service.ts, then added the
+  hooks: a new cabin starts with no seats, lowering totalSeats over a
+  chosen seat gives 409 in the same atomic update, and cancelling a flight
+  clears its seats in the same update.
+- Added section 10 to FLIGHTS-DESIGN.md. Left API-CONTRACTS.md for after
+  telling the team, since it is a shared file.
+- Checked the e2e warning "A worker process has failed to exit gracefully":
+  the new specs show no open handles, and clean develop prints the same
+  warning, so it is not from this change.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed), reviewed every diff, and I made the commit myself.
+================================================
+Date: 2026-11-20
 Student: Baraa Tantawy (Member 7)
 Tool: Claude Code (Claude Opus 5.5, with two read-only review agents)
 Related Requirement: ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26 (audit fixes)
@@ -1491,6 +1531,82 @@ How the output was used:
   keeps its own postsPage and itinerariesPage (BLG-12).
 - Told Ahmed first, since pagination.ts is his file. I ran all the checks
   before the pull request.
+================================================
+Date: 2026-11-20
+Student: Ali Issa (Member 3)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27 (Bonus, Member 7)
+
+Prompt:
+Asked Claude Code to build the read-only provider Baraa asked for, so
+ITN-27 can link a user's booked flights to itinerary days, in the same
+shape as Mohamed's hotel provider, with the round-trip rules we agreed.
+
+How the output was used:
+- Added FLIGHT_BOOKINGS_FOR_ITINERARY (ItineraryBookingsService) to
+  FlightBookingsModule with findLinkable and findLinkableMany.
+- A round trip is one trip from either leg's id, with the outbound id,
+  both flight numbers, the whole amount and both local dates
+  (departureLocalDate, returnLocalDate) taken from the flights' current
+  times, so they follow a reschedule.
+- Unit tests on a real database: one-way, round trip from either leg,
+  rescheduled flights, every status, missing/foreign/invalid ids, and
+  each trip once in findLinkableMany.
+- Recorded the contract in API-CONTRACTS.md. I reviewed the code and ran
+  all the checks before the pull request.
+================================================
+Date: 2026-11-20
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (bonus)
+
+Prompt:
+Shared the team's proposed bonus split, which gives me BON-02
+(favourites), and asked Claude Code to do my part. Claude planned it
+first; I chose USER role only, unavailable items kept and flagged,
+and no rating, then approved the plan.
+
+How the output was used:
+- Added backend/src/favourites: save (PUT), remove (DELETE) and list
+  (GET) favourite hotels and public itineraries, with a unique index
+  so an item is saved once; registered it in app.module.ts.
+- Hotels come from my HotelsService. Saving an itinerary uses Member
+  7's isPublic; listing them uses his findPublicSummaries, which I
+  asked for and he added in his own PR. Until it merged I used a 501
+  placeholder (same approach as the city lookup), then bound his
+  service directly.
+- E2e tests with a fake for Member 7 and one test on his real service,
+  plus unit tests for saving the same item at once.
+- Recorded the decisions in API-CONTRACTS.md and a BON-02 row in my
+  traceability, and marked HTL-08 Done now that Member 5's Completed
+  change is merged.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
+Date: 2026-11-20
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-01 (Bonus, Accounts & Admin; uses ACC-17)
+
+Prompt:
+Asked Claude Code to plan BON-01 (an admin analytics dashboard with
+bookings and revenue per provider over a selected period) with a
+traceability table and recommended answers for the points the workbook
+leaves open, then to build it after my approval.
+
+How the output was used:
+- I approved the plan: the period by booking start date as in ACC-17,
+  revenue from Confirmed and Completed bookings only, Cancelled bookings
+  counted but not in revenue (recorded as a known limitation), from and to
+  required, and providers paged 10 at a time with totals for the period.
+- Claude added GET /api/admin/analytics/providers to my admin module. It
+  reads the same ADMIN_BOOKINGS sources as ACC-17 and reuses its date and
+  name helpers (the provider name lookup is now one shared helper), so no
+  other module changed.
+- Added test/admin-analytics.e2e-spec.ts with the real booking sources
+  (bookings inserted into Members 3 and 5's collections): counts, revenue,
+  round trips, the period edges, the type filter, paging, validation and
+  admin-only access. Recorded the decisions in API-CONTRACTS.md.
+- I ran all the checks before the pull request.
 ================================================
 Date: 2026-11-20
 Student: Ali Issa (Member 3)
