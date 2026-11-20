@@ -1,6 +1,6 @@
 # Member 7 Traceability: Itineraries
 
-Status as of 2026-11-19. **Done** means implemented and tested, and merged into `develop`. No Member 7 requirement is Partial: every integration it needs is bound to the real modules.
+Status as of 2026-11-20. **Done** means implemented and tested, and merged into `develop` (the bonus row once its pull request is merged). No Member 7 requirement is Partial: every integration it needs is bound to the real modules.
 
 Allocation source: Jira GPS-10 (planning subtasks GPS-37 to GPS-40). Where the workbook leaves a point open, the team decision is recorded in `docs/api/API-CONTRACTS.md` section 7, and the endpoints and what other modules use are in its "Contract for other modules (Member 7)" section.
 
@@ -8,8 +8,8 @@ The code is in `backend/src/itineraries`; paths below are relative to it.
 
 Test files (the short name before each is used in the table):
 
-- e2e, in `backend/test/`: `itineraries.e2e-spec.ts` (lifecycle), `itinerary-days.e2e-spec.ts` (days), `itinerary-activities.e2e-spec.ts` (activities), `itinerary-activity-images.e2e-spec.ts` (images), `itinerary-budgets.e2e-spec.ts` (budgets), `itinerary-conversion.e2e-spec.ts` (conversion), `itinerary-public.e2e-spec.ts` (public), `itinerary-reference.e2e-spec.ts` (reference), `itinerary-flights.e2e-spec.ts` (flights), `itinerary-flights-real.e2e-spec.ts` (flights-real), `itinerary-hotels.e2e-spec.ts` (hotels), `itinerary-hotels-real.e2e-spec.ts` (hotels-real).
-- unit, in `backend/src/itineraries/`: `itineraries.service.spec.ts` (service), `itinerary-days.spec.ts` (day-rules), `itinerary-dates.spec.ts` (dates), `activity.views.spec.ts` (activity-views), `budget-summary.spec.ts` (summary), `fx/fx-rates.client.spec.ts`, `fx/fx-rates.service.spec.ts` and `fx/money-conversion.spec.ts` (fx), `place-names.spec.ts` (place-names), `flight-search.adapter.spec.ts` (flight-adapter).
+- e2e, in `backend/test/`: `itineraries.e2e-spec.ts` (lifecycle), `itinerary-days.e2e-spec.ts` (days), `itinerary-activities.e2e-spec.ts` (activities), `itinerary-activity-images.e2e-spec.ts` (images), `itinerary-budgets.e2e-spec.ts` (budgets), `itinerary-conversion.e2e-spec.ts` (conversion), `itinerary-public.e2e-spec.ts` (public), `itinerary-reference.e2e-spec.ts` (reference), `itinerary-flights.e2e-spec.ts` (flights), `itinerary-flights-real.e2e-spec.ts` (flights-real), `itinerary-hotels.e2e-spec.ts` (hotels), `itinerary-hotels-real.e2e-spec.ts` (hotels-real), `itinerary-pdf.e2e-spec.ts` (pdf).
+- unit, in `backend/src/itineraries/`: `itineraries.service.spec.ts` (service), `itinerary-days.spec.ts` (day-rules), `itinerary-dates.spec.ts` (dates), `activity.views.spec.ts` (activity-views), `budget-summary.spec.ts` (summary), `fx/fx-rates.client.spec.ts`, `fx/fx-rates.service.spec.ts` and `fx/money-conversion.spec.ts` (fx), `place-names.spec.ts` (place-names), `flight-search.adapter.spec.ts` (flight-adapter), `itinerary-pdf.spec.ts` (pdf-content), `itinerary-pdf.renderer.spec.ts` (pdf-renderer).
 
 The flights-real and hotels-real tests use no fakes: flights, hotels, rooms and availability are created through the API, and the itinerary routes call the other members' real services.
 
@@ -31,6 +31,12 @@ The flights-real and hotels-real tests use no fakes: flights, hotels, rooms and 
 | ITN-25 | Pick a city group and see hotels free for its dates (check-in = first day, check-out = the day after the last) for the guests and rooms entered, reusing HTL-11 | `itinerary-lookups.service.ts` (`hotels`), `itinerary-days.ts` (`checkOutDate`), `dto/lookups.dto.ts`, `lookups.views.ts` | `GET /api/itineraries/:id/hotels?group=&guests=&rooms=` | hotels; hotels-real; day-rules: checkOutDate | Done (Member 5's `HotelSearchService`, called directly) |
 | ITN-26 | Search one-way or round-trip flights from a chosen origin to any airport in the first day's city; outbound defaults to the start date and return to the last day's date; reuses FLT-11 and FLT-12 | `itinerary-lookups.service.ts` (`flights`), `flight-search.adapter.ts`, `dto/lookups.dto.ts`, `lookups.views.ts` | `GET /api/itineraries/:id/flights?from=&tripType=` | flights; flights-real; flight-adapter | Done (Member 2's `searchFlights` and Member 3's `seatsNeeded`) |
 
+**Bonus**
+
+| ID | Acceptance criterion (summary; see workbook for full text) | Implementation | Endpoint(s) | Tests | Status |
+|---|---|---|---|---|---|
+| ITN-28 | Export or print an itinerary as PDF | `itinerary-pdf.ts` (content), `itinerary-pdf.renderer.ts` (layout, Noto Sans in `fonts/`), `itinerary-pdf.service.ts` | `GET /api/itineraries/:id/pdf?currency=` | pdf; pdf-content; pdf-renderer | Done (owner only; no images; still produced without exchange rates; Arabic shown as "?") |
+
 ## Integration with other modules
 
 Every Member 7 integration point is bound to the real modules; no itinerary route returns 501.
@@ -41,3 +47,4 @@ Every Member 7 integration point is bound to the real modules; no itinerary rout
 ## Known limitations
 
 - Uploaded images are served at `/uploads` without login, so an image of a private itinerary can be opened by anyone who has its exact URL. The team accepted this for Milestone 1; see `docs/api/API-CONTRACTS.md` section 7.
+- ITN-28: the PDF font has no Arabic letters, and pdfkit cannot join Arabic script, so Arabic text in a title, notes or activity is printed as `?`.

@@ -24,6 +24,7 @@ import {
 } from './itineraries.ports';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryLookupsService } from './itinerary-lookups.service';
+import { ItineraryPdfService } from './itinerary-pdf.service';
 import { PublicItinerariesService } from './public-itineraries.service';
 import { Activity, ActivitySchema } from './schemas/activity.schema';
 import { BudgetEntry, BudgetEntrySchema } from './schemas/budget-entry.schema';
@@ -75,6 +76,7 @@ import { TransportCostsController } from './transport-costs.controller';
     BudgetsService,
     PublicItinerariesService,
     ItineraryLookupsService,
+    ItineraryPdfService,
     FxRatesService,
     // ITN-18: exchange rates come from FXRatesAPI; tests replace this client.
     { provide: FX_RATES_CLIENT, useClass: FxRatesApiClient },

@@ -340,8 +340,8 @@ Baraa (Member 7) audited the backend on 2026-11-20. Mostafa Elsheehy (Member 1) 
 | Decision | Owner | Affected modules |
 |---|---|---|
 | `POST /api/flight-bookings` is the FLT-22 seat hold (the description's `POST /flight-bookings/hold`): it holds the seats and creates the Pending Payment booking. | Member 3 | |
-| `/api/flight-bookings/:id`, `/:id/cancel` and `/:id/e-ticket` answer 400 for an id that is not an ObjectId, instead of 500. | Member 3 | |
-| A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against the leg that holds the payment. | Member 3 | Member 6 |
+| `/api/flight-bookings/:id`, `/:id/cancel`, `/:id/e-ticket` and `/:id/cancellation-quote` answer 400 for an id that is not an ObjectId, instead of 500. | Member 3 | |
+| A round trip is two booking documents paid by one payment, stored under the id of the leg the user paid with. `confirmPaid` records that id as `paidBookingId` on both legs. Cancelling it (FLT-26) or an airline cancelling it (FLT-06) issues one refund for both legs, for their combined amount, against `paidBookingId`. | Member 3 | Member 6 |
 | The unique index on `refunds.stripeRefundId` only covers refunds that have a Stripe id (`partialFilterExpression`), so several Failed refunds without one no longer collide. An existing database keeps its old `stripeRefundId_1` index until it is dropped (`db.refunds.dropIndex('stripeRefundId_1')`). | Member 6 | |
 
 **Itinerary fixes from the audit (ITN-01, ITN-05, ITN-08, ITN-10, ITN-14, ITN-16, ITN-26)**
@@ -393,6 +393,37 @@ Decided and built by Mostafa Elsheehy (Member 1) on 2026-11-20 from Baraa's audi
 | `PATCH /api/users/me` with `phone: ""` removes the saved phone number; `null` is still rejected. | Member 1 | |
 | A wrong current password in `PATCH /api/auth/change-password` counts toward the ACC-05 lock. The fifth in a row answers 423, locks the account for 15 minutes and signs out every session. A correct password resets the count. | Member 1 | |
 | `GET /api/admin/bookings`: a date-only `to` covers that whole day (UTC), so a flight departing later that day is listed, as hotel stays already were. A `to` with a time is used as sent. | Member 1 | Member 3 |
+
+**Itinerary PDF export (ITN-28)**
+
+Built by Baraa (Member 7) after the team lead approved the bonus split. The workbook only says "export or print an itinerary as PDF"; Baraa decided the points below.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/itineraries/:id/pdf?currency=` is for the itinerary's owner only: 403 for another user or an admin, 404 for an unknown itinerary, 400 for a malformed id or an unsupported currency. A hidden itinerary can still be exported by its owner. | Member 7 | |
+| The PDF has the title, countries, dates, length and visibility (and the credit for a clone); each day with its city, notes, activities (time, name, description, cost), budget entries, transport costs and day total; each city group with its subtotal; and the budget totals per currency as entered and converted to the display currency with the rate date. The display currency follows ITN-18: `?currency=`, else the preferred currency, else USD. | Member 7 | |
+| Activity images are not included, only their activities' text. | Member 7 | |
+| If no exchange rates are available, the PDF is still produced with the totals as entered and a line saying conversion is unavailable, as in the public view, instead of the 503 the budget summary answers. | Member 7 | |
+| The file is sent as an attachment named after the title: ASCII letters and digits only, accents removed (`Café à Paris` becomes `cafe-a-paris.pdf`), at most 60 characters, and `itinerary.pdf` when nothing is left. | Member 7 | |
+| The text is set in Noto Sans (SIL Open Font License, `backend/src/itineraries/fonts/`), which covers Latin with accents, Greek and Cyrillic. Characters it cannot draw, such as Arabic and emoji, are printed as `?`; Arabic is a known limitation. Converted totals read "(about 30.00 USD)" because the font has no "≈" sign. | Member 7 | |
+| `nest-cli.json` copies the font files into `dist` (`compilerOptions.assets`); nothing else in the build changes. The team lead was told before the change. | Member 7 | All |
+
+**Member 3 audit items (FLT-05, FLT-12, FLT-21, FLT-23, FLT-25, FLT-26, GEN-11, PAY-02, PAY-03)**
+
+Decided and built by Ali Issa (Member 3) on 2026-11-20 from Baraa's audit (PR #65). The `syncFlightSchedule` call in FLT-05 was agreed with Kareem (Member 2, PR #70).
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| FLT-26: `GET /api/flight-bookings/:id/cancellation-quote` shows the refund before cancelling: `{ bookingId, bookingIds, departureTimeUtc, daysRemaining, refundPercent, refundAmount, totalPaid, currency }`. It uses the outbound airline's tiers and the outbound flight's current departure, on the amount paid for the whole trip, rounded down to a whole cent. 409 if the booking is not Confirmed or the flight has departed. Nothing is changed. | Member 3 | |
+| `POST /api/flight-bookings/:id/cancel` returns `{ cancelled, refundPercent, refundAmount, currency, refund }`. On a cancelled booking whose refund failed, calling it again sends the refund again (PAY-03, idempotent); otherwise it answers 409. A Pending Payment booking still becomes Expired at once. | Member 3 | Member 6 |
+| FLT-05: cancel, the quote, history and the e-ticket read the flight's current departure and arrival, not the copy kept on the booking. `syncFlightSchedule(flightId)` on the `BookingsPort` copies a flight's new times onto its bookings; Member 2 calls it from `FlightsService.update` when the time changes, before the notification, and logs a failure without failing the edit. | Member 3 | Member 2 |
+| GEN-11: `FlightBookingCompletionJob` runs every 5 minutes and makes a Confirmed booking Completed once every flight in it is Departed (FLT-30). A round trip completes as a whole, after its return flight departs. | Member 3 | Member 2 |
+| FLT-25: a round trip is one history entry, with the outbound leg's fields at the top level. The outbound leg decides the group: Upcoming while its flight has not departed (or the hold is live), Past once it has departed or the booking is Completed, so a flight in the air is Past. Newest trip first, 10 per page. | Member 3 | |
+| FLT-21, FLT-23, FLT-25, GEN-06: booking responses add `tripTotalAmount`, `bookingIds` and `legs`, and each segment has `flight: { flightNumber, departureAirport, arrivalAirport, departure, arrival, cabinClass, status }` with times as `{ utc, local, timeZone }`. `GET /:id` also returns `refund` (PAY-03). `POST` still returns one object for a one-way trip and an array of two legs for a round trip. | Member 3 | |
+| FLT-12: a booking has 1 or 2 segments (400 otherwise). The second must fly the reverse route of the first and leave after the first lands (400). | Member 3 | Member 2 |
+| PAY-02: `getPolicies` for either leg of a round trip returns the policies of every airline in it. | Member 3 | Member 6 |
+| PAY-01: a round trip has one payment. `confirmPaid` first claims the trip on its outbound leg with one conditional update, so if both legs are paid (two tabs) only one payment confirms it; the other gets `not_payable` and the webhook refunds it in full. | Member 3 | Member 6 |
+| The e-ticket shows each flight's current times and the total in dollars (`150.00 USD`). | Member 3 | |
 
 ### Authentication contract for other modules (Member 1)
 
@@ -776,7 +807,7 @@ Member 8 (Ali Sherif) records these for GPS-41 to GPS-44. They describe what PR 
 
 ### Contract for other modules (Member 7)
 
-Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
+Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25 and ITN-26, and the bonus ITN-28. The code is in `backend/src/itineraries`. The decisions behind these endpoints are in the team decision tables above.
 
 **Endpoints** (login required and owner only, unless the table says otherwise; another user's itinerary returns 403 and an unknown one 404). Swagger at `/api/docs` lists every response shape and error.
 
@@ -805,6 +836,7 @@ Member 7 (Baraa Tantawy, Jira GPS-10) owns itineraries: ITN-01, ITN-03, ITN-05, 
 | GET | `/api/itineraries/:id/budget-summary?currency=` | ITN-14, ITN-09, ITN-18 |
 | GET | `/api/itineraries/:id/flights?from=&tripType=&departureDate=&returnDate=&adults=&children=&infants=&cabinClass=&page=` | ITN-26 |
 | GET | `/api/itineraries/:id/hotels?group=&guests=&rooms=&page=` | ITN-25 |
+| GET | `/api/itineraries/:id/pdf?currency=` (returns `application/pdf`) | ITN-28 (Bonus) |
 
 **How itineraries behave**
 
@@ -828,7 +860,7 @@ None of these take a user or write the audit log (Member 8 records it), and an i
 
 **What Member 7 uses**: Member 6's `ReferenceDataService` (countries, cities, airports and the supported currencies), `UploadsService` and `@ImageUpload('activity')`; Member 2's `FlightsService.searchFlights`; Member 3's `FlightBookingsService.seatsNeeded`; Member 5's `HotelSearchService.search`; Member 1's decorators, `assertOwnerOrThrow` and `toPublicAuthor`.
 
-**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows.
+**Configuration**: `FXRATES_API_KEY` is optional. It is read on the backend only and sent in the `Authorization` header. Without it (or with the `.env.example` placeholder), FXRatesAPI is called without a key, which it allows. The PDF fonts in `src/itineraries/fonts/` are copied into `dist` by `nest-cli.json`; no setting is needed.
 
 ## 8. Updated project-description clarifications (2026-11-04)
 
@@ -851,13 +883,6 @@ Found by the Milestone 1 audit (2026-11-20) and not fixed before the deadline, b
 
 | Area | Limitation | Requirement |
 |---|---|---|
-| Flight bookings | No refund preview before a flight cancellation (hotels have `GET /hotel-bookings/:id/cancellation-quote`). | FLT-26 |
-| Flight bookings | No job moves a flight booking to Completed after the flight, so finished flights stay Confirmed. | GEN-11 |
-| Flight bookings | A booking keeps a copy of the departure time; when an airline moves a flight the copy is not updated, so the "already departed" check and the refund tier use the old time. | FLT-05, FLT-26 |
-| Flight bookings | A round trip shows as two rows in the user's history; rows show flight and cabin ids, not flight number and class; a flight in the air is in neither Upcoming nor Past. | FLT-25 |
-| Flight bookings | The second flight of a round trip is not checked to be the reverse route departing after the first lands. | FLT-12 |
-| Flight bookings | Booking details do not show the refund status, and a round trip on two airlines shows only one airline's policies before payment. | PAY-02, PAY-03 |
-| Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment, and a failed refund cannot be retried from the cancel route because the status changes first. | PAY-01, PAY-03 |
-| Flights | Flight booking views and schedule-change notifications give times in UTC, without the airport time zone. | GEN-06 |
+| Flight bookings | Cancelling an unpaid booking does not cancel its Stripe payment; a payment completed afterwards is refunded in full. Member 6 is adding the cancellation to the hold-expiry worker. | PAY-01 |
 | Hotels | The room status grid shows nights of Completed stays as Available. Stays become reviewable only when the 00:05 job runs. | HTL-08, HTL-23 |
 | Reports | Reports stay open after their content is deleted by its author. | GEN-10 |
