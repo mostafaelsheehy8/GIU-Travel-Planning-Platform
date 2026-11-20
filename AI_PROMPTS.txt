@@ -1061,3 +1061,31 @@ How the output was used:
   API-CONTRACTS.md.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06, FLT-05, PAY-04 (Milestone 1 audit fixes)
+
+Prompt:
+Asked Claude Code to fix the two Member 2 items from Baraa's M1 audit on a
+new branch fix/flights-audit-m1 from develop: (1) MEDIUM, GEN-06: add the
+local departure and arrival times with the airport time zones to the FLT-05
+FLIGHT_SCHEDULE_CHANGED notification, keeping the existing UTC fields;
+(2) LOW: use PLATFORM_CURRENCY from src/common/currency.ts instead of the
+flights copy. Plan first, flights files and tests only, then run typecheck,
+lint, prettier, unit and e2e tests. No commit or push.
+
+How the output was used:
+- Reviewed and approved the plan, then the diff.
+- Added oldDepartureLocal, newDepartureLocal, oldArrivalLocal,
+  newArrivalLocal, departureTimeZone and arrivalTimeZone to the payload using
+  my existing toZonedTime helper; the six UTC fields are unchanged. Plain
+  top-level fields so Member 6's email copy prints one line per value.
+- Removed the duplicate PLATFORM_CURRENCY from airline-response.dto.ts and
+  imported the shared constant in the three flights DTOs. Kept the 'USD'
+  checks in tests on purpose, since they check the exact value the API returns.
+- Updated the unit and e2e notification tests and added a daylight-saving
+  test (London). Updated the Swagger description and FLIGHTS-DESIGN.md.
+- Ran typecheck, eslint, prettier, npm test and npm run test:e2e (all
+  passed) and committed the changes myself.
+================================================

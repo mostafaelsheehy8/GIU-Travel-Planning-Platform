@@ -443,7 +443,7 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
   });
 
   describe('update: schedule-change notification', () => {
-    it('notifies Confirmed passengers with the old and new UTC times', async () => {
+    it('notifies Confirmed passengers with the old and new UTC and local times (GEN-06)', async () => {
       const { actor, flightId } = await newFlight();
       bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
         'user-1',
@@ -469,7 +469,49 @@ describe('FlightsService update and Departed (FLT-05, FLT-30)', () => {
           newDeparture: `${YEAR}-12-01T09:00:00.000Z`,
           oldArrival: `${YEAR}-12-01T10:30:00.000Z`,
           newArrival: `${YEAR}-12-01T11:30:00.000Z`,
+          // Cairo is UTC+2 and Dubai UTC+4: each uses its own airport's zone.
+          oldDepartureLocal: `${YEAR}-12-01T10:00:00`,
+          newDepartureLocal: `${YEAR}-12-01T11:00:00`,
+          oldArrivalLocal: `${YEAR}-12-01T14:30:00`,
+          newArrivalLocal: `${YEAR}-12-01T15:30:00`,
+          departureTimeZone: 'Africa/Cairo',
+          arrivalTimeZone: 'Asia/Dubai',
         },
+      );
+    });
+
+    it('gives each local time at its own offset across a daylight-saving change (GEN-06)', async () => {
+      // London is GMT (UTC+0) the day before the March change, BST (UTC+1) on it.
+      const dayBefore = DateTime.fromISO(GAP_DAY)
+        .minus({ days: 1 })
+        .toFormat('yyyy-MM-dd');
+      const { actor, flightId } = await newFlight({
+        departureAirport: 'LHR',
+        departureLocal: `${dayBefore}T10:00`,
+        arrivalLocal: `${dayBefore}T20:00`,
+      });
+      bookings.getConfirmedPassengerUserIds.mockImplementation(async () => [
+        'user-1',
+      ]);
+
+      await service.update(actor, flightId, {
+        departureLocal: `${GAP_DAY}T10:00`,
+        arrivalLocal: `${GAP_DAY}T20:00`,
+      });
+
+      expect(notifier.notify).toHaveBeenCalledWith(
+        ['user-1'],
+        'FLIGHT_SCHEDULE_CHANGED',
+        expect.objectContaining({
+          oldDeparture: `${dayBefore}T10:00:00.000Z`,
+          newDeparture: `${GAP_DAY}T09:00:00.000Z`,
+          oldDepartureLocal: `${dayBefore}T10:00:00`,
+          newDepartureLocal: `${GAP_DAY}T10:00:00`,
+          oldArrivalLocal: `${dayBefore}T20:00:00`,
+          newArrivalLocal: `${GAP_DAY}T20:00:00`,
+          departureTimeZone: 'Europe/London',
+          arrivalTimeZone: 'Asia/Dubai',
+        }),
       );
     });
 

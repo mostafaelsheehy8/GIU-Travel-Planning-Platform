@@ -194,7 +194,7 @@ describe('Flight edit and Departed (FLT-05, FLT-30)', () => {
       expect(res.body.message).toMatch(/already has a flight with this number/);
     });
 
-    it('notifies Confirmed passengers with the UTC times on a time change', async () => {
+    it('notifies Confirmed passengers with the UTC and local times on a time change', async () => {
       const { cookie, flightId } = await ownFlight();
       ctx.flightFakes.bookings.getConfirmedPassengerUserIds.mockImplementation(
         async () => ['user-1'],
@@ -214,6 +214,12 @@ describe('Flight edit and Departed (FLT-05, FLT-30)', () => {
           newDeparture: `${YEAR}-12-01T08:00:00.000Z`,
           oldArrival: `${YEAR}-12-01T10:30:00.000Z`,
           newArrival: `${YEAR}-12-01T11:00:00.000Z`,
+          oldDepartureLocal: `${YEAR}-12-01T10:00:00`,
+          newDepartureLocal: `${YEAR}-12-01T10:00:00`,
+          oldArrivalLocal: `${YEAR}-12-01T14:30:00`,
+          newArrivalLocal: `${YEAR}-12-01T15:00:00`,
+          departureTimeZone: 'Africa/Cairo',
+          arrivalTimeZone: 'Asia/Dubai',
         },
       );
     });
