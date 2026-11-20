@@ -272,7 +272,8 @@ function joinTotals(
 
 /**
  * Adds the converted total when the amounts are in more than one currency or
- * in another currency than the display one: "1,500.00 EGP (≈ 30.00 USD)".
+ * in another currency than the display one: "1,500.00 EGP (about 30.00 USD)".
+ * The PDF font has no "≈" sign, so the word is used.
  */
 function withConverted(
   asEntered: string | null,
@@ -284,7 +285,9 @@ function withConverted(
     return asEntered;
   }
   const converted = formatMoney(convertedTotal, displayCurrency);
-  return converted === asEntered ? asEntered : `${asEntered} (≈ ${converted})`;
+  return converted === asEntered
+    ? asEntered
+    : `${asEntered} (about ${converted})`;
 }
 
 /** An integer amount in minor units, as "1,500.00 EGP" (JPY: "1,500 JPY"). */

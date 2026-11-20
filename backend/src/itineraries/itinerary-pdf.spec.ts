@@ -275,7 +275,7 @@ describe('itinerary PDF content (ITN-28)', () => {
       const content = build({ detail: detail({ days }), budget });
 
       expect(content.days[0].total).toBe(
-        '1,800.00 EGP + 250.00 USD (≈ 286.00 USD)',
+        '1,800.00 EGP + 250.00 USD (about 286.00 USD)',
       );
       expect(content.days[1].total).toBeNull();
     });
@@ -345,7 +345,7 @@ describe('itinerary PDF content (ITN-28)', () => {
       expect(build({ budget }).groups).toEqual([
         {
           label: 'Days 1–2 · Cairo',
-          value: '2 days · 1,500.00 EGP (≈ 30.00 USD)',
+          value: '2 days · 1,500.00 EGP (about 30.00 USD)',
         },
         { label: 'Day 3 · Dubai', value: '1 day' },
       ]);
