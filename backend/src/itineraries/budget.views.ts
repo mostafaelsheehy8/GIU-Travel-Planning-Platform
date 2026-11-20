@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { BookingLinkView } from './booking-link.views';
 import {
   BUDGET_CATEGORIES,
   BudgetCategory,
@@ -236,6 +237,13 @@ export class BudgetSummaryDayView {
 
   @ApiProperty({ type: [TransportCostView] })
   transportCosts!: TransportCostView[];
+
+  @ApiProperty({
+    type: [BookingLinkView],
+    description:
+      'ITN-27: bookings linked to this day, read again now. Those with counted true are in the totals: a hotel stay under accommodation, a flight trip under intercityTransport. Always empty in the public view.',
+  })
+  bookings!: BookingLinkView[];
 
   @ApiProperty({
     type: [CurrencyTotalsView],

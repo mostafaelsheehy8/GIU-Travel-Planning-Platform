@@ -8,7 +8,7 @@ The code is in `backend/src/itineraries`; paths below are relative to it.
 
 Test files (the short name before each is used in the table):
 
-- e2e, in `backend/test/`: `itineraries.e2e-spec.ts` (lifecycle), `itinerary-days.e2e-spec.ts` (days), `itinerary-activities.e2e-spec.ts` (activities), `itinerary-activity-images.e2e-spec.ts` (images), `itinerary-budgets.e2e-spec.ts` (budgets), `itinerary-conversion.e2e-spec.ts` (conversion), `itinerary-public.e2e-spec.ts` (public), `itinerary-reference.e2e-spec.ts` (reference), `itinerary-flights.e2e-spec.ts` (flights), `itinerary-flights-real.e2e-spec.ts` (flights-real), `itinerary-hotels.e2e-spec.ts` (hotels), `itinerary-hotels-real.e2e-spec.ts` (hotels-real), `itinerary-pdf.e2e-spec.ts` (pdf).
+- e2e, in `backend/test/`: `itineraries.e2e-spec.ts` (lifecycle), `itinerary-days.e2e-spec.ts` (days), `itinerary-activities.e2e-spec.ts` (activities), `itinerary-activity-images.e2e-spec.ts` (images), `itinerary-budgets.e2e-spec.ts` (budgets), `itinerary-conversion.e2e-spec.ts` (conversion), `itinerary-public.e2e-spec.ts` (public), `itinerary-reference.e2e-spec.ts` (reference), `itinerary-flights.e2e-spec.ts` (flights), `itinerary-flights-real.e2e-spec.ts` (flights-real), `itinerary-hotels.e2e-spec.ts` (hotels), `itinerary-hotels-real.e2e-spec.ts` (hotels-real), `itinerary-pdf.e2e-spec.ts` (pdf), `itinerary-bookings.e2e-spec.ts` (bookings), `itinerary-bookings-real.e2e-spec.ts` (bookings-real).
 - unit, in `backend/src/itineraries/`: `itineraries.service.spec.ts` (service), `itinerary-days.spec.ts` (day-rules), `itinerary-dates.spec.ts` (dates), `activity.views.spec.ts` (activity-views), `budget-summary.spec.ts` (summary), `fx/fx-rates.client.spec.ts`, `fx/fx-rates.service.spec.ts` and `fx/money-conversion.spec.ts` (fx), `place-names.spec.ts` (place-names), `flight-search.adapter.spec.ts` (flight-adapter), `itinerary-pdf.spec.ts` (pdf-content), `itinerary-pdf.renderer.spec.ts` (pdf-renderer).
 
 The flights-real and hotels-real tests use no fakes: flights, hotels, rooms and availability are created through the API, and the itinerary routes call the other members' real services.
@@ -35,6 +35,7 @@ The flights-real and hotels-real tests use no fakes: flights, hotels, rooms and 
 
 | ID | Acceptance criterion (summary; see workbook for full text) | Implementation | Endpoint(s) | Tests | Status |
 |---|---|---|---|---|---|
+| ITN-27 | Link booked flights and hotels to itinerary days, feeding the budget | `booking-links.service.ts`, `schemas/booking-link.schema.ts`, `booking-link.views.ts`, `dto/booking-link.dto.ts`, `budget-summary.ts` (counted lines) | `POST`, `GET /api/itineraries/:id/bookings`, `DELETE /api/itineraries/:id/bookings/:linkId` | bookings; bookings-real; summary: linked bookings; pdf-content: linked bookings | Done (uses Members 3 and 5's read-only booking providers; owner only; never public) |
 | ITN-28 | Export or print an itinerary as PDF | `itinerary-pdf.ts` (content), `itinerary-pdf.renderer.ts` (layout, Noto Sans in `fonts/`), `itinerary-pdf.service.ts` | `GET /api/itineraries/:id/pdf?currency=` | pdf; pdf-content; pdf-renderer | Done (owner only; no images; still produced without exchange rates; Arabic shown as "?") |
 
 ## Integration with other modules

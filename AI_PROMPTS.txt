@@ -1515,3 +1515,35 @@ How the output was used:
 - Recorded the contract in API-CONTRACTS.md. I reviewed the code and ran
   all the checks before the pull request.
 ================================================
+Date: 2026-11-20
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5; a Sonnet sub-agent for one test file)
+Related Requirement: ITN-27 (Bonus); API-CONTRACTS.md section 7
+
+Prompt:
+Asked Claude Code to agree read-only booking providers with Member 5
+(Mohamed) and Member 3 (Ali Issa), check their pull requests against
+what we agreed, list the open points of ITN-27 with a recommendation,
+then build it on its own branch.
+
+How the output was used:
+- I agreed to the 13 plan points, plus 6 more about the request,
+  where links appear, the budget and PDF, unreadable bookings, errors
+  and limits. I also chose to show the return flight as a note on its
+  day.
+- Built POST, GET and DELETE /api/itineraries/:id/bookings. Only a
+  reference is stored; each booking is read again through the two
+  providers, in one batched call each.
+- Counted bookings feed the owner's budget summary and the ITN-28 PDF
+  (hotel under accommodation, flight under intercity transport). The
+  public view and clones never include them. Deleting a day or an
+  itinerary deletes its links.
+- Tests:
+  - unit tests for the budget and PDF lines;
+  - 30 e2e tests with fake providers, drafted by a Sonnet sub-agent
+    from a written brief and reviewed before use;
+  - 3 e2e tests against real paid hotel and flight bookings, with no
+    fakes. One failed first because it booked a room that was already
+    taken; the test was fixed, not the code.
+- I ran the tests, reviewed the changes and made every commit myself.
+================================================
