@@ -104,6 +104,12 @@ export class FlightBookingSegmentResponseDto {
   cabinFare!: number;
 
   @ApiProperty({
+    description: 'FLT-28: chosen seats on this flight, if any',
+    example: [{ passengerId: '6650f1c2a9b8c7d6e5f4a3b2', seat: '12C' }],
+  })
+  seatAssignments!: { passengerId: string; seat: string }[];
+
+  @ApiProperty({
     type: SegmentFlightDto,
     nullable: true,
     description: 'Flight number, airports, local times and cabin class',

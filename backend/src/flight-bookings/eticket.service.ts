@@ -131,6 +131,14 @@ export class EticketService {
           `  Arrival: ${arrival.toFormat('yyyy-LL-dd HH:mm ZZZZ')} (${item.arrivalAirport.timeZone})`,
         );
         document.text(`  Cabin: ${item.cabin?.class ?? 'Unknown'}`);
+        // FLT-28: the chosen seats, by passenger.
+        const seats = (item.segment.seatAssignments ?? []).map((assignment) => {
+          const passenger = booking.passengers.find((p) =>
+            p._id.equals(assignment.passengerId),
+          );
+          return `${passenger?.fullName ?? 'Passenger'} ${assignment.seat}`;
+        });
+        if (seats.length > 0) document.text(`  Seats: ${seats.join(', ')}`);
       }
       document.end();
     });

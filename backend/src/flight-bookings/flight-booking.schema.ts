@@ -59,6 +59,21 @@ export const FlightBookingPassengerSchema = SchemaFactory.createForClass(
   FlightBookingPassenger,
 );
 
+/** FLT-28: one passenger's chosen seat on a segment's flight. */
+@Schema({ _id: false })
+export class FlightBookingSeatAssignment {
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
+  passengerId!: Types.ObjectId;
+
+  /** Seat label in the segment's cabin, e.g. "12C" (FLIGHTS-DESIGN 10.3). */
+  @Prop({ required: true })
+  seat!: string;
+}
+
+export const FlightBookingSeatAssignmentSchema = SchemaFactory.createForClass(
+  FlightBookingSeatAssignment,
+);
+
 @Schema({ _id: true })
 export class FlightBookingSegment {
   _id!: Types.ObjectId;
@@ -93,6 +108,13 @@ export class FlightBookingSegment {
 
   @Prop({ required: true, min: 0 })
   cabinFare!: number;
+
+  /**
+   * FLT-28 (Bonus): who sits where on this segment's flight. Optional: any,
+   * some or no passengers may have a seat; infants never do.
+   */
+  @Prop({ type: [FlightBookingSeatAssignmentSchema], default: [] })
+  seatAssignments!: FlightBookingSeatAssignment[];
 }
 
 export const FlightBookingSegmentSchema =
@@ -166,6 +188,18 @@ export class FlightBookingChange {
 
   @Prop({ type: Date, default: null })
   confirmedAt!: Date | null;
+
+  /**
+   * FLT-28: seats the leg had on the old flight. Once the change is applied
+   * they are freed (the new flight has its own seat map, and the user picks
+   * new seats with PATCH /seat); false until that release succeeded, and the
+   * completion job retries it.
+   */
+  @Prop({ type: [String], default: [] })
+  oldSeats!: string[];
+
+  @Prop({ type: Boolean, default: true })
+  oldSeatsReleased!: boolean;
 }
 
 export const FlightBookingChangeSchema =
@@ -248,6 +282,14 @@ export class FlightBooking {
   /** FLT-27: every change of this leg, the newest last. */
   @Prop({ type: [FlightBookingChangeSchema], default: [] })
   changes!: FlightBookingChange[];
+
+  /**
+   * FLT-28: true once the chosen seats were freed after the booking expired
+   * or was cancelled. Until then the completion job retries the release, so
+   * a seat is never left held by a dead booking.
+   */
+  @Prop({ type: Boolean, default: false })
+  seatsReleased!: boolean;
 
   /** True once the refund for refundAmount has been handed to payments. */
   @Prop({ type: Boolean, default: false })

@@ -35,6 +35,8 @@ export interface BookingPricing {
 export interface BookableSegmentInput {
   flightId: string;
   cabinId: string;
+  /** FLT-28: optional seats, by the passenger's position in the list. */
+  seats?: { passenger: number; seat: string }[];
   flight: {
     departureTimeUtc: Date;
     arrivalTimeUtc: Date;

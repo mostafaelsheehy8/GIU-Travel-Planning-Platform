@@ -35,6 +35,7 @@ import {
 } from './flight-booking-views';
 import type { NotifierPort } from './flight-bookings.service';
 import { SeatInventoryService } from './seat-inventory.service';
+import { FlightBookingSeatsService } from './flight-booking-seats.service';
 
 /** FLT-22 hold length, also used for a change waiting for its payment. */
 const HOLD_MS = 10 * 60 * 1000;
@@ -136,6 +137,8 @@ export class FlightBookingChangesService {
     // Optional like REFUNDS: Member 1's global IntegrationModule provides it
     // in the app; test modules that stand in for flight bookings may not.
     @Optional() private readonly providerStatus?: ProviderStatusService,
+    // FLT-28: optional for the same reason; no seats chosen means no calls.
+    @Optional() private readonly seats?: FlightBookingSeatsService,
   ) {}
 
   /** `GET /api/flight-bookings/:id/change-quote?flightId=`. Changes nothing. */
@@ -387,6 +390,63 @@ export class FlightBookingChangesService {
     return expired;
   }
 
+  /**
+   * FLT-28: frees the seats the leg had on its old flight. A failure is
+   * recorded on the change and retried by the completion job.
+   */
+  private async releaseOldSeats(
+    leg: FlightBookingDocument,
+    change: FlightBookingChange,
+  ): Promise<void> {
+    const oldSeats = (leg.segments[0]?.seatAssignments ?? []).map(
+      (assignment) => assignment.seat,
+    );
+    if (oldSeats.length === 0 || !this.seats) return;
+    const released = await this.seats.releaseOnFlight(
+      leg._id.toString(),
+      change.fromFlightId.toString(),
+    );
+    await this.bookings.updateOne(
+      { _id: leg._id },
+      {
+        $set: {
+          'changes.$[c].oldSeats': oldSeats,
+          'changes.$[c].oldSeatsReleased': released,
+        },
+      },
+      { arrayFilters: [{ 'c._id': change._id }] },
+    );
+  }
+
+  /** FLT-28: old-flight seat releases that failed (run by the completion job). */
+  async retryOldSeatReleases(): Promise<number> {
+    if (!this.seats) return 0;
+    const legs = await this.bookings.find({
+      changes: { $elemMatch: { status: 'Confirmed', oldSeatsReleased: false } },
+    });
+    let released = 0;
+    for (const leg of legs) {
+      for (const change of leg.changes) {
+        if (change.status !== 'Confirmed' || change.oldSeatsReleased) continue;
+        if (
+          !(await this.seats.releaseOnFlight(
+            leg._id.toString(),
+            change.fromFlightId.toString(),
+          ))
+        ) {
+          continue;
+        }
+        await this.bookings.updateOne(
+          { _id: leg._id },
+          { $set: { 'changes.$[c].oldSeatsReleased': true } },
+          { arrayFilters: [{ 'c._id': change._id }] },
+        );
+        released += 1;
+      }
+    }
+    return released;
+  }
+
   /** Sends again any change refund that failed (run by the completion job). */
   async retryChangeRefunds(): Promise<number> {
     const legs = await this.bookings.find({
@@ -571,6 +631,8 @@ export class FlightBookingChangesService {
       'segments.0.startDate': target.departureTimeUtc,
       'segments.0.endDate': target.arrivalTimeUtc,
       'segments.0.cabinFare': cabinFare,
+      // FLT-28: seats belong to the old flight's seat map.
+      'segments.0.seatAssignments': [],
       datesStart: target.departureTimeUtc,
       datesEnd: target.arrivalTimeUtc,
     };
@@ -595,6 +657,7 @@ export class FlightBookingChangesService {
       change.fromCabinId.toString(),
       change.seats,
     );
+    await this.releaseOldSeats(leg, change);
     const flights = new Map<string, FlightLike>();
     for (const id of [change.fromFlightId, change.toFlightId]) {
       const flight = (await this.flightModel

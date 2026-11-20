@@ -51,6 +51,7 @@ import {
 } from './flight-booking.types';
 import { PassengerValidationService } from './passenger-validation.service';
 import { FlightBookingChangesService } from './flight-booking-changes.service';
+import { FlightBookingSeatsService } from './flight-booking-seats.service';
 import {
   FlightBookingLegView,
   FlightBookingTripView,
@@ -150,6 +151,9 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     private readonly changes: FlightBookingChangesService,
     @Inject(NOTIFIER) private readonly notifier: NotifierPort,
     @Optional() @Inject(REFUNDS) private readonly refunds?: Refunds,
+    // FLT-28 (Bonus): optional, so modules that stand in for parts of the app
+    // still build; booking without seats never needs it.
+    @Optional() private readonly seats?: FlightBookingSeatsService,
   ) {}
 
   /** Any booking ever on the flight, including one moved off it (FLT-27). */
@@ -275,7 +279,11 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
   async createPendingForUser(
     userId: string,
     input: {
-      segments: { flightId: string; cabinId: string }[];
+      segments: {
+        flightId: string;
+        cabinId: string;
+        seats?: { passenger: number; seat: string }[];
+      }[];
       passengers: PassengerInput[];
     },
   ): Promise<FlightBookingTripView | FlightBookingLegView[]> {
@@ -407,6 +415,24 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
     const holdExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
     const heldSegments: BookableSegmentInput[] = [];
 
+    // FLT-28: ids come first, so the chosen seats can be reserved for this
+    // booking before it is stored, and the counts are checked (400) before
+    // anything is held.
+    const bookingId = new Types.ObjectId();
+    const passengers = pricing.passengers.map((passenger) => ({
+      _id: new Types.ObjectId(),
+      type: passenger.type,
+      passenger,
+    }));
+    const seatAssignments = input.segments.map((segment) => {
+      if (!segment.seats?.length) return [];
+      if (!this.seats) {
+        throw new NotImplementedException('Seat selection is not available');
+      }
+      return this.seats.assignmentsFor(passengers, segment.seats);
+    });
+    const seatFlights: string[] = [];
+
     try {
       for (const segment of input.segments) {
         await this.inventory.hold(
@@ -415,6 +441,17 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           pricing.seatsNeeded,
         );
         heldSegments.push(segment);
+      }
+      // After the counter hold (FLIGHTS-DESIGN 10.7): 409 if a seat is taken.
+      for (const [index, segment] of input.segments.entries()) {
+        if (seatAssignments[index].length === 0 || !this.seats) continue;
+        seatFlights.push(segment.flightId);
+        await this.seats.reserve(
+          bookingId.toString(),
+          segment.flightId,
+          segment.cabinId,
+          seatAssignments[index],
+        );
       }
 
       const datesStart = input.segments.reduce(
@@ -454,6 +491,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         : [];
 
       return await this.bookings.create({
+        _id: bookingId,
         userId: new Types.ObjectId(input.userId),
         providerId: input.providerId,
         status: 'Pending Payment',
@@ -470,7 +508,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         confirmedAt: null,
         cancelledAt: null,
         completedAt: null,
-        passengers: pricing.passengers.map((passenger) => ({
+        passengers: passengers.map(({ _id, passenger }) => ({
+          _id,
           fullName: passenger.passenger.fullName,
           dateOfBirth: passenger.passenger.dateOfBirth,
           passportOrIdNumber: passenger.passenger.passportOrIdNumber,
@@ -489,6 +528,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           seatsHeld: pricing.seatsNeeded,
           seatsBooked: 0,
           cabinFare: segment.cabin.price,
+          seatAssignments: seatAssignments[input.segments.indexOf(segment)],
         })),
         datesStart,
         datesEnd,
@@ -505,6 +545,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           ),
         ),
       );
+      await this.seats?.releaseReserved(bookingId.toString(), seatFlights);
       throw error;
     }
   }
@@ -526,6 +567,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         ),
       ),
     );
+    await this.seats?.release(booking);
   }
 
   async getPayable(bookingId: string) {
@@ -647,6 +689,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
         ),
       ),
     );
+    // FLT-28: the chosen seats become booked with the counters.
+    for (const item of group) await this.seats?.confirm(item);
     // FLT-23: the in-app notification carries the booking details.
     const flights = await this.flightsFor(group);
     const confirmed = orderLegs(group, flights);
@@ -690,6 +734,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           ),
         ),
       );
+      await this.seats?.release(booking);
       ids.push(booking._id.toString());
     }
     // FLT-27: changes waiting for payment expire on the same schedule; their
@@ -1359,6 +1404,8 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
             : Promise.resolve(),
       ),
     );
+    // FLT-28: the chosen seats go with the counters.
+    await this.seats?.release(leg);
   }
 
   private async releaseHeldSeats(leg: FlightBookingDocument): Promise<void> {
@@ -1373,6 +1420,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
           ),
         ),
     );
+    await this.seats?.release(leg);
   }
 
   /** One notification per trip, to its owner. */
