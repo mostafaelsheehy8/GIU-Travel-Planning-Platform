@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/auth/auth-provider";
+import { VerifyEmailBanner } from "@/components/auth/verify-email-banner";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${geistSans.variable} ${geistMono.variable} min-h-screen antialiased`}>
         <AuthProvider>
           <SiteHeader />
+          <VerifyEmailBanner />
           <main className="mx-auto w-full max-w-6xl px-4 py-8">{children}</main>
           <Toaster richColors position="top-center" />
         </AuthProvider>

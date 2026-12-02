@@ -164,7 +164,18 @@ export class UsersService {
       dto.preferredCurrency &&
       !(await this.currencies.isSupported(dto.preferredCurrency))
     ) {
-      throw new BadRequestException('preferredCurrency is not supported');
+      // With `details`, the frontend shows it under the currency field (GEN-02).
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'preferredCurrency is not supported',
+        error: 'Bad Request',
+        details: [
+          {
+            field: 'preferredCurrency',
+            messages: ['preferredCurrency is not supported'],
+          },
+        ],
+      });
     }
     const { phone, ...rest } = dto;
     const update =
