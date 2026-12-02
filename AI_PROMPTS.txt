@@ -1778,3 +1778,32 @@ How the output was used:
   forbidden, logout, and field errors from the API on register.
 - I reviewed the changes and ran all the checks before the pull request.
 ================================================
+Date: 2026-12-02
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-02, ACC-07 (bonus), ACC-09, ACC-12, GEN-02, GEN-03 (Jira GPS-53)
+
+Prompt:
+After the frontend base was merged, asked Claude Code to build my next
+pages: forgot and reset password, email verification, and the profile
+with editing and account deactivation.
+
+How the output was used:
+- Pages: /forgot-password (same answer whether or not the email exists),
+  /reset-password?token=, /verify-email?token= (the token is sent from a
+  button, so mail-app link previews cannot use it up), /account/profile
+  (read on the server, edit name, phone and preferred currency) and
+  account deactivation behind a confirmation dialog. A banner on every page
+  tells an unverified user to verify before booking, with a resend button.
+- Found that the backend has no route for countries, cities or currencies,
+  which several members' pickers need; Claude added the request to
+  Member 6's Jira task (GPS-58). The currency is a 3-letter field until then.
+- Backend (my module): an unsupported preferred currency now returns the
+  field in details, so it shows under the field; test added.
+- Claude tested every flow in a browser against the backend on an
+  in-memory database, using the links the backend logs instead of email:
+  register, banner, profile errors and save, verify, used link, forgot and
+  reset password (old password refused), deactivate (login refused after).
+  It fixed one case: an already verified user opening an old link.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
