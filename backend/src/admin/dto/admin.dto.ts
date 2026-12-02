@@ -17,7 +17,7 @@ import {
   BookingStatus,
   BookingType,
 } from '../../integration/integration.ports';
-import { AccountStatus, Role } from '../../users/user.enums';
+import { AccountStatus, ProviderType, Role } from '../../users/user.enums';
 
 export const MODERATOR_ROLES = [
   Role.HOTEL_MODERATOR,
@@ -99,6 +99,39 @@ export class AdminAccountDto {
 
 export class AccountsPageDto {
   data!: AdminAccountDto[];
+  page!: number;
+  pageSize!: number;
+  total!: number;
+  totalPages!: number;
+}
+
+/** ACC-13, ACC-15: `GET /api/admin/providers`. */
+export class ListProvidersQueryDto extends PageQueryDto {
+  @IsEnum(ProviderType)
+  type!: ProviderType;
+
+  /** Part of the name, ignoring case. */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsIn(['active', 'inactive'])
+  status?: 'active' | 'inactive';
+}
+
+export class AdminProviderDto {
+  type!: ProviderType;
+  id!: string;
+  name!: string;
+  isActive!: boolean;
+  /** The airline's code, or the hotel's "city, country". */
+  detail!: string;
+}
+
+export class ProvidersPageDto {
+  data!: AdminProviderDto[];
   page!: number;
   pageSize!: number;
   total!: number;

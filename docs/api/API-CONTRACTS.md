@@ -478,6 +478,15 @@ Agreed by Ali Issa (Member 3) and Baraa (Member 7) on 2026-11-20, the flight cou
 | A round trip is one trip: either leg's id finds it, `findLinkableMany` returns it once, `id` is the outbound leg's id, `flightNumbers` is outbound first, and `totalAmount` is both legs in cents (what was paid). `status` is the stored status of any kind (both legs share it); `reference` is `null` until Confirmed. | Member 3 | Member 7 |
 | `departureLocalDate` and `returnLocalDate` (`null` for one-way) are each flight's current departure date (`YYYY-MM-DD`) in its departure airport's time zone, so they follow the flight if the airline moves it. Member 7 links the trip once, on the outbound day, counts it once in the budget, and shows the return date only as a note. | Member 3 | Member 7 |
 
+**Admin list of providers (ACC-13, ACC-15)**
+
+Added by Mostafa Elsheehy (Member 1) on 2026-12-02 for the admin pages (Milestone 2). The admin needs to pick a moderator's hotel or airline and to change a provider's status, and no route listed them.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/admin/providers?type=airline\|hotel&search=&status=active\|inactive&page=` (ADMIN only) lists every airline or every hotel, active or not, by name, 10 per page, as `{ type, id, name, isActive, detail }`; `detail` is the airline's code or the hotel's `cityId, countryCode`. `type` is required. `search` is plain text matched anywhere in the name, ignoring case. | Member 1 | Members 2, 4 |
+| It reads Member 2's and Member 4's collections directly and read-only (`ProviderCatalogAdapter` in the integration module, `PROVIDER_CATALOG` port), because their services have no list. Nothing in their modules changed. | Member 1 | Members 2, 4 |
+
 **Admin analytics per provider (BON-01)**
 
 Built by Mostafa Elsheehy (Member 1) in the admin module on 2026-11-20. The workbook says "bookings and revenue per provider over a selected period"; the points below are team decisions. It reads the same booking sources as ACC-17 (`ADMIN_BOOKINGS`), so no other module changed.

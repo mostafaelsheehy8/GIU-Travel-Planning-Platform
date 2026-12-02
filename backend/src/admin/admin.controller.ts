@@ -34,6 +34,8 @@ import {
   CreateModeratorDto,
   ListAccountsQueryDto,
   ListBookingsQueryDto,
+  ListProvidersQueryDto,
+  ProvidersPageDto,
   ResetPasswordDto,
 } from './dto/admin.dto';
 
@@ -124,6 +126,24 @@ export class AdminController {
     @Param('id', ParseObjectIdStringPipe) id: string,
   ): Promise<void> {
     return this.admin.reactivate(actor.id, id);
+  }
+
+  @Get('providers')
+  @ApiOperation({
+    summary: 'List airlines or hotels, active or not (ACC-13, ACC-15)',
+    description:
+      'For picking the provider of a new moderator and for activating or deactivating it. Sorted by name, 10 per page. `search` matches part of the name.',
+  })
+  @ApiOkResponse({ type: ProvidersPageDto })
+  @ApiErrors({
+    400: 'type missing or invalid, or an invalid status or page',
+    401: NOT_LOGGED_IN,
+    403: NOT_ADMIN,
+  })
+  listProviders(
+    @Query() query: ListProvidersQueryDto,
+  ): Promise<ProvidersPageDto> {
+    return this.admin.listProviders(query);
   }
 
   @Patch('providers/:type/:id/deactivate')
