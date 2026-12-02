@@ -2,7 +2,7 @@
 
 **Software Project I — Winter 2026 | Milestone 1: Backend & API**
 
-This repository is the shared team repository for the GIU Travel Planning and Booking Platform. Milestone 1 is focused on the backend and API; frontend implementation is outside this milestone unless the official course staff updates the scope.
+This repository is the shared team repository for the GIU Travel Planning and Booking Platform. Milestone 1 delivered the NestJS backend and API. Milestone 2 adds the Next.js frontend in `frontend/` (setup, route map and owners in [frontend/README.md](frontend/README.md); plan in Jira epic GPS-52).
 
 ## Source of truth
 

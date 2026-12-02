@@ -1744,3 +1744,37 @@ How the output was used:
 - I explained the change to Ali so he can present it. I ran all the checks
   before the pull request.
 ================================================
+Date: 2026-12-02
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: Milestone 2 plan (Jira GPS-52 to GPS-60); GEN-13, GEN-14, GEN-17, ACC-04, ACC-01, ACC-08, ACC-10, ACC-19
+
+Prompt:
+Asked Claude Code to split the Milestone 2 frontend across the team from
+the specification and the Milestone 1 Jira tasks, mandatory and bonus,
+then to create the Jira tasks and build my part first: the shared
+frontend base everyone builds on.
+
+How the output was used:
+- I approved the split: each member builds the pages for the requirements
+  they own on the backend; I build the base, auth pages and admin; Member 6
+  builds the shared components and the payment page. Claude published a
+  plan page and created epic GPS-52 with tasks GPS-53 to GPS-60. GEN-14 to
+  GEN-17 (UI quality) were added after checking the README and workbook.
+- Base: Next.js 15 App Router, TypeScript, Tailwind v4 and shadcn/ui in
+  frontend/; a rewrite of /api and /uploads to the backend so the httpOnly
+  cookies stay on one origin; apiFetch (client, refreshes once on 401) and
+  serverFetch (server, forwards cookies); a navbar per role; guards per
+  area that send a guest to login and back (ACC-10), force a temporary
+  password change first (ACC-07a, ACC-13) and show /forbidden for a wrong
+  role; login, register and change-password pages; a team guide.
+- The first build made every page dynamic because the root layout read
+  the cookie, which would have broken ISR (spec section 9). Claude moved
+  the navbar's user lookup to the browser, so public pages stay static.
+- Backend: the access cookie moved from path /api to / so server-rendered
+  pages receive it (refresh cookie unchanged), with a test.
+- Claude tested it in a browser against the backend on an in-memory
+  database: guest redirect, login as admin, admin allowed, airline area
+  forbidden, logout, and field errors from the API on register.
+- I reviewed the changes and ran all the checks before the pull request.
+================================================
