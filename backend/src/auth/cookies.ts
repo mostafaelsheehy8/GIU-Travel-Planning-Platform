@@ -12,7 +12,13 @@ const baseOptions: CookieOptions = {
   secure: true,
   sameSite: 'lax',
 };
-const accessOptions: CookieOptions = { ...baseOptions, path: '/api' };
+/**
+ * Path `/` so the Next.js frontend's server-rendered pages receive it too
+ * (they forward it to the API). The API still authorizes every request.
+ */
+const accessOptions: CookieOptions = { ...baseOptions, path: '/' };
+/** Where the access cookie used to live, cleared on logout for old sessions. */
+const legacyAccessOptions: CookieOptions = { ...baseOptions, path: '/api' };
 /** Sent only to auth routes, so normal requests never carry the refresh token. */
 const refreshOptions: CookieOptions = { ...baseOptions, path: '/api/auth' };
 
@@ -33,5 +39,6 @@ export function setAuthCookies(
 
 export function clearAuthCookies(res: Response): void {
   res.clearCookie(ACCESS_COOKIE, accessOptions);
+  res.clearCookie(ACCESS_COOKIE, legacyAccessOptions);
   res.clearCookie(REFRESH_COOKIE, refreshOptions);
 }
