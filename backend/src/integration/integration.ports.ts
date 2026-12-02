@@ -61,6 +61,30 @@ export interface AdminBookingsSource {
   ): Promise<{ rows: AdminBookingRow[]; total: number }>;
 }
 
+/** ACC-13, ACC-15: the admin's list of airlines or hotels, active or not. */
+export const PROVIDER_CATALOG = Symbol('PROVIDER_CATALOG');
+export interface ProviderListQuery {
+  type: ProviderType;
+  /** Part of the name, ignoring case. */
+  search?: string;
+  active?: boolean;
+  page: number;
+  pageSize: number;
+}
+export interface ProviderRow {
+  type: ProviderType;
+  id: string;
+  name: string;
+  isActive: boolean;
+  /** The airline's code, or the hotel's "city, country". */
+  detail: string;
+}
+export interface ProviderCatalog {
+  list(
+    query: ProviderListQuery,
+  ): Promise<{ rows: ProviderRow[]; total: number }>;
+}
+
 /** Members 2 and 4: airline and hotel records for ACC-13 and ACC-15. */
 export const PROVIDER_DIRECTORY = Symbol('PROVIDER_DIRECTORY');
 export type ProviderActiveResult = 'changed' | 'unchanged' | 'not_found';
