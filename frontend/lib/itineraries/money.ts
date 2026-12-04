@@ -23,6 +23,11 @@ export function toAmountText(amount: number, currency: string): string {
   return (amount / 10 ** digits).toFixed(digits);
 }
 
+/** The message when parseAmount refuses what was typed. */
+export function amountHint(currency: string): string {
+  return minorUnitDigits(currency) === 0 ? "Enter a whole number, for example 1500." : "Enter an amount like 12.50.";
+}
+
 /**
  * What the user typed ("12.5", "1,250.00") in the smallest unit, or null when
  * it is not a plain non-negative number with at most the currency's

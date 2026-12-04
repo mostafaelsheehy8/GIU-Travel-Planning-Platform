@@ -2042,3 +2042,33 @@ How the output was used:
   an activity, upload and remove an image) and ran typecheck, lint and
   build before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-14, ITN-16, ITN-18, ITN-09 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the budget's open points (each with a
+recommendation, which I decided), then to build it in three steps: costs
+on the days, the Days/Budget tabs with the summary, then the city-group
+subtotals, testing each step in the browser against the real backend.
+
+How the output was used:
+- Costs (ITN-14, ITN-16): each day card has a Costs list with "Add budget
+  entry" and "Add transport", edit, and delete after confirmation. The
+  transport form starts with the previous day's city as From and the day's
+  city as To; editing it can move it to another day. One shared money
+  field (amount + currency) is used by the activity, budget and transport
+  forms.
+- Budget tab (ITN-18): the total in a chosen currency with the rate date,
+  by category, by city and by day, plus the amounts as entered. Tabs and
+  currency are in the URL (?tab=budget&currency=EUR) as plain links, so
+  Back and reload keep them and no package is added. A 503 (no exchange
+  rates) or an unsupported currency shows a clear message with Try again.
+- ITN-09: each city group on the Days tab shows its budget subtotal; it is
+  left out if the summary cannot load, so the days still work.
+- I tested in the browser (field errors, same From and To, moving a
+  transport cost to another day, the total in USD, EGP and JPY, an
+  unsupported currency, the group subtotal) and ran typecheck, lint and
+  build before the pull request.
+================================================
