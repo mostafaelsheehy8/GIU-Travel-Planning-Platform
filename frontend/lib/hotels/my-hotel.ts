@@ -11,9 +11,14 @@ import { assignedHotelId, type HotelProfile } from "./types";
  * still checks ownership on every request.
  */
 export async function loadMyHotel(): Promise<HotelProfile | null> {
-  const user = await requireUser([Role.HOTEL_MODERATOR]);
-  const hotelId = assignedHotelId(user);
+  const hotelId = await myHotelId();
   if (!hotelId) return null;
   // Member 5's GET /api/hotels/:id returns the profile, photos and policy.
   return serverFetch<HotelProfile>(`/api/hotels/${hotelId}`);
+}
+
+/** Only the moderator's hotel id, for pages that do not need the profile. */
+export async function myHotelId(): Promise<string | null> {
+  const user = await requireUser([Role.HOTEL_MODERATOR]);
+  return assignedHotelId(user);
 }

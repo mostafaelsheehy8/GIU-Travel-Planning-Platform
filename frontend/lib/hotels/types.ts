@@ -39,6 +39,38 @@ export interface HotelProfile {
   policy: HotelPolicy;
 }
 
+/** Nights [startDate, endDate): endDate is the first night NOT included. */
+export interface DateRange {
+  id: string;
+  startDate: string;
+  endDate: string;
+}
+
+/** backend/src/hotels/dto/room.dto.ts (HTL-03 to HTL-06). */
+export interface Room {
+  id: string;
+  hotelId: string;
+  name: string;
+  type: string;
+  beds: number;
+  maxOccupancy: number;
+  /** USD cents. */
+  pricePerNight: number;
+  /** False when deactivated: left out of search (HTL-06). */
+  isActive: boolean;
+  /** Bookable ranges (HTL-04). */
+  availability: DateRange[];
+  /** Blocked ranges (HTL-06). */
+  blocks: DateRange[];
+}
+
+/** Dollars as typed ("120.50") to the API's integer cents; null if not a number. */
+export function dollarsToCents(value: string): number | null {
+  if (value.trim() === "") return null;
+  const dollars = Number(value);
+  return Number.isFinite(dollars) ? Math.round(dollars * 100) : null;
+}
+
 /** `GET /api/countries` (GEN-12). */
 export interface Country {
   code: string;

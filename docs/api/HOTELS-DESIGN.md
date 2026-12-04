@@ -138,6 +138,7 @@ Member 4:
 | GET | /hotels/:id/availability | HOTEL_MODERATOR, own. Query: `from`, `to`, `page` | HTL-08 |
 | GET | /hotels/:id/rooms | HOTEL_MODERATOR, own; includes inactive rooms; paginated | HTL-03 |
 | POST | /hotels/:id/rooms | HOTEL_MODERATOR, own | HTL-03 |
+| GET | /hotels/:id/rooms/:roomId | HOTEL_MODERATOR, own; includes an inactive room | HTL-03 |
 | PATCH | /hotels/:id/rooms/:roomId | HOTEL_MODERATOR, own | HTL-05, HTL-06 |
 | DELETE | /hotels/:id/rooms/:roomId | HOTEL_MODERATOR, own | HTL-06 |
 | POST | /hotels/:id/rooms/:roomId/availability | HOTEL_MODERATOR, own | HTL-04 |
@@ -155,7 +156,7 @@ Member 5's handlers live in the same controller and call his service (agreed 202
 
 Route order: `/hotels/search` is declared before `/hotels/:id`, and `/hotels/:id/rooms/available` before any `/hotels/:id/rooms/:roomId` route.
 
-The photo routes and `GET /hotels/:id/rooms` are not in the specification's table. They are added as the specification allows (section 8).
+The photo routes, `GET /hotels/:id/rooms` and `GET /hotels/:id/rooms/:roomId` are not in the specification's table. They are added as the specification allows (section 8).
 
 - Errors use `{ statusCode, message, error, details? }`. Lists use `{ data, page, pageSize: 10, total, totalPages }`.
 - Status codes: 400 validation or a broken rule; 401 not logged in; 403 wrong role or not your hotel; 404 hotel, room, photo or block not found; 409 duplicate room name, overlapping range, or a change blocked by reservations; 413 photo over 5 MB; 415 photo not JPG/PNG. No hotel route returns 501: both ports are bound to the owners' services.

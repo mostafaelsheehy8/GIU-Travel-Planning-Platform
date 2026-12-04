@@ -2033,3 +2033,28 @@ How the output was used:
 - I ran typecheck, lint and build, and tested the page against the
   backend myself before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-03, HTL-05, HTL-06 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-05
+
+Prompt:
+Asked Claude Code for the third pull request of my plan: the rooms pages
+(list, add, edit, deactivate, reactivate, delete).
+
+How the output was used:
+- /hotel-manage/rooms lists the rooms (Dynamic SSR, 10 per page with
+  the shared Pagination, empty state with "Add room").
+- /hotel-manage/rooms/new adds a room; the price is typed in dollars and
+  sent in cents; a duplicate name shows the API's 409 message.
+- /hotel-manage/rooms/[roomId] edits beds, guests and price, and
+  deactivates, reactivates or deletes the room. Deactivate and delete
+  ask first with the shared ConfirmDialog, which shows the API's 409
+  when the room has reservations.
+- Backend: added GET /api/hotels/:id/rooms/:roomId (own hotel only) in
+  my hotels module, because the room page needs one room. Swagger,
+  API-CONTRACTS.md and HOTELS-DESIGN.md updated; 4 e2e tests added.
+- I ran the hotels e2e tests (123 passed), typecheck, lint and build,
+  and tested the pages against the backend myself before the pull
+  request.
+================================================
