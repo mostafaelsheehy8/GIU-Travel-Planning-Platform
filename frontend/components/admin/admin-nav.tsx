@@ -11,6 +11,8 @@ const LINKS = [
   { href: "/admin/providers", label: "Airlines & hotels" },
   { href: "/admin/bookings", label: "Bookings" },
   { href: "/admin/analytics", label: "Analytics" },
+  { href: "/admin/reports", label: "Reports" },
+  { href: "/admin/content", label: "Moderate content" },
 ];
 
 /** The admin area's section links (GEN-14). Other members add theirs here. */

@@ -1907,3 +1907,36 @@ How the output was used:
 - Added My posts (/account/posts) to the registered user's menu.
 - I ran typecheck, lint and build before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Ali Sherif (Member 8)
+Tool: Claude (Claude Code)
+Related Requirement: BLG-01, BLG-02, BLG-03, BLG-04, BLG-05, BLG-06, BLG-07,
+BLG-08, BLG-09, BLG-10, BLG-11, BLG-12, GEN-09, GEN-10, GEN-14, GEN-15, GEN-16,
+GEN-17 (Milestone 2 frontend)
+
+Prompt:
+The frontend base is on develop. Build my blog, community and moderation
+screens on it, using apiFetch, serverFetch, the shadcn components and the
+rendering choices from spec section 9. Work at the fastest pace.
+
+How the output was used:
+- Pages: /blog (Dynamic SSR, search, tag filter, 10 per page), /blog/[id]
+  (ISR, 60 s, SEO metadata; comments, likes and report are Client Components
+  so they stay live), /blog/new and /blog/[id]/edit (one form: tags limits,
+  JPG/PNG 5 MB 5 images, draft or publish, delete with confirmation),
+  /account/posts (my drafts and posts), /authors/[id] (public author page),
+  /admin/reports (queue with filters; dismiss, hide, delete) and
+  /admin/content (direct hide or delete). Two links added to the admin nav.
+- Every list has loading, error and empty states; every delete, hide and
+  dismiss asks first (GEN-03).
+- Found that serverFetch reads cookies, which makes a page dynamic, so the
+  public ISR pages use a cookie-free cached fetch (lib/blog/public.ts).
+  The author page pages through the URL, so its page is dynamic but its data
+  call is cached for 60 s; to be raised with the team lead.
+- I ran typecheck, lint and build (all passed) and tested in Chrome against
+  the backend: register, write, tags, image upload, publish, like, comment,
+  edit, delete, report, and the admin queue and direct moderation.
+- Not covered: shared components from PR GPS-58 are not merged yet, so
+  simple local versions are used; no automated frontend tests.
+- I ran the tests, reviewed the changes and made the commit myself.
+================================================
