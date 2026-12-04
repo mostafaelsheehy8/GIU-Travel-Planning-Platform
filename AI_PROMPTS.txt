@@ -2134,3 +2134,33 @@ How the output was used:
   (not the edited form) and only the latest answer is kept, in a small
   use-lookup hook shared by both searches.
 ================================================
+Date: 2026-12-04
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11, HTL-12 (Milestone 2, hotel search page)
+
+Prompt:
+Gave Claude Code my Milestone 2 Jira task and the frontend README, and
+asked for a plan first (pages, rendering, what I need from others).
+After Member 1 approved it, asked it to build the hotel search page with
+the shared components, test it against the real backend, and check it
+against the workbook text.
+
+How the output was used:
+- /hotels is Dynamic SSR: the search is in the URL and the server runs
+  it on every request, because free rooms and prices change all the
+  time, and a result page can be shared or reloaded. The form is a
+  Client Component, because the city list follows the chosen country.
+- Country or city, dates, guests, rooms (default 1), min and max price
+  per night (typed in dollars, sent in cents), minimum rating 1-5, and
+  sort by price or rating; 10 per page with the shared Pagination.
+- Loading, empty and error states use the shared components, and the
+  API's 400 messages appear under the right field.
+- The workbook check found the rating filter stopped at 4.5; 5 was
+  added. The country and city lists are temporary until Member 6's
+  shared picker is ready, and the select uses Member 1's selectClass.
+- Tested against the backend on a separate test database: results,
+  both sort orders (with rated and unrated hotels), the price filter,
+  no results, three API errors and the backend-down state.
+- I ran typecheck, lint and build before the pull request.
+================================================
