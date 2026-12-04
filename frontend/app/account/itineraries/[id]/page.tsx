@@ -8,6 +8,7 @@ import { DaysSection } from "@/components/itineraries/days-section";
 import { DisplayCurrencyMenu } from "@/components/itineraries/display-currency-menu";
 import { type EditorTab, EditorTabs } from "@/components/itineraries/editor-tabs";
 import { ItineraryFormDialog } from "@/components/itineraries/itinerary-form-dialog";
+import { LookupsSection } from "@/components/itineraries/lookups-section";
 import { VisibilityButton } from "@/components/itineraries/visibility-button";
 import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api/errors";
@@ -47,7 +48,7 @@ export default async function ItineraryEditorPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const tab: EditorTab = query.tab === "budget" ? "budget" : "days";
+  const tab: EditorTab = query.tab === "budget" || query.tab === "lookups" ? query.tab : "days";
   // ITN-18: only on the Budget tab; anything that is not a code is ignored.
   const requestedCurrency =
     tab === "budget" && /^[A-Z]{3}$/.test(query.currency ?? "") ? query.currency : undefined;
@@ -152,6 +153,8 @@ export default async function ItineraryEditorPage({
           defaultCurrency={defaultCurrency}
           groupSubtotals={summaryRequest.then((result) => groupSubtotals(result.summary))}
         />
+      ) : tab === "lookups" ? (
+        <LookupsSection itinerary={itinerary} cities={cities} />
       ) : (
         <section aria-labelledby="budget-heading" className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
