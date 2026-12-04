@@ -2134,3 +2134,28 @@ How the output was used:
   (not the edited form) and only the latest answer is kept, in a small
   use-lookup hook shared by both searches.
 ================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27, ITN-28 (Bonus, Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of my two bonus requirements (each
+with a recommendation, which I decided), then to build them on top of the
+M1 backend and test them in the browser.
+
+How the output was used:
+- ITN-27: a "Bookings" tab in the editor lists the linked flights and
+  hotel stays in day order, with status, amount and whether each counts in
+  the budget. "Link a booking" lists my own Confirmed or Completed flight
+  bookings and hotel reservations from Members 3 and 5's list routes; the
+  backend puts each on the day of its check-in or departure. Unlink asks
+  first and says the booking itself is not cancelled.
+- ITN-28: a "Download PDF" button in the editor header downloads the PDF
+  the backend makes, in the currency chosen on the Budget tab, named like
+  the backend's file name, with a spinner and an error message.
+- I checked the empty Bookings tab, the Link dialog (both list routes
+  answer), and that the PDF route returns a real PDF, and ran typecheck,
+  lint and build before the pull request. My local database has no
+  bookings, so linking a real one was not shown.
+================================================

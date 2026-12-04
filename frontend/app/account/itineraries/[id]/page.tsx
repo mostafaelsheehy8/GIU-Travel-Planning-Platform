@@ -2,9 +2,11 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BookingsSection } from "@/components/itineraries/bookings-section";
 import { BudgetSummarySection } from "@/components/itineraries/budget-summary-section";
 import { BudgetUnavailable } from "@/components/itineraries/budget-unavailable";
 import { DaysSection } from "@/components/itineraries/days-section";
+import { DownloadPdfButton } from "@/components/itineraries/download-pdf-button";
 import { DisplayCurrencyMenu } from "@/components/itineraries/display-currency-menu";
 import { type EditorTab, EditorTabs } from "@/components/itineraries/editor-tabs";
 import { ItineraryFormDialog } from "@/components/itineraries/itinerary-form-dialog";
@@ -16,7 +18,7 @@ import { publicFetch } from "@/lib/api/public";
 import { getCurrentUser, serverFetch } from "@/lib/api/server";
 import { dayCountLabel, formatCalendarDate } from "@/lib/itineraries/format";
 import { formatItineraryMoney } from "@/lib/itineraries/money";
-import type { BudgetSummary, City, Country, ItineraryDetail } from "@/lib/itineraries/types";
+import type { BookingLink, BudgetSummary, City, Country, ItineraryDetail } from "@/lib/itineraries/types";
 
 export const metadata: Metadata = { title: "Edit itinerary" };
 
@@ -48,10 +50,11 @@ export default async function ItineraryEditorPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const tab: EditorTab = query.tab === "budget" || query.tab === "lookups" ? query.tab : "days";
-  // ITN-18: only on the Budget tab; anything that is not a code is ignored.
-  const requestedCurrency =
-    tab === "budget" && /^[A-Z]{3}$/.test(query.currency ?? "") ? query.currency : undefined;
+  const tab: EditorTab =
+    query.tab === "budget" || query.tab === "lookups" || query.tab === "bookings" ? query.tab : "days";
+  // ITN-18: chosen on the Budget tab and kept in the tab links, so the Days
+  // subtotals and the PDF use it too. Anything that is not a code is ignored.
+  const requestedCurrency = /^[A-Z]{3}$/.test(query.currency ?? "") ? query.currency : undefined;
 
   // Everything is requested at once. publicFetch and getCurrentUser never
   // throw, and the summary never rejects: its error is kept for the Budget
@@ -118,6 +121,7 @@ export default async function ItineraryEditorPage({
           <div className="flex flex-wrap items-center gap-2">
             <ItineraryFormDialog countries={countries} itinerary={itinerary} variant="outline" />
             <VisibilityButton id={itinerary.id} visibility={itinerary.visibility} />
+            <DownloadPdfButton itineraryId={itinerary.id} title={itinerary.title} currency={requestedCurrency} />
           </div>
         </div>
 
@@ -142,7 +146,7 @@ export default async function ItineraryEditorPage({
         )}
       </header>
 
-      <EditorTabs itineraryId={itinerary.id} current={tab} />
+      <EditorTabs itineraryId={itinerary.id} current={tab} currency={requestedCurrency} />
 
       {tab === "days" ? (
         <DaysSection
@@ -155,6 +159,12 @@ export default async function ItineraryEditorPage({
         />
       ) : tab === "lookups" ? (
         <LookupsSection itinerary={itinerary} cities={cities} />
+      ) : tab === "bookings" ? (
+        <BookingsSection
+          itineraryId={itinerary.id}
+          // ITN-27: only this tab needs them; an error goes to the error page.
+          links={await serverFetch<BookingLink[]>(`/api/itineraries/${itinerary.id}/bookings`)}
+        />
       ) : (
         <section aria-labelledby="budget-heading" className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

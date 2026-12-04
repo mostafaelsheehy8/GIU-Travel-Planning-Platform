@@ -277,6 +277,63 @@ export interface ItineraryFlights {
   return?: FlightPage;
 }
 
+/**
+ * ITN-27: a booking linked to an itinerary day, read again from the booking
+ * every time. `counted` is false once it is no longer Confirmed or Completed
+ * (e.g. cancelled); `status` is "Unavailable" if the booking is gone.
+ */
+export interface BookingLink {
+  id: string;
+  type: "flight" | "hotel";
+  dayId: string;
+  dayNumber: number;
+  date: string;
+  status: string;
+  counted: boolean;
+  reference: string | null;
+  amount: Money | null;
+  hotel: { hotelId: string; hotelName: string; checkIn: string; checkOut: string } | null;
+  flight: {
+    flightNumbers: string[];
+    departureDate: string;
+    returnDate: string | null;
+    returnDayNumber: number | null;
+  } | null;
+}
+
+/** One trip of `GET /api/flight-bookings` (Member 3, FLT-25): the fields used to pick one. */
+export interface MyFlightBooking {
+  _id: string;
+  status: string;
+  reference: string | null;
+  /** The whole trip, in the smallest unit of `currency`. */
+  tripTotalAmount: number;
+  currency: string;
+  roundTripGroupId: string | null;
+  /** The outbound leg's flights; `flight` is null if the flight is gone. */
+  segments: {
+    flight: {
+      flightNumber: string;
+      departureAirport: string;
+      arrivalAirport: string;
+      /** `local` is the airport's own time, the date the backend links the trip to. */
+      departure: ZonedTime;
+    } | null;
+  }[];
+}
+
+/** One reservation of `GET /api/hotel-bookings` (Member 5, HTL-20): the fields used to pick one. */
+export interface MyHotelReservation {
+  id: string;
+  status: string;
+  reference: string | null;
+  hotelName: string;
+  checkIn: string;
+  checkOut: string;
+  totalAmount: number;
+  currency: string;
+}
+
 /** `GET /api/cities` (GEN-12). */
 export interface City {
   cityId: string;
