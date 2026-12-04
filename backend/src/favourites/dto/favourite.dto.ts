@@ -52,6 +52,11 @@ export class FavouriteDto {
   itinerary?: PublicItinerarySummary;
 }
 
+/** Whether the signed-in user saved one hotel or itinerary. */
+export class FavouriteStatusDto {
+  saved!: boolean;
+}
+
 export class FavouritesPageDto {
   @ApiProperty({ type: [FavouriteDto] })
   data!: FavouriteDto[];
