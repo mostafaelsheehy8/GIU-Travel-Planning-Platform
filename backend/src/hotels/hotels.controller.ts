@@ -409,6 +409,33 @@ export class HotelsController {
     return toRoomResponse(await this.rooms.create(user, id, dto));
   }
 
+  @Get(':id/rooms/:roomId')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'One room of your hotel (HTL-03)',
+    description:
+      'Only the moderator assigned to this hotel. Includes an inactive room, with its bookable ranges and blocks.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'roomId', description: 'Room id' })
+  @ApiOkResponse({ type: RoomResponseDto })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the room is not in this hotel',
+  })
+  async getRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('roomId', ParseObjectIdStringPipe) roomId: string,
+  ): Promise<RoomResponseDto> {
+    return toRoomResponse(
+      await this.rooms.findOwnedOrThrow(user, id, roomId),
+    );
+  }
+
   @Patch(':id/rooms/:roomId')
   @Roles(Role.HOTEL_MODERATOR)
   @ApiCookieAuth()
