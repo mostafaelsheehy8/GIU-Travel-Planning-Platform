@@ -1,0 +1,187 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { FieldError } from "@/components/forms/field-error";
+import { FormAlert } from "@/components/forms/form-alert";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { apiFetch } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/errors";
+import { LIMITS, type PostDetail, type PostImage, type PostStatus } from "@/lib/blog/types";
+
+const ALLOWED = ["image/jpeg", "image/png"];
+
+/** Splits "a, b" into trimmed tags; the API lower-cases and de-duplicates them (BLG-08). */
+const parseTags = (value: string) => value.split(",").map((t) => t.trim()).filter(Boolean);
+
+/**
+ * BLG-01 create, BLG-03 edit, BLG-04 delete, BLG-07 draft or publish,
+ * BLG-08 tags (5 max, 30 characters each) and BLG-10 images (JPG or PNG,
+ * 5 MB, 5 per post). One form for both modes.
+ */
+export function PostEditor({ post }: { post?: PostDetail }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(post?.title ?? "");
+  const [body, setBody] = useState(post?.body ?? "");
+  const [tags, setTags] = useState(post?.tags.join(", ") ?? "");
+  const [images, setImages] = useState<PostImage[]>(post?.images ?? []);
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const tagList = parseTags(tags);
+  const slots = LIMITS.images - images.length;
+
+  function pick(list: FileList | null) {
+    setFileError("");
+    const chosen = Array.from(list ?? []);
+    const bad = chosen.find((f) => !ALLOWED.includes(f.type) || f.size > LIMITS.imageBytes);
+    if (bad) return setFileError(`“${bad.name}” must be a JPG or PNG up to 5 MB.`);
+    if (chosen.length > slots) return setFileError(`You can add ${slots} more image${slots === 1 ? "" : "s"} (5 per post).`);
+    setFiles(chosen);
+  }
+
+  async function uploadFiles(id: string) {
+    if (!files.length) return;
+    const form = new FormData();
+    files.forEach((f) => form.append("images", f));
+    await apiFetch(`/api/posts/${id}/images`, { method: "POST", body: form });
+  }
+
+  async function save(status: PostStatus) {
+    setPending(true);
+    setFormError("");
+    setErrors({});
+    const dto = { title: title.trim(), body: body.trim(), tags: tagList, status };
+    let id = post?.id;
+    try {
+      if (post) await apiFetch(`/api/posts/${post.id}`, { method: "PATCH", json: dto });
+      else id = (await apiFetch<PostDetail>("/api/posts", { method: "POST", json: dto })).id;
+      try {
+        await uploadFiles(id!);
+      } catch (err) {
+        toast.error(`Post saved, but the images were not: ${errorMessage(err)}`);
+        router.push(`/blog/${id}/edit`);
+        router.refresh();
+        return;
+      }
+      toast.success(status === "PUBLISHED" ? "Post published." : "Draft saved.");
+      router.push(status === "PUBLISHED" ? `/blog/${id}` : "/account/posts");
+      router.refresh();
+    } catch (err) {
+      if (err instanceof ApiError && err.details.length) setErrors(err.fieldErrors);
+      setFormError(errorMessage(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function removeImage(image: PostImage) {
+    try {
+      await apiFetch(`/api/posts/${post!.id}/images/${image.id}`, { method: "DELETE" });
+      setImages((list) => list.filter((i) => i.id !== image.id));
+      toast.success("Image removed.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function removePost() {
+    try {
+      await apiFetch(`/api/posts/${post!.id}`, { method: "DELETE" });
+      toast.success("Post deleted.");
+      router.push("/account/posts");
+      router.refresh();
+    } catch (err) {
+      setConfirmDelete(false);
+      toast.error(errorMessage(err));
+    }
+  }
+
+  const tooManyTags = tagList.length > LIMITS.tags;
+  const longTag = tagList.find((t) => t.length > LIMITS.tag);
+  const invalid = !title.trim() || !body.trim() || tooManyTags || !!longTag;
+
+  return (
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void save(post?.status ?? "DRAFT"); }}>
+      <FormAlert>{formError}</FormAlert>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="title">Title</Label>
+        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.title} aria-describedby="title-error" />
+        <FieldError id="title-error" messages={errors.title} />
+      </div>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="body">Story</Label>
+        <Textarea id="body" rows={12} value={body} onChange={(e) => setBody(e.target.value)} maxLength={LIMITS.body} aria-describedby="body-error" />
+        <p className="text-xs text-muted-foreground">{body.length}/{LIMITS.body}</p>
+        <FieldError id="body-error" messages={errors.body} />
+      </div>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="tags">Tags</Label>
+        <Input id="tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="beach, budget, cairo" aria-describedby="tags-help tags-error" />
+        <p id="tags-help" className="text-xs text-muted-foreground">Separate with commas. Up to {LIMITS.tags} tags, {LIMITS.tag} characters each.</p>
+        {tooManyTags && <FieldError id="tags-count" messages={[`Use at most ${LIMITS.tags} tags.`]} />}
+        {longTag && <FieldError id="tags-long" messages={[`“${longTag}” is longer than ${LIMITS.tag} characters.`]} />}
+        <FieldError id="tags-error" messages={errors.tags} />
+      </div>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="images">Images</Label>
+        {images.length > 0 && (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {images.map((image) => (
+              <li key={image.id} className="grid gap-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={image.url} alt="Uploaded" className="aspect-[4/3] w-full rounded-lg object-cover" />
+                <Button type="button" variant="outline" size="sm" onClick={() => removeImage(image)}>Remove</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {slots > 0 ? (
+          <Input id="images" type="file" accept="image/jpeg,image/png" multiple onChange={(e) => pick(e.target.files)} aria-describedby="images-help images-error" />
+        ) : <p className="text-sm text-muted-foreground">This post has the maximum of {LIMITS.images} images.</p>}
+        <p id="images-help" className="text-xs text-muted-foreground">JPG or PNG, up to 5 MB each, {LIMITS.images} per post. Images are uploaded when you save.</p>
+        <FieldError id="images-error" messages={fileError ? [fileError] : undefined} />
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" disabled={pending || invalid} onClick={() => save("PUBLISHED")}>
+          {pending ? "Saving…" : post?.status === "PUBLISHED" ? "Save changes" : "Publish"}
+        </Button>
+        {post?.status !== "PUBLISHED" && (
+          <Button type="submit" variant="outline" disabled={pending || invalid}>Save as draft</Button>
+        )}
+        {post?.status === "PUBLISHED" && (
+          <Button type="button" variant="outline" disabled={pending || invalid} onClick={() => save("DRAFT")}>Unpublish to draft</Button>
+        )}
+        <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
+        {post && <Button type="button" variant="destructive" className="ml-auto" onClick={() => setConfirmDelete(true)}>Delete post</Button>}
+      </div>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this post?</AlertDialogTitle>
+            <AlertDialogDescription>The post, its comments and its likes will be removed for good.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction onClick={removePost}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </form>
+  );
+}
