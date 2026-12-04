@@ -1960,3 +1960,24 @@ How the output was used:
   reload.
 - I ran typecheck, lint and build before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-14 (navigation); team workflow for Milestone 2
+
+Prompt:
+Mohamed Nazmy (Member 5) asked for a My reservations menu link and noted
+that AGENTS.md still told every AI tool not to build a frontend. Asked
+Claude Code to update both.
+
+How the output was used:
+- AGENTS.md now describes Milestone 2: the Next.js frontend, the Jira
+  tasks GPS-53 to GPS-60, Bonus requirements allowed when they are in the
+  member's task, the base helpers to use, a Frontend section (route
+  ownership, shared components, section 9 rendering, page states, checks
+  before a pull request).
+- The user menu has My reservations (/account/reservations), and My trips
+  is renamed My flights so the two are not confused. Hotels was already
+  in the header.
+- I ran typecheck and lint before the pull request.
+================================================
