@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,16 +21,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
-import { type Country, MAX_TITLE_LENGTH } from "@/lib/itineraries/types";
+import { type Country, type ItineraryDetail, MAX_TITLE_LENGTH } from "@/lib/itineraries/types";
 import { CountryPicker } from "./country-picker";
 
 /**
- * ITN-01: create an itinerary from a title, one or more countries and a start
- * date. The backend validates everything; its field messages show under each
- * input (GEN-02). A new itinerary starts private and with no days.
+ * ITN-01: create an itinerary (title, one or more countries, start date), or
+ * edit those details when `itinerary` is given. The backend validates
+ * everything; its field messages show under each input (GEN-02). A new
+ * itinerary starts private with no days, and opens in the editor.
  */
-export function NewItineraryDialog({ countries, label = "New itinerary" }: { countries: Country[]; label?: string }) {
+export function ItineraryFormDialog({
+  countries,
+  itinerary,
+  label,
+  variant = "default",
+}: {
+  countries: Country[];
+  /** Edit this itinerary instead of creating one. */
+  itinerary?: Pick<ItineraryDetail, "id" | "title" | "countryCodes" | "startDate">;
+  label?: string;
+  variant?: "default" | "outline";
+}) {
   const router = useRouter();
+  const editing = itinerary !== undefined;
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [countryCodes, setCountryCodes] = useState<string[]>([]);
@@ -41,12 +54,11 @@ export function NewItineraryDialog({ countries, label = "New itinerary" }: { cou
   function changeOpen(next: boolean) {
     if (pending) return;
     setOpen(next);
-    if (!next) {
-      setTitle("");
-      setCountryCodes([]);
-      setStartDate("");
-      setError(null);
-    }
+    setError(null);
+    // Start from the saved values each time, so a cancelled edit leaves nothing behind.
+    setTitle(next && itinerary ? itinerary.title : "");
+    setCountryCodes(next && itinerary ? itinerary.countryCodes : []);
+    setStartDate(next && itinerary ? itinerary.startDate : "");
   }
 
   async function submit(event: React.FormEvent) {
@@ -54,27 +66,39 @@ export function NewItineraryDialog({ countries, label = "New itinerary" }: { cou
     setPending(true);
     setError(null);
     try {
-      await apiFetch("/api/itineraries", { method: "POST", json: { title, countryCodes, startDate } });
-      toast.success("Itinerary created.");
-      setPending(false);
-      changeOpen(false);
-      router.refresh();
+      const body = { title, countryCodes, startDate };
+      if (editing) {
+        await apiFetch(`/api/itineraries/${itinerary.id}`, { method: "PATCH", json: body });
+        toast.success("Details saved.");
+        setPending(false);
+        changeOpen(false);
+        router.refresh();
+      } else {
+        const created = await apiFetch<ItineraryDetail>("/api/itineraries", { method: "POST", json: body });
+        toast.success("Itinerary created. Add its first day.");
+        router.push(`/account/itineraries/${created.id}`);
+      }
     } catch (err) {
       setError(err);
       setPending(false);
     }
   }
 
+  const Icon = editing ? Pencil : Plus;
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger className={buttonVariants()}>
-        <Plus aria-hidden />
-        {label}
+      <DialogTrigger className={buttonVariants({ variant, size: editing ? "sm" : "default" })}>
+        <Icon aria-hidden />
+        {label ?? (editing ? "Edit details" : "New itinerary")}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>New itinerary</DialogTitle>
-          <DialogDescription>It starts private. You add days and make it public later.</DialogDescription>
+          <DialogTitle>{editing ? "Edit details" : "New itinerary"}</DialogTitle>
+          <DialogDescription>
+            {editing
+              ? "A new start date moves every day with it."
+              : "It starts private. You add days and make it public later."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="grid gap-4">
           <FormAlert>{error ? errorMessage(error) : null}</FormAlert>
@@ -124,7 +148,13 @@ export function NewItineraryDialog({ countries, label = "New itinerary" }: { cou
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? <Spinner label="Creating…" className="text-primary-foreground" /> : "Create itinerary"}
+              {pending ? (
+                <Spinner label={editing ? "Saving…" : "Creating…"} className="text-primary-foreground" />
+              ) : editing ? (
+                "Save details"
+              ) : (
+                "Create itinerary"
+              )}
             </Button>
           </DialogFooter>
         </form>

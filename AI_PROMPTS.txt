@@ -2008,3 +2008,37 @@ How the output was used:
   redirect, empty state, field errors, create, delete with confirmation)
   and ran typecheck, lint and build before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-20, ITN-01 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code to plan the itinerary editor (open points with a
+recommendation for each, which I decided), then build it in three steps:
+the page and header, the days, then activities and images, testing each
+step in the browser against the real backend.
+
+How the output was used:
+- /account/itineraries/[id] is the editor. SSR + Client Components: the
+  private itinerary is loaded on the server per request; the editing
+  controls call the API and refresh the page, so day numbers, dates and
+  city groups always come from the backend.
+- Days (ITN-05, 07, 08, 09): add and edit with a city picker (the
+  itinerary's countries first), delete with confirmation, Up and Down
+  buttons instead of drag-and-drop (no new package, keyboard friendly),
+  days grouped by city. A 409 (days changed in the meantime) reloads the
+  itinerary with a message.
+- Activities and images (ITN-10, ITN-12): add, edit (clearing the time or
+  cost sends null) and delete with confirmation; images with the shared
+  ImageUpload, removal asks first. Amounts are typed as "12.50" and sent
+  in the smallest unit with the backend's rule (JPY 0 decimals, others 2);
+  I checked the helper with 14 hand-worked amounts.
+- Header (ITN-01, ITN-20): Edit details reuses the create form, which now
+  opens the editor after creating; Make public / Make private drops the
+  cached public page at once.
+- I tested every step in the browser (create, edit, visibility, add, move,
+  edit and delete days, field errors, a bad amount, add, edit and delete
+  an activity, upload and remove an image) and ran typecheck, lint and
+  build before the pull request.
+================================================

@@ -2,7 +2,7 @@ import { Map as MapIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteItineraryButton } from "@/components/itineraries/delete-itinerary-button";
-import { NewItineraryDialog } from "@/components/itineraries/new-itinerary-dialog";
+import { ItineraryFormDialog } from "@/components/itineraries/itinerary-form-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { publicFetch } from "@/lib/api/public";
 import { serverFetch } from "@/lib/api/server";
 import type { Page } from "@/lib/api/types";
-import { formatDate } from "@/lib/format";
+import { formatCalendarDate } from "@/lib/itineraries/format";
 import type { Country, ItineraryListItem } from "@/lib/itineraries/types";
 
 export const metadata: Metadata = { title: "My itineraries" };
@@ -39,7 +39,7 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
           <h1 className="text-2xl font-semibold tracking-tight">My itineraries</h1>
           <p className="text-sm text-muted-foreground">Plan trips day by day, with a budget.</p>
         </div>
-        {itineraries.total > 0 && <NewItineraryDialog countries={countryList} />}
+        {itineraries.total > 0 && <ItineraryFormDialog countries={countryList} />}
       </div>
 
       {itineraries.total === 0 ? (
@@ -47,7 +47,7 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
           icon={MapIcon}
           title="No itineraries yet"
           description="Create one to plan your days, activities and budget."
-          action={<NewItineraryDialog countries={countryList} label="Create your first itinerary" />}
+          action={<ItineraryFormDialog countries={countryList} label="Create your first itinerary" />}
         />
       ) : (
         <ul className="grid gap-3">
@@ -67,7 +67,7 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
                   {itinerary.countryCodes.map((code) => countryName.get(code) ?? code).join(", ")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Starts {formatDate(itinerary.startDate)} · {itinerary.dayCount === 1 ? "1 day" : `${itinerary.dayCount} days`}
+                  Starts {formatCalendarDate(itinerary.startDate)} Â· {itinerary.dayCount === 1 ? "1 day" : `${itinerary.dayCount} days`}
                 </p>
               </div>
               <div className="flex items-center gap-2">
