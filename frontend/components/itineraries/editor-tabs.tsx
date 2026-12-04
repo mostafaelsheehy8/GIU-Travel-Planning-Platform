@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-export type EditorTab = "days" | "budget";
+export type EditorTab = "days" | "budget" | "lookups";
 
 /**
  * The editor's tabs. They are links (`?tab=budget`), so Back and reload keep
@@ -11,6 +11,7 @@ export function EditorTabs({ itineraryId, current }: { itineraryId: string; curr
   const tabs: { tab: EditorTab; label: string; href: string }[] = [
     { tab: "days", label: "Days", href: `/account/itineraries/${itineraryId}` },
     { tab: "budget", label: "Budget", href: `/account/itineraries/${itineraryId}?tab=budget` },
+    { tab: "lookups", label: "Find hotels & flights", href: `/account/itineraries/${itineraryId}?tab=lookups` },
   ];
   return (
     <nav aria-label="Itinerary sections" className="flex gap-1 border-b">

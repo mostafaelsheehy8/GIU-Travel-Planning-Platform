@@ -196,6 +196,87 @@ export interface PublicItineraryDetail extends ItineraryDetail {
   budget: BudgetSummary;
 }
 
+/** One hotel of `GET /api/itineraries/:id/hotels` (ITN-25), from Member 5's search (HTL-11). */
+export interface HotelResult {
+  id: string;
+  name: string;
+  starClass: number;
+  city: { id: string; name: string };
+  country: { code: string; name: string };
+  averageRating: number | null;
+  ratingCount: number;
+  /** In the smallest unit of `currency`. */
+  cheapestPricePerNight: number;
+  currency: string;
+}
+
+/** `GET /api/itineraries/:id/hotels?group=&guests=&rooms=` (ITN-25). */
+export interface ItineraryHotels {
+  search: {
+    group: { groupNumber: number; cityId: string; cityName: string; firstDayNumber: number; lastDayNumber: number };
+    checkIn: string;
+    checkOut: string;
+    nights: number;
+    guests: number;
+    rooms: number;
+  };
+  data: HotelResult[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export const CABIN_CLASSES = ["Economy", "PremiumEconomy", "Business", "First"] as const;
+export type CabinClass = (typeof CABIN_CLASSES)[number];
+
+/** A time at an airport: `local` is the wall-clock time there, shown as it is. */
+export interface ZonedTime {
+  utc: string;
+  /** "2026-12-01T10:00:00" */
+  local: string;
+  timeZone: string;
+}
+
+/** One flight of `GET /api/itineraries/:id/flights` (ITN-26), from Member 2's search (FLT-11). */
+export interface FlightResult {
+  id: string;
+  airline: { id: string; name: string; code: string; logoUrl: string | null };
+  flightNumber: string;
+  departureAirport: string;
+  arrivalAirport: string;
+  departure: ZonedTime;
+  arrival: ZonedTime;
+  durationMinutes: number;
+  /** The cheapest matching cabin, in USD cents. */
+  lowestPrice: number;
+  currency: string;
+}
+
+export interface FlightPage {
+  data: FlightResult[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+/** `GET /api/itineraries/:id/flights?from=&tripType=…` (ITN-26). */
+export interface ItineraryFlights {
+  search: {
+    tripType: "one_way" | "round_trip";
+    from: string;
+    destination: { cityId: string; name: string; airports: { iataCode: string; name: string }[] };
+    departureDate: string;
+    returnDate: string | null;
+    passengers: { adults: number; children: number; infants: number };
+    cabinClass: CabinClass | null;
+  };
+  outbound: FlightPage;
+  /** Only for a round trip. */
+  return?: FlightPage;
+}
+
 /** `GET /api/cities` (GEN-12). */
 export interface City {
   cityId: string;

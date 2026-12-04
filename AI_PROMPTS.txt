@@ -2101,3 +2101,33 @@ How the output was used:
   private removing the page, and ran typecheck, lint and build before the
   pull request.
 ================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-25, ITN-26 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of the hotel and flight lookups
+(each with a recommendation, which I decided), then to build them as a
+third editor tab and test them in the browser against the real backend.
+I also pointed it to Mohamed's open PR #93 to match his hotel links.
+
+How the output was used:
+- A "Find hotels & flights" tab in the editor (?tab=lookups). The
+  searches run in the browser (Client Components); the tab is
+  server-rendered with the rest of the editor.
+- Hotels (ITN-25): pick a city group, guests and rooms; the backend uses
+  the group's dates. Results link to /hotels/[id]?checkIn=&checkOut=
+  &guests=&rooms=, the same link as Member 5's search (#93), so the hotel
+  page shows the rooms free for that stay.
+- Flights (ITN-26): origin with Member 6's AirportPicker, one way or round
+  trip (no default, M1 team decision), dates filled in from the itinerary,
+  passengers and cabin. Outbound and return are listed separately with one
+  page number (the backend pages them together); each links to
+  /flights/[id] (Member 2).
+- I tested the backend's field errors (no origin, no trip type), the
+  hotel stay dates (check-out the day after the group's last day), one-way
+  and round-trip searches and the empty states, and ran typecheck, lint and
+  build before the pull request. My local database has no hotels or
+  flights, so a list with real results was not shown.
+================================================
