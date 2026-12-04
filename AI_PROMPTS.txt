@@ -1982,6 +1982,189 @@ How the output was used:
 - I ran typecheck and lint before the pull request.
 ================================================
 Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-01, ITN-03 (Milestone 2, GPS-59)
+
+Prompt:
+Planned GPS-59 with Claude Code (pages, rendering per spec section 9, PR
+order, open decisions), then asked it to build the first pull request: the
+My itineraries page with create and delete, using the frontend base and
+Member 6's shared components.
+
+How the output was used:
+- /account/itineraries lists my itineraries, most recently updated first,
+  10 per page, with country names, start date, day count and visibility.
+  Dynamic SSR, because the list is private and differs per user.
+- A New itinerary dialog (title, countries, start date) shows the API's
+  field messages under each input (GEN-02). Delete asks for confirmation
+  first (GEN-03). Empty, loading and error states use the shared
+  components (GEN-04, GEN-16).
+- Decisions I made: a country picker in components/itineraries, because
+  components/shared has none yet; after a public itinerary is deleted (and
+  later, made private) the cached public page is dropped at once with
+  revalidatePath, because ITN-20 says it leaves public view at once.
+- I checked the page in the browser against the real backend (guest
+  redirect, empty state, field errors, create, delete with confirmation)
+  and ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-20, ITN-01 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code to plan the itinerary editor (open points with a
+recommendation for each, which I decided), then build it in three steps:
+the page and header, the days, then activities and images, testing each
+step in the browser against the real backend.
+
+How the output was used:
+- /account/itineraries/[id] is the editor. SSR + Client Components: the
+  private itinerary is loaded on the server per request; the editing
+  controls call the API and refresh the page, so day numbers, dates and
+  city groups always come from the backend.
+- Days (ITN-05, 07, 08, 09): add and edit with a city picker (the
+  itinerary's countries first), delete with confirmation, Up and Down
+  buttons instead of drag-and-drop (no new package, keyboard friendly),
+  days grouped by city. A 409 (days changed in the meantime) reloads the
+  itinerary with a message.
+- Activities and images (ITN-10, ITN-12): add, edit (clearing the time or
+  cost sends null) and delete with confirmation; images with the shared
+  ImageUpload, removal asks first. Amounts are typed as "12.50" and sent
+  in the smallest unit with the backend's rule (JPY 0 decimals, others 2);
+  I checked the helper with 14 hand-worked amounts.
+- Header (ITN-01, ITN-20): Edit details reuses the create form, which now
+  opens the editor after creating; Make public / Make private drops the
+  cached public page at once.
+- I tested every step in the browser (create, edit, visibility, add, move,
+  edit and delete days, field errors, a bad amount, add, edit and delete
+  an activity, upload and remove an image) and ran typecheck, lint and
+  build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-14, ITN-16, ITN-18, ITN-09 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the budget's open points (each with a
+recommendation, which I decided), then to build it in three steps: costs
+on the days, the Days/Budget tabs with the summary, then the city-group
+subtotals, testing each step in the browser against the real backend.
+
+How the output was used:
+- Costs (ITN-14, ITN-16): each day card has a Costs list with "Add budget
+  entry" and "Add transport", edit, and delete after confirmation. The
+  transport form starts with the previous day's city as From and the day's
+  city as To; editing it can move it to another day. One shared money
+  field (amount + currency) is used by the activity, budget and transport
+  forms.
+- Budget tab (ITN-18): the total in a chosen currency with the rate date,
+  by category, by city and by day, plus the amounts as entered. Tabs and
+  currency are in the URL (?tab=budget&currency=EUR) as plain links, so
+  Back and reload keep them and no package is added. A 503 (no exchange
+  rates) or an unsupported currency shows a clear message with Try again.
+- ITN-09: each city group on the Days tab shows its budget subtotal; it is
+  left out if the summary cannot load, so the days still work.
+- I tested in the browser (field errors, same From and To, moving a
+  transport cost to another day, the total in USD, EGP and JPY, an
+  unsupported currency, the group subtotal) and ran typecheck, lint and
+  build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-21, ITN-20 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of the public pages (each with a
+recommendation, which I decided), then to build the public search, the
+public itinerary page and clone, testing them in the browser against the
+real backend, as a guest, as the author and as a second test user.
+
+How the output was used:
+- /itineraries: search by keyword, country, city and number of days.
+  Dynamic SSR with a plain GET form, so the filters are in the URL and
+  results can be shared; empty, error and field-error states.
+- /itineraries/[id]: the read-only public page with the author credit
+  (Member 8's AuthorLink), days, activities, images, costs and budget.
+  ISR (revalidate 60), the same for everyone; the budget arrives in USD
+  and a "Show in" menu loads another currency in the browser, so the page
+  stays cached. Making it private or deleting it refreshes it at once
+  (ITN-20); I checked that the editor's button does this.
+- Clone / Edit: the author gets Edit; a user gets Clone, which opens the
+  private copy in the editor with the "Cloned from" credit; a guest is
+  sent to login and back; admins and moderators see neither.
+- I tested search and filters (including min days > max days), the public
+  page as guest, author and another user, the currency menu, clone, and
+  private removing the page, and ran typecheck, lint and build before the
+  pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-25, ITN-26 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of the hotel and flight lookups
+(each with a recommendation, which I decided), then to build them as a
+third editor tab and test them in the browser against the real backend.
+I also pointed it to Mohamed's open PR #93 to match his hotel links.
+
+How the output was used:
+- A "Find hotels & flights" tab in the editor (?tab=lookups). The
+  searches run in the browser (Client Components); the tab is
+  server-rendered with the rest of the editor.
+- Hotels (ITN-25): pick a city group, guests and rooms; the backend uses
+  the group's dates. Results link to /hotels/[id]?checkIn=&checkOut=
+  &guests=&rooms=, the same link as Member 5's search (#93), so the hotel
+  page shows the rooms free for that stay.
+- Flights (ITN-26): origin with Member 6's AirportPicker, one way or round
+  trip (no default, M1 team decision), dates filled in from the itinerary,
+  passengers and cabin. Outbound and return are listed separately with one
+  page number (the backend pages them together); each links to
+  /flights/[id] (Member 2).
+- I tested the backend's field errors (no origin, no trip type), the
+  hotel stay dates (check-out the day after the group's last day), one-way
+  and round-trip searches and the empty states, and ran typecheck, lint and
+  build before the pull request. My local database has no hotels or
+  flights, so a list with real results was not shown.
+- After a code review, paging reuses the query of the results on screen
+  (not the edited form) and only the latest answer is kept, in a small
+  use-lookup hook shared by both searches.
+================================================
+Date: 2026-12-04
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11, HTL-12 (Milestone 2, hotel search page)
+
+Prompt:
+Gave Claude Code my Milestone 2 Jira task and the frontend README, and
+asked for a plan first (pages, rendering, what I need from others).
+After Member 1 approved it, asked it to build the hotel search page with
+the shared components, test it against the real backend, and check it
+against the workbook text.
+
+How the output was used:
+- /hotels is Dynamic SSR: the search is in the URL and the server runs
+  it on every request, because free rooms and prices change all the
+  time, and a result page can be shared or reloaded. The form is a
+  Client Component, because the city list follows the chosen country.
+- Country or city, dates, guests, rooms (default 1), min and max price
+  per night (typed in dollars, sent in cents), minimum rating 1-5, and
+  sort by price or rating; 10 per page with the shared Pagination.
+- Loading, empty and error states use the shared components, and the
+  API's 400 messages appear under the right field.
+- The workbook check found the rating filter stopped at 4.5; 5 was
+  added. The country and city lists are temporary until Member 6's
+  shared picker is ready, and the select uses Member 1's selectClass.
+- Tested against the backend on a separate test database: results,
+  both sort orders (with rated and unrated hotels), the price filter,
+  no results, three API errors and the backend-down state.
+- I ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-04
 Student: Mostafa Ayman (Member 4)
 Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: HTL-01 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-08, GEN-12, GEN-14
