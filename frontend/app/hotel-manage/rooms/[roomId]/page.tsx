@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HotelManageNav } from "@/components/hotels/hotel-manage-nav";
 import { NoHotelAssigned } from "@/components/hotels/no-hotel-assigned";
+import { RoomAvailability } from "@/components/hotels/room-availability";
 import { RoomForm } from "@/components/hotels/room-form";
 import { RoomStatusActions } from "@/components/hotels/room-status-actions";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +18,9 @@ import type { Room } from "@/lib/hotels/types";
 export const metadata: Metadata = { title: "Room" };
 
 /**
- * HTL-05, HTL-06: one room. Edit beds, occupancy and price; deactivate,
- * reactivate or delete it. Bookable dates and blocks are added here in the
- * next pull request (HTL-04).
+ * HTL-04, HTL-05, HTL-06: one room. Edit beds, occupancy and price; add or
+ * remove bookable dates; block and unblock dates; deactivate, reactivate or
+ * delete it.
  *
  * Dynamic SSR (spec section 9): the room is read per request with
  * serverFetch, so the moderator always sees its current state; the forms are
@@ -69,6 +70,19 @@ export default async function RoomPage({ params }: { params: Promise<{ roomId: s
         </CardHeader>
         <CardContent>
           <RoomForm hotelId={hotelId} room={room} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Availability</CardTitle>
+          <CardDescription>
+            Guests can book the room only on its bookable dates, and never on blocked dates. Each range runs
+            from the first night to the check-out day, which is not included.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RoomAvailability hotelId={hotelId} room={room} />
         </CardContent>
       </Card>
 

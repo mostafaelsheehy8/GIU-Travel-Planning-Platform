@@ -64,6 +64,37 @@ export interface Room {
   blocks: DateRange[];
 }
 
+/** HTL-08: one night of one room, from `GET /api/hotels/:id/availability`. */
+export interface NightStatus {
+  date: string;
+  status: "Available" | "Booked" | "Blocked" | "Not bookable";
+  /** Booked only: the reservation reference; null while waiting for payment. */
+  reference?: string | null;
+  /** Booked only. */
+  reservationStatus?: "Confirmed" | "Completed" | "Pending Payment";
+  /** Blocked only. */
+  blockId?: string;
+}
+
+export interface RoomStatusRow {
+  roomId: string;
+  name: string;
+  type: string;
+  isActive: boolean;
+  nights: NightStatus[];
+}
+
+/** One page of rooms (10, by name) with their nights in [from, to). */
+export interface RoomStatusPage {
+  from: string;
+  to: string;
+  data: RoomStatusRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 /** Dollars as typed ("120.50") to the API's integer cents; null if not a number. */
 export function dollarsToCents(value: string): number | null {
   if (value.trim() === "") return null;

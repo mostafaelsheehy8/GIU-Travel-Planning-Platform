@@ -2058,3 +2058,30 @@ How the output was used:
   and tested the pages against the backend myself before the pull
   request.
 ================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-04, HTL-05, HTL-06, HTL-08 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-05
+
+Prompt:
+Asked Claude Code for the fourth pull request of my plan: bookable dates
+and blocks on the room page, and the room status grid.
+
+How the output was used:
+- The room page now lists bookable ranges and blocks. Moderators add
+  bookable dates, remove a whole range or some nights (the range is
+  split), block dates and unblock them. Removing and blocking ask first
+  with the shared ConfirmDialog, which shows the API's 409 when a
+  reservation, a hold or another block has one of the nights. Past
+  nights have no buttons, because the API refuses them.
+- Each date form says the check-out day is not included and shows the
+  nights it covers, because ranges are [first night, check-out).
+- /hotel-manage/availability shows rooms x nights for a chosen period
+  (default 14 nights, at most 92): Available, Booked, Held (waiting for
+  payment), Blocked or Not bookable, by colour and letter, plus a table
+  of booked stays with their reservation references (HTL-08). Dynamic
+  SSR with a GET form, so it works without JavaScript.
+- "Today" is computed in Africa/Cairo, the same as the backend.
+- I ran typecheck, lint and build, and tested the pages against the
+  backend myself before the pull request.
+================================================
