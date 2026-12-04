@@ -1,12 +1,13 @@
-import { CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
-import { dayCountLabel, dayRange, formatDay } from "@/lib/itineraries/format";
+import { formatDay } from "@/lib/itineraries/format";
 import type { City, Country, ItineraryDetail } from "@/lib/itineraries/types";
 import { ActivityList } from "./activity-list";
 import { CostList } from "./cost-list";
 import { DayActions } from "./day-actions";
 import { DayFormDialog } from "./day-form-dialog";
+import { GroupHeading } from "./itinerary-parts";
 
 /** ITN-09: one group's subtotal, once the budget summary has arrived. */
 async function GroupSubtotal({
@@ -79,20 +80,14 @@ export function DaysSection({
       <ol className="grid gap-5">
         {itinerary.groups.map((group) => (
           <li key={group.groupNumber} className="grid gap-2">
-            <h3 className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-              <MapPin aria-hidden className="size-4" />
-              <span className="font-medium text-foreground">{cityName.get(group.cityId) ?? group.cityId}</span>
-              <span aria-hidden>·</span>
-              <span>{dayRange(group.firstDayNumber, group.lastDayNumber)}</span>
-              <span aria-hidden>·</span>
-              <span>{dayCountLabel(group.dayCount)}</span>
+            <GroupHeading group={group} cityName={cityName}>
               {groupSubtotals && (
                 // The days show at once; the subtotal appears when the summary arrives.
                 <Suspense fallback={null}>
                   <GroupSubtotal subtotals={groupSubtotals} groupNumber={group.groupNumber} />
                 </Suspense>
               )}
-            </h3>
+            </GroupHeading>
             <ol className="grid gap-2">
               {group.dayIds.map((dayId) => {
                 const day = days.get(dayId);

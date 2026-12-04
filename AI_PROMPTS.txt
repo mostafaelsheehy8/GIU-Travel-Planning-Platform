@@ -2072,3 +2072,32 @@ How the output was used:
   unsupported currency, the group subtotal) and ran typecheck, lint and
   build before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-21, ITN-20 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of the public pages (each with a
+recommendation, which I decided), then to build the public search, the
+public itinerary page and clone, testing them in the browser against the
+real backend, as a guest, as the author and as a second test user.
+
+How the output was used:
+- /itineraries: search by keyword, country, city and number of days.
+  Dynamic SSR with a plain GET form, so the filters are in the URL and
+  results can be shared; empty, error and field-error states.
+- /itineraries/[id]: the read-only public page with the author credit
+  (Member 8's AuthorLink), days, activities, images, costs and budget.
+  ISR (revalidate 60), the same for everyone; the budget arrives in USD
+  and a "Show in" menu loads another currency in the browser, so the page
+  stays cached. Making it private or deleting it refreshes it at once
+  (ITN-20); I checked that the editor's button does this.
+- Clone / Edit: the author gets Edit; a user gets Clone, which opens the
+  private copy in the editor with the "Cloned from" credit; a guest is
+  sent to login and back; admins and moderators see neither.
+- I tested search and filters (including min days > max days), the public
+  page as guest, author and another user, the currency menu, clone, and
+  private removing the page, and ran typecheck, lint and build before the
+  pull request.
+================================================
