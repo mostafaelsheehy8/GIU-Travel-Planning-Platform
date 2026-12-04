@@ -1940,3 +1940,23 @@ How the output was used:
   simple local versions are used; no automated frontend tests.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-12-04
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-09, GEN-12
+
+Prompt:
+After Member 6 added GET /api/currencies (#88), asked Claude Code to
+replace the 3-letter currency field on my profile page with a list.
+
+How the output was used:
+- The profile page loads the supported currencies with the cookie-free
+  publicFetch (cached for an hour) and shows them as a list with their
+  English names from the browser (for example "EGP — Egyptian Pound").
+  A user with no currency yet sees "Not chosen (USD is used)"; if the list
+  cannot load, the old code field is shown instead.
+- Tested in a browser against the backend on an in-memory database with
+  the seeded currencies: the list, saving EGP, and EGP selected after a
+  reload.
+- I ran typecheck, lint and build before the pull request.
+================================================
