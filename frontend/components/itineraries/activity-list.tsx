@@ -1,14 +1,14 @@
 "use client";
 
-import { Clock, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api/client";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
 import type { ItineraryDay } from "@/lib/itineraries/types";
 import { ActivityFormDialog } from "./activity-form-dialog";
+import { ActivityCard } from "./itinerary-parts";
 
 /**
  * ITN-10: a day's activities, in the backend's order (timed ones first,
@@ -27,31 +27,24 @@ export function ActivityList({
   defaultCurrency: string;
 }) {
   const router = useRouter();
-  const form = { itineraryId, dayId: day.id, dayNumber: day.dayNumber, currencies, defaultCurrency };
+  const form = {
+    itineraryId,
+    dayId: day.id,
+    dayNumber: day.dayNumber,
+    currencies,
+    defaultCurrency,
+  };
 
   return (
     <div className="grid gap-2">
       {day.activities.length > 0 && (
         <ul className="grid gap-2">
           {day.activities.map((activity) => (
-            <li key={activity.id} className="grid gap-2 rounded-lg bg-muted/50 p-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="grid min-w-0 gap-0.5">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
-                    {activity.time && (
-                      <span className="inline-flex items-center gap-1 font-normal text-muted-foreground tabular-nums">
-                        <Clock aria-hidden className="size-3.5" />
-                        {activity.time}
-                      </span>
-                    )}
-                    <span className="break-words">{activity.name}</span>
-                  </p>
-                  <p className="text-sm whitespace-pre-line text-muted-foreground">{activity.description}</p>
-                  {activity.cost && (
-                    <p className="text-sm tabular-nums">{formatItineraryMoney(activity.cost.amount, activity.cost.currency)}</p>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center">
+            <ActivityCard
+              key={activity.id}
+              activity={activity}
+              actions={
+                <>
                   <ActivityFormDialog {...form} activity={activity} />
                   <ConfirmDialog
                     trigger={
@@ -60,7 +53,10 @@ export function ActivityList({
                         <span className="sr-only">Delete {activity.name}</span>
                       </>
                     }
-                    triggerClassName={buttonVariants({ variant: "ghost", size: "icon-sm" }) + " bg-transparent text-destructive hover:bg-destructive/10 hover:text-destructive"}
+                    triggerClassName={
+                      buttonVariants({ variant: "ghost", size: "icon-sm" }) +
+                      " bg-transparent text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    }
                     title={`Delete “${activity.name}”?`}
                     description={
                       activity.images.length > 0
@@ -71,29 +67,16 @@ export function ActivityList({
                     pendingLabel="Deleting…"
                     cancelLabel="Keep it"
                     onConfirm={async () => {
-                      await apiFetch(`/api/activities/${activity.id}`, { method: "DELETE" });
+                      await apiFetch(`/api/activities/${activity.id}`, {
+                        method: "DELETE",
+                      });
                       toast.success("Activity deleted.");
                       router.refresh();
                     }}
                   />
-                </div>
-              </div>
-              {activity.images.length > 0 && (
-                <ul className="flex gap-1.5" aria-label={`Images of ${activity.name}`}>
-                  {activity.images.map((image, i) => (
-                    <li key={image.id}>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- served by the backend under /uploads */}
-                      <img
-                        src={image.url}
-                        alt={`${activity.name}, image ${i + 1}`}
-                        loading="lazy"
-                        className="size-14 rounded-md object-cover"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
+                </>
+              }
+            />
           ))}
         </ul>
       )}

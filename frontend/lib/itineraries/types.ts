@@ -165,6 +165,37 @@ export interface BudgetSummary {
   } | null;
 }
 
+/** An author as the public sees them: never their email. `id` is null for "Deleted user". */
+export interface PublicAuthor {
+  id: string | null;
+  name: string;
+}
+
+/** One row of `GET /api/itineraries/public/search` (ITN-21). */
+export interface PublicItinerarySummary {
+  id: string;
+  title: string;
+  countryCodes: string[];
+  countries: { code: string; name: string }[];
+  /** The different cities of the days, in the order first visited. */
+  cities: { cityId: string; name: string }[];
+  startDate: string;
+  dayCount: number;
+  updatedAt: string;
+  author: PublicAuthor;
+}
+
+/**
+ * `GET /api/itineraries/public/:id` (ITN-21): read-only, with the author and
+ * the budget. `budget.converted` blocks are null when no rates are available.
+ */
+export interface PublicItineraryDetail extends ItineraryDetail {
+  author: PublicAuthor;
+  countries: { code: string; name: string }[];
+  cities: { cityId: string; name: string }[];
+  budget: BudgetSummary;
+}
+
 /** `GET /api/cities` (GEN-12). */
 export interface City {
   cityId: string;

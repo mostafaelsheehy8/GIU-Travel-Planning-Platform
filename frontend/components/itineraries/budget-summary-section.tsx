@@ -22,17 +22,43 @@ function asEntered(totals: { currency: string; total: number }[]): string {
  * category, by city group and by day, with the amounts as entered and the
  * date of the exchange rates used. Everything is computed by the backend.
  */
-export function BudgetSummarySection({ summary, cities }: { summary: BudgetSummary; cities: City[] }) {
+export function BudgetSummarySection({
+  summary,
+  cities,
+  readOnly = false,
+}: {
+  summary: BudgetSummary;
+  cities: City[];
+  /** The public page (ITN-21): readers cannot add costs. */
+  readOnly?: boolean;
+}) {
   const cityName = new Map(cities.map((c) => [c.cityId, c.name]));
   const converted = summary.converted;
 
-  if (summary.totals.length === 0 || !converted) {
+  if (summary.totals.length === 0) {
     return (
       <EmptyState
         icon={Wallet}
         title="No costs yet"
-        description="Add budget entries, transport or activity costs to the days, and the totals appear here."
+        description={
+          readOnly
+            ? "The author has not added any costs."
+            : "Add budget entries, transport or activity costs to the days, and the totals appear here."
+        }
       />
+    );
+  }
+
+  // Only the public view answers without rates (team decision): show the totals as entered.
+  if (!converted) {
+    return (
+      <section aria-label="Total" className="grid gap-1 rounded-xl border bg-card p-5">
+        <p className="text-sm text-muted-foreground">Total budget</p>
+        <p className="text-xl font-semibold tracking-tight tabular-nums">{asEntered(summary.totals)}</p>
+        <p className="text-sm text-muted-foreground">
+          Exchange rates are unavailable right now, so the totals are shown in the currencies they were entered in.
+        </p>
+      </section>
     );
   }
 
