@@ -18,6 +18,7 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
   [Role.USER]: [
     { href: "/account/bookings", label: "My trips" },
     { href: "/account/itineraries", label: "My itineraries" },
+    { href: "/account/posts", label: "My posts" },
   ],
   [Role.AIRLINE_MODERATOR]: [{ href: "/airline", label: "My airline" }],
   [Role.HOTEL_MODERATOR]: [{ href: "/hotel-manage", label: "My hotel" }],

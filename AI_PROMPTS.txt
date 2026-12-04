@@ -1888,3 +1888,22 @@ How the output was used:
   accept compatible props.
 - Typecheck, lint and build pass. I reviewed the code before committing.
 ================================================
+Date: 2026-12-04
+Student: Mostafa Elsheehy (Member 1, team lead)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-14 (navigation); spec section 9 (rendering)
+
+Prompt:
+Ali Sherif (Member 8) reported that the frontend README told members to
+use serverFetch with revalidate for ISR pages, but serverFetch reads
+cookies, which makes a page dynamic, and asked for a My posts menu link.
+Asked Claude Code to fix both in my base files.
+
+How the output was used:
+- Added publicFetch in lib/api/public.ts: a cookie-free fetch with
+  revalidate for public ISR pages (blog post, author page, public
+  itinerary), returning null on 404 or when the backend is down.
+- Corrected the README row and explained when a page becomes dynamic.
+- Added My posts (/account/posts) to the registered user's menu.
+- I ran typecheck, lint and build before the pull request.
+================================================
