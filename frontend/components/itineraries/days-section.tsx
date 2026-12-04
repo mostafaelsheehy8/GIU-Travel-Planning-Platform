@@ -1,15 +1,35 @@
 import { CalendarDays, MapPin } from "lucide-react";
+import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { dayCountLabel, dayRange, formatDay } from "@/lib/itineraries/format";
 import type { City, Country, ItineraryDetail } from "@/lib/itineraries/types";
 import { ActivityList } from "./activity-list";
+import { CostList } from "./cost-list";
 import { DayActions } from "./day-actions";
 import { DayFormDialog } from "./day-form-dialog";
 
+/** ITN-09: one group's subtotal, once the budget summary has arrived. */
+async function GroupSubtotal({
+  subtotals,
+  groupNumber,
+}: {
+  subtotals: Promise<Map<number, string> | undefined>;
+  groupNumber: number;
+}) {
+  const subtotal = (await subtotals)?.get(groupNumber);
+  if (!subtotal) return null;
+  return (
+    <>
+      <span aria-hidden>·</span>
+      <span className="tabular-nums">{subtotal}</span>
+    </>
+  );
+}
+
 /**
  * ITN-05 to ITN-09: the days, grouped by city. Each group is consecutive
- * days in one city, as the backend computes it (ITN-09); its budget subtotal
- * comes with the budget. A Server Component; the buttons inside are Client
+ * days in one city, as the backend computes it, with its day count and budget
+ * subtotal (ITN-09). A Server Component; the buttons inside are Client
  * Components.
  */
 export function DaysSection({
@@ -18,12 +38,19 @@ export function DaysSection({
   countries,
   currencies,
   defaultCurrency,
+  groupSubtotals,
 }: {
   itinerary: ItineraryDetail;
   cities: City[];
   countries: Country[];
   currencies: string[];
   defaultCurrency: string;
+  /**
+   * ITN-09: each city group's budget subtotal, by group number, already
+   * formatted. A promise, so the days do not wait for it; it gives undefined
+   * when the summary could not load (e.g. no exchange rates).
+   */
+  groupSubtotals?: Promise<Map<number, string> | undefined>;
 }) {
   const cityName = new Map(cities.map((c) => [c.cityId, c.name]));
   const days = new Map(itinerary.days.map((d) => [d.id, d]));
@@ -59,6 +86,12 @@ export function DaysSection({
               <span>{dayRange(group.firstDayNumber, group.lastDayNumber)}</span>
               <span aria-hidden>·</span>
               <span>{dayCountLabel(group.dayCount)}</span>
+              {groupSubtotals && (
+                // The days show at once; the subtotal appears when the summary arrives.
+                <Suspense fallback={null}>
+                  <GroupSubtotal subtotals={groupSubtotals} groupNumber={group.groupNumber} />
+                </Suspense>
+              )}
             </h3>
             <ol className="grid gap-2">
               {group.dayIds.map((dayId) => {
@@ -89,6 +122,20 @@ export function DaysSection({
                       <ActivityList
                         itineraryId={itinerary.id}
                         day={day}
+                        currencies={currencies}
+                        defaultCurrency={defaultCurrency}
+                      />
+                    </div>
+                    <div className="mt-4 grid gap-2 border-t pt-3">
+                      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Costs</h4>
+                      <CostList
+                        itineraryId={itinerary.id}
+                        day={day}
+                        days={itinerary.days}
+                        previousCityId={itinerary.days[day.dayNumber - 2]?.cityId}
+                        cities={cities}
+                        countries={countries}
+                        preferredCountryCodes={itinerary.countryCodes}
                         currencies={currencies}
                         defaultCurrency={defaultCurrency}
                       />

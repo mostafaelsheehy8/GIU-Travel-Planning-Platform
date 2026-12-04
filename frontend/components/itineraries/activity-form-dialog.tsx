@@ -22,10 +22,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
-import { parseAmount, toAmountText } from "@/lib/itineraries/money";
+import { amountHint, parseAmount, toAmountText } from "@/lib/itineraries/money";
 import type { Activity } from "@/lib/itineraries/types";
-import { cn } from "@/lib/utils";
 import { ActivityImages } from "./activity-images";
+import { MoneyField } from "./money-field";
 
 /**
  * ITN-10: add an activity to a day (name, description, optional time,
@@ -83,7 +83,7 @@ export function ActivityFormDialog({
     if (amount.trim()) {
       const minor = parseAmount(amount, currency);
       if (minor === null) {
-        setAmountError(currency === "JPY" ? "Enter a whole number, for example 1500." : "Enter an amount like 12.50.");
+        setAmountError(amountHint(currency));
         return;
       }
       cost = { amount: minor, currency };
@@ -195,32 +195,15 @@ export function ActivityFormDialog({
               <Label htmlFor="activity-amount">
                 Cost <span className="font-normal text-muted-foreground">(optional)</span>
               </Label>
-              <div className="flex gap-2">
-                <Input
-                  id="activity-amount"
-                  inputMode="decimal"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder={currency === "JPY" ? "1500" : "12.50"}
-                  aria-invalid={costMessages.length > 0}
-                  aria-describedby="activity-cost-error"
-                />
-                <select
-                  aria-label="Currency"
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className={cn(
-                    "h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  )}
-                >
-                  {(currencies.includes(currency) ? currencies : [currency, ...currencies]).map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <FieldErrors id="activity-cost-error" messages={costMessages.length > 0 ? costMessages : undefined} />
+              <MoneyField
+                id="activity-amount"
+                amount={amount}
+                onAmountChange={setAmount}
+                currency={currency}
+                onCurrencyChange={setCurrency}
+                currencies={currencies}
+                messages={costMessages}
+              />
             </div>
           </div>
 
