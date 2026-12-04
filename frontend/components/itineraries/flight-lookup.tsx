@@ -15,7 +15,6 @@ import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { formatCalendarDate, formatDay } from "@/lib/itineraries/format";
 import { formatItineraryMoney } from "@/lib/itineraries/money";
@@ -26,6 +25,7 @@ import {
 } from "@/lib/itineraries/types";
 import { cn } from "@/lib/utils";
 import { SELECT_CLASS } from "./money-field";
+import { useLookup } from "./use-lookup";
 
 const CABIN_LABELS: Record<(typeof CABIN_CLASSES)[number], string> = {
   Economy: "Economy",
@@ -65,40 +65,24 @@ export function FlightLookup({
   const [children, setChildren] = useState("0");
   const [infants, setInfants] = useState("0");
   const [cabinClass, setCabinClass] = useState("");
-  const [result, setResult] = useState<ItineraryFlights | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const { result, pending, error, search, goToPage } =
+    useLookup<ItineraryFlights>(`/api/itineraries/${itineraryId}/flights`);
 
-  async function search(page = 1) {
-    setPending(true);
-    setError(null);
-    try {
-      // Empty fields are left out, so the backend reports what is missing (from, tripType).
-      const values: Record<string, string> = {
-        from: from?.iataCode ?? "",
-        tripType,
-        departureDate,
-        ...(tripType === "round_trip" && { returnDate }),
-        adults,
-        children,
-        infants,
-        cabinClass,
-        page: String(page),
-      };
-      const query = new URLSearchParams(
-        Object.entries(values).filter(([, v]) => v !== ""),
-      );
-      setResult(
-        await apiFetch<ItineraryFlights>(
-          `/api/itineraries/${itineraryId}/flights?${query}`,
-        ),
-      );
-    } catch (err) {
-      setError(err);
-      setResult(null);
-    } finally {
-      setPending(false);
-    }
+  function searchFromForm() {
+    // Empty fields are left out, so the backend reports what is missing (from, tripType).
+    const values: Record<string, string> = {
+      from: from?.iataCode ?? "",
+      tripType,
+      departureDate,
+      ...(tripType === "round_trip" && { returnDate }),
+      adults,
+      children,
+      infants,
+      cabinClass,
+    };
+    void search(
+      new URLSearchParams(Object.entries(values).filter(([, v]) => v !== "")),
+    );
   }
 
   const number = (
@@ -132,7 +116,7 @@ export function FlightLookup({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void search();
+          searchFromForm();
         }}
         noValidate
         className="grid gap-4 rounded-xl border bg-card p-4"
@@ -293,7 +277,7 @@ export function FlightLookup({
                   result.return?.totalPages ?? 0,
                 ),
               }}
-              onPageChange={(page) => void search(page)}
+              onPageChange={goToPage}
             />
           )}
         </div>

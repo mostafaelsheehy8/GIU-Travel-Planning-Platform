@@ -2130,4 +2130,7 @@ How the output was used:
   and round-trip searches and the empty states, and ran typecheck, lint and
   build before the pull request. My local database has no hotels or
   flights, so a list with real results was not shown.
+- After a code review, paging reuses the query of the results on screen
+  (not the edited form) and only the latest answer is kept, in a small
+  use-lookup hook shared by both searches.
 ================================================

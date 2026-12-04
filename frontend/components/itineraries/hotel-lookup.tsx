@@ -11,13 +11,13 @@ import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { dayRange, formatCalendarDate } from "@/lib/itineraries/format";
 import { formatItineraryMoney } from "@/lib/itineraries/money";
 import type { CityGroup, ItineraryHotels } from "@/lib/itineraries/types";
 import { cn } from "@/lib/utils";
 import { SELECT_CLASS } from "./money-field";
+import { useLookup } from "./use-lookup";
 
 /**
  * ITN-25: hotels free for one city group's dates (check-in on its first day,
@@ -37,32 +37,8 @@ export function HotelLookup({
   const [group, setGroup] = useState(String(groups[0]?.groupNumber ?? ""));
   const [guests, setGuests] = useState("1");
   const [rooms, setRooms] = useState("1");
-  const [result, setResult] = useState<ItineraryHotels | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-
-  async function search(page = 1) {
-    setPending(true);
-    setError(null);
-    try {
-      const query = new URLSearchParams({
-        group,
-        guests,
-        rooms,
-        page: String(page),
-      });
-      setResult(
-        await apiFetch<ItineraryHotels>(
-          `/api/itineraries/${itineraryId}/hotels?${query}`,
-        ),
-      );
-    } catch (err) {
-      setError(err);
-      setResult(null);
-    } finally {
-      setPending(false);
-    }
-  }
+  const { result, pending, error, search, goToPage } =
+    useLookup<ItineraryHotels>(`/api/itineraries/${itineraryId}/hotels`);
 
   return (
     <section aria-labelledby="hotels-heading" className="grid gap-4">
@@ -73,7 +49,7 @@ export function HotelLookup({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void search();
+          void search(new URLSearchParams({ group, guests, rooms }));
         }}
         noValidate
         className="grid gap-4 rounded-xl border bg-card p-4"
@@ -213,10 +189,7 @@ export function HotelLookup({
                   </li>
                 ))}
               </ul>
-              <Pagination
-                page={result}
-                onPageChange={(page) => void search(page)}
-              />
+              <Pagination page={result} onPageChange={goToPage} />
             </>
           )}
         </div>
