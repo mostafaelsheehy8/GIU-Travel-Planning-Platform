@@ -2294,3 +2294,19 @@ How the output was used:
   typecheck, lint and build, and tested the page against the backend
   myself before the pull request.
 ================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-21 (with Member 4's BON-02)
+
+Prompt:
+Asked Claude Code to add Mostafa Ayman's FavouriteButton (#98, merged) to
+my public itinerary page, as he asked.
+
+How the output was used:
+- /itineraries/[id] shows <FavouriteButton type="itineraries" /> next to
+  Clone/Edit, inside the same Suspense boundary (both read the URL through
+  useRequireAuth). It is a Client Component, so the page stays ISR.
+- I tested save, reload (still saved) and unsave in the browser, and ran
+  typecheck, lint and build before the pull request.
+================================================
