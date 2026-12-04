@@ -16,7 +16,8 @@ export const PUBLIC_NAV: NavItem[] = [
 /** Extra links per role. Each area's owner fills in its pages. */
 export const ROLE_NAV: Record<Role, NavItem[]> = {
   [Role.USER]: [
-    { href: "/account/bookings", label: "My trips" },
+    { href: "/account/bookings", label: "My flights" },
+    { href: "/account/reservations", label: "My reservations" },
     { href: "/account/itineraries", label: "My itineraries" },
     { href: "/account/posts", label: "My posts" },
   ],
