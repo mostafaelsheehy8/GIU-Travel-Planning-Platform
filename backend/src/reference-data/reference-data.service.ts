@@ -34,6 +34,11 @@ export interface CountryView {
   currency: string;
 }
 
+/** A supported currency (ISO 4217 code), from Countries.csv. */
+export interface CurrencyView {
+  code: string;
+}
+
 export interface SeedSummary {
   collection: string;
   total: number;
@@ -129,9 +134,13 @@ export class ReferenceDataService {
     return this.toViews(airports);
   }
 
-  /** Every city in Cities.csv, sorted by name. */
-  async listCities(): Promise<CityView[]> {
-    const cities = await this.cities.find().sort({ name: 1 }).lean();
+  /**
+   * Every city in Cities.csv, sorted by name; with `countryCode`, only that
+   * country's cities (an unknown code gives an empty list).
+   */
+  async listCities(countryCode?: string): Promise<CityView[]> {
+    const filter = countryCode ? { countryCode } : {};
+    const cities = await this.cities.find(filter).sort({ name: 1 }).lean();
     return cities.map((city) => ({
       cityId: city.cityId,
       name: city.name,
@@ -147,6 +156,12 @@ export class ReferenceDataService {
       name: country.name,
       currency: country.currency,
     }));
+  }
+
+  /** GEN-12: the supported currencies (distinct in Countries.csv), sorted by code. */
+  async listCurrencies(): Promise<CurrencyView[]> {
+    const currencies = await this.currencies.find().sort({ code: 1 }).lean();
+    return currencies.map((currency) => ({ code: currency.code }));
   }
 
   /** ACC-09, ITN-18: whether a currency code is in the supported list. */
