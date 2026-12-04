@@ -14,8 +14,23 @@ import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import type { CurrentUser } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 
-export function ProfileForm({ user }: { user: CurrentUser }) {
+/** "EGP — Egyptian Pound", from the browser's own currency names. */
+function currencyLabel(code: string): string {
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "currency" }).of(code);
+    return name && name !== code ? `${code} — ${name}` : code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * `currencies`: the supported codes from GET /api/currencies (GEN-12). If the
+ * list could not be loaded it is empty, and a 3-letter code field is shown.
+ */
+export function ProfileForm({ user, currencies }: { user: CurrentUser; currencies: string[] }) {
   const router = useRouter();
   const { reload } = useAuth();
   const [pending, setPending] = useState(false);
@@ -84,15 +99,25 @@ export function ProfileForm({ user }: { user: CurrentUser }) {
         <FieldError id="phone-error" messages={fields.phone} />
       </div>
       <div className="grid gap-2">
-        {/* Becomes Member 6's currency picker once GET /api/currencies exists (GPS-58). */}
         <Label htmlFor="preferredCurrency">
           Preferred currency <span className="font-normal text-muted-foreground">(for itinerary budgets)</span>
         </Label>
-        <Input id="preferredCurrency" name="preferredCurrency" defaultValue={user.preferredCurrency ?? ""}
-          maxLength={3} placeholder="USD" className="w-28 uppercase"
-          aria-describedby="preferredCurrency-help preferredCurrency-error" aria-invalid={!!fields.preferredCurrency} />
+        {currencies.length > 0 ? (
+          <select id="preferredCurrency" name="preferredCurrency" defaultValue={user.preferredCurrency ?? ""}
+            aria-describedby="preferredCurrency-help preferredCurrency-error" aria-invalid={!!fields.preferredCurrency}
+            className={cn("h-9 w-full max-w-sm rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
+            {!user.preferredCurrency && <option value="">Not chosen (USD is used)</option>}
+            {currencies.map((code) => (
+              <option key={code} value={code}>{currencyLabel(code)}</option>
+            ))}
+          </select>
+        ) : (
+          <Input id="preferredCurrency" name="preferredCurrency" defaultValue={user.preferredCurrency ?? ""}
+            maxLength={3} placeholder="USD" className="w-28 uppercase"
+            aria-describedby="preferredCurrency-help preferredCurrency-error" aria-invalid={!!fields.preferredCurrency} />
+        )}
         <p id="preferredCurrency-help" className="text-xs text-muted-foreground">
-          A 3-letter code such as USD, EUR or EGP. Bookings are always charged in USD.
+          Itinerary budgets are converted to it. Bookings are always charged in USD.
         </p>
         <FieldError id="preferredCurrency-error" messages={fields.preferredCurrency} />
       </div>
