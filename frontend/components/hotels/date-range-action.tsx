@@ -146,7 +146,7 @@ export function DateRangeAction({
           open={confirming}
           onOpenChange={setConfirming}
           title={confirm.title}
-          description={confirm.description(range)}
+          description={nights > 0 ? confirm.description(range) : null}
           confirmLabel={confirm.confirmLabel}
           cancelLabel="Go back"
           onConfirm={run}
