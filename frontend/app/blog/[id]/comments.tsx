@@ -122,7 +122,7 @@ export function Comments({ postId }: { postId: string }) {
               {mine && editing !== c.id && <Button size="sm" variant="ghost" onClick={() => { setEditing(c.id); setEditText(c.content); }}>Edit</Button>}
               {(mine || admin) && <Button size="sm" variant="ghost" onClick={() => setToDelete(c)}>Delete</Button>}
               {admin && !c.hidden && <Button size="sm" variant="ghost" onClick={() => hide(c)}>Hide</Button>}
-              {!mine && !admin && <ReportButton type="comment" id={c.id} />}
+              {!mine && (!user || user.role === Role.USER) && <ReportButton type="comment" id={c.id} />}
             </div>
           </div>
         );

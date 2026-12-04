@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { Role } from "@/lib/api/types";
 import type { LikeState } from "@/lib/blog/types";
 import { Comments } from "./comments";
 
@@ -35,13 +36,19 @@ export function PostInteractions({ postId, likeCount, authorId }: { postId: stri
   }
 
   const isOwn = !!user && user.id === authorId;
+  // Likes and reports are for travellers (the API refuses admins and moderators).
+  const canInteract = !user || user.role === Role.USER;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-y py-3">
-        <Button variant={liked ? "default" : "outline"} aria-pressed={liked} disabled={pending} onClick={() => requireAuth(toggle)}>
-          {liked ? "Liked" : "Like"} · {count}
-        </Button>
-        {!isOwn && <ReportButton type="post" id={postId} />}
+        {canInteract ? (
+          <Button variant={liked ? "default" : "outline"} aria-pressed={liked} disabled={pending} onClick={() => requireAuth(toggle)}>
+            {liked ? "Liked" : "Like"} · {count}
+          </Button>
+        ) : (
+          <span className="text-sm text-muted-foreground">{count} likes</span>
+        )}
+        {canInteract && !isOwn && <ReportButton type="post" id={postId} />}
       </div>
       <Comments postId={postId} />
     </>
