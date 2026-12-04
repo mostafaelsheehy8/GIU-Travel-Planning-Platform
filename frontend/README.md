@@ -24,11 +24,11 @@ The browser only calls this Next.js server. `next.config.ts` forwards `/api/*` a
 |---|---|---|
 | Client Component (`"use client"`) | `apiFetch` from `@/lib/api/client` | `await apiFetch<Post>("/api/posts", { method: "POST", json: dto })` |
 | Server Component / page | `serverFetch` from `@/lib/api/server` | `const page = await serverFetch<Page<Hotel>>("/api/hotels/search?…")` |
-| ISR page (public post, public itinerary) | `serverFetch` with `next.revalidate` | `serverFetch(url, { next: { revalidate: 60 } })` |
+| ISR page (public post, author page, public itinerary) | `publicFetch` from `@/lib/api/public` (no cookies) | `export const revalidate = 60;` then `const post = await publicFetch<Post>(url); if (!post) notFound();` |
 | Who is signed in (server) | `getCurrentUser()` | null for a guest |
 | Who is signed in (client) | `useAuth()` | `{ user, reload, logout }` |
 
-Both throw `ApiError` for any non-2xx response: `error.message` is the API's message, `error.fieldErrors` maps a field to its messages (GEN-02). `apiFetch` refreshes the cookies once on a 401 and retries; `serverFetch` sends the visitor to `/auth/refresh`, which does the same and comes back.
+`serverFetch` reads the visitor's cookies, so a page that calls it is rendered per request (dynamic); use `publicFetch` on ISR pages and put anything that depends on the visitor (likes, edit buttons) in a Client Component. `apiFetch` and `serverFetch` throw `ApiError` for any non-2xx response: `error.message` is the API's message, `error.fieldErrors` maps a field to its messages (GEN-02). `apiFetch` refreshes the cookies once on a 401 and retries; `serverFetch` sends the visitor to `/auth/refresh`, which does the same and comes back.
 
 ## Protecting pages
 
