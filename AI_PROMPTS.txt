@@ -2268,3 +2268,29 @@ How the output was used:
 - I ran typecheck, lint and build, and tested the pages against the
   backend myself before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (bonus, Milestone 2, GPS-56), GEN-03, GEN-04, GEN-05
+
+Prompt:
+Asked Claude Code for the fifth pull request of my plan: the favourites
+page and a save button that Member 5 and Member 7 can put on the hotel
+and itinerary pages.
+
+How the output was used:
+- Backend: added GET /api/favourites/:type/:id -> { saved } in my
+  favourites module, so the button knows whether the item is saved. It
+  says false for anything not saved, so it reveals nothing about private
+  itineraries. Swagger and API-CONTRACTS.md updated; 3 e2e tests added.
+- /account/favourites lists saved hotels and itineraries (Dynamic SSR,
+  All / Hotels / Itineraries tabs and pages in the URL, empty state).
+  Items no longer available are shown as such and can still be removed.
+  Removing asks first with the shared ConfirmDialog.
+- components/favourites/FavouriteButton: Save / Saved toggle for
+  /hotels/[id] (Member 5) and /itineraries/[id] (Member 7). A guest is
+  sent to login and back; admins and moderators do not see it.
+- I ran the favourites e2e tests (18 passed) and unit tests (3 passed),
+  typecheck, lint and build, and tested the page against the backend
+  myself before the pull request.
+================================================
