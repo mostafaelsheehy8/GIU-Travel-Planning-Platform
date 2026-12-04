@@ -1,6 +1,7 @@
 import { Map as MapIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { DeleteItineraryButton } from "@/components/itineraries/delete-itinerary-button";
 import { ItineraryFormDialog } from "@/components/itineraries/itinerary-form-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -10,7 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { publicFetch } from "@/lib/api/public";
 import { serverFetch } from "@/lib/api/server";
 import type { Page } from "@/lib/api/types";
-import { formatCalendarDate } from "@/lib/itineraries/format";
+import { dayCountLabel, formatCalendarDate } from "@/lib/itineraries/format";
 import type { Country, ItineraryListItem } from "@/lib/itineraries/types";
 
 export const metadata: Metadata = { title: "My itineraries" };
@@ -29,6 +30,10 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
     // Reference data rarely changes, so it is cached for an hour.
     publicFetch<Country[]>("/api/countries", 3600),
   ]);
+  // Past the last page, e.g. after deleting the only itinerary on it.
+  if (itineraries.data.length === 0 && itineraries.totalPages > 0 && current > itineraries.totalPages) {
+    redirect(`/account/itineraries?page=${itineraries.totalPages}`);
+  }
   const countryList = countries ?? [];
   const countryName = new Map(countryList.map((c) => [c.code, c.name]));
 
@@ -67,7 +72,7 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
                   {itinerary.countryCodes.map((code) => countryName.get(code) ?? code).join(", ")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Starts {formatCalendarDate(itinerary.startDate)} Â· {itinerary.dayCount === 1 ? "1 day" : `${itinerary.dayCount} days`}
+                  Starts {formatCalendarDate(itinerary.startDate)} · {dayCountLabel(itinerary.dayCount)}
                 </p>
               </div>
               <div className="flex items-center gap-2">

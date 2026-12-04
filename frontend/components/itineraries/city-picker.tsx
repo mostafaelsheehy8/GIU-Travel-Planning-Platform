@@ -66,7 +66,8 @@ export function CityPicker({
               <label
                 key={city.cityId}
                 className={cn(
-                  "flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                  // The radio itself is hidden, so the row shows its keyboard focus.
+                  "flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                   selected && "bg-muted font-medium",
                 )}
               >

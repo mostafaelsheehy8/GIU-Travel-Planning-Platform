@@ -23,21 +23,25 @@ export const metadata: Metadata = { title: "Edit itinerary" };
  */
 export default async function ItineraryEditorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  let itinerary: ItineraryDetail;
-  try {
-    itinerary = await serverFetch<ItineraryDetail>(`/api/itineraries/${encodeURIComponent(id)}`);
-  } catch (err) {
-    // Not found, not an id, or someone else's: the same "not found" page for all three.
-    if (err instanceof ApiError && [400, 403, 404].includes(err.status)) notFound();
-    throw err;
-  }
-  // Reference data rarely changes, so it is cached for an hour.
-  const [countryList, cityList, currencyList, user] = await Promise.all([
+  // Everything is requested at once. publicFetch and getCurrentUser never
+  // throw, so only the itinerary needs error handling.
+  const itineraryRequest = serverFetch<ItineraryDetail>(`/api/itineraries/${encodeURIComponent(id)}`);
+  const others = Promise.all([
+    // Reference data rarely changes, so it is cached for an hour.
     publicFetch<Country[]>("/api/countries", 3600),
     publicFetch<City[]>("/api/cities", 3600),
     publicFetch<{ code: string }[]>("/api/currencies", 3600),
     getCurrentUser(),
   ]);
+  let itinerary: ItineraryDetail;
+  try {
+    itinerary = await itineraryRequest;
+  } catch (err) {
+    // Not found, not an id, or someone else's: the same "not found" page for all three.
+    if (err instanceof ApiError && [400, 403, 404].includes(err.status)) notFound();
+    throw err;
+  }
+  const [countryList, cityList, currencyList, user] = await others;
   const countries = countryList ?? [];
   const cities = cityList ?? [];
   const currencies = (currencyList ?? []).map((c) => c.code);
