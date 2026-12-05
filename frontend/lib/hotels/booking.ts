@@ -99,6 +99,84 @@ export interface HotelReservation {
   holdExpiresAt: string | null;
 }
 
+export type ReservationStatus = HotelReservation["status"];
+
+/** One room of a reservation, copied when it was made. */
+export interface ReservedRoom {
+  roomId: string;
+  name: string;
+  type: string;
+  beds: number;
+  pricePerNight: number;
+  adults: number;
+  childAges: number[];
+}
+
+/** PAY-03: the refund created when a reservation is cancelled. */
+export interface ReservationRefund {
+  id: string;
+  status: string;
+  amount: number;
+  currency: string;
+  createdAt: string;
+}
+
+/** HTL-20: `GET /api/hotel-bookings/:id`, every detail of one reservation. */
+export interface HotelReservationDetails extends HotelReservation {
+  rooms: ReservedRoom[];
+  /** The hotel's policy as it was when the reservation was made. */
+  policy: HotelPolicy;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  refund: ReservationRefund | null;
+  createdAt: string;
+}
+
+/** HTL-20: one row of `GET /api/hotel-bookings?group=`. */
+export interface HotelReservationSummary extends HotelReservation {
+  rooms: ReservedRoom[];
+}
+
+export const RESERVATION_GROUPS = ["Upcoming", "Past", "Cancelled"] as const;
+export type ReservationGroup = (typeof RESERVATION_GROUPS)[number];
+
+/** HTL-21: `GET /api/hotel-bookings/:id/cancellation-quote`. */
+export interface CancellationQuote {
+  daysBeforeCheckIn: number;
+  refundPercent: number;
+  refundAmount: number;
+  currency: string;
+}
+
+/** HTL-23: the signed-in user's own review of a reservation. */
+export interface MyHotelReview extends HotelReview {
+  reservationId: string;
+}
+
+/** The longest review or reply text (backend MAX_REVIEW_LENGTH). */
+export const MAX_REVIEW_LENGTH = 1000;
+
+/** HTL-22: one reservation in the hotel moderator's list. */
+export interface ModeratorReservation {
+  id: string;
+  reference: string | null;
+  status: ReservationStatus;
+  guest: { id: string; name: string | null; email: string | null };
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  rooms: { name: string; type: string; adults: number; childAges: number[] }[];
+  guestCount: number;
+}
+
+export const RESERVATION_STATUSES: ReservationStatus[] = [
+  "Pending Payment",
+  "Confirmed",
+  "Completed",
+  "Cancelled",
+  "Expired",
+];
+
 /** The query that links search and itineraries to a hotel page (agreed with Member 7). */
 export interface StayQuery {
   checkIn?: string;

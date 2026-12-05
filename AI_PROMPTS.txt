@@ -2369,3 +2369,36 @@ How the output was used:
   unverified user, and the pages after the hold.
 - I ran typecheck, lint and build before the pull request.
 ================================================
+Date: 2026-12-06
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-20, HTL-21, HTL-23, HTL-22, HTL-26 (Milestone 2, my reservations and hotel moderator pages)
+
+Prompt:
+Asked Claude Code to build my reservations (groups, details, cancel,
+review) and the hotel moderator's reservations and review replies, with
+the small backend route Member 1 approved for reading my own review,
+then test everything against the real backend and the workbook text.
+
+How the output was used:
+- Backend (my module): GET /api/hotel-bookings/:id/review returns the
+  user's own review (also when hidden, marked hidden) or 404, so the
+  page knows whether to offer write or edit. Unit and e2e tests, Swagger
+  and my API-CONTRACTS row.
+- /account/reservations (Upcoming, Past, Cancelled) and
+  /account/reservations/[id] are Dynamic SSR: private to the user and
+  changed by payment, cancellation and completion. The details page is
+  also HTL-17's confirmation page that Member 6's payment returns to.
+- Cancel shows the refund quote, then the shared ConfirmDialog sends
+  { confirm: true }. The review form (1-5 stars, 1000 characters, edit,
+  delete with confirmation) is a Client Component.
+- /hotel-manage/reservations (status filter as a GET form) and
+  /hotel-manage/reviews (reply, edit, delete) use Member 4's
+  HotelManageNav and my-hotel helper, and Member 1's FilterBar.
+- Testing found that a failed refund left the page looking Confirmed
+  though the API had cancelled it; the page now refreshes on that
+  error and no longer says "No refund was due". The workbook check
+  found the list did not show the number of guests; it does now.
+- I ran the backend tests (unit 1581/1581, e2e 1382/1382), and
+  typecheck, lint and build in the frontend before the pull request.
+================================================
