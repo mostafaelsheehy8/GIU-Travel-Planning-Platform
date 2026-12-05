@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AuthorLink } from "@/components/blog/post-card";
+import { FavouriteButton } from "@/components/favourites/favourite-button";
 import { PublicBudget } from "@/components/itineraries/public-budget";
 import { PublicDays } from "@/components/itineraries/public-days";
 import { PublicItineraryActions } from "@/components/itineraries/public-itinerary-actions";
@@ -72,7 +73,11 @@ export default async function PublicItineraryPage({ params }: Props) {
           <h1 className="text-3xl font-semibold tracking-tight break-words">{itinerary.title}</h1>
           {/* useRequireAuth reads the URL, which needs a Suspense boundary on a cached page. */}
           <Suspense fallback={null}>
-            <PublicItineraryActions itineraryId={itinerary.id} authorId={itinerary.author.id} />
+            <div className="flex items-center gap-2">
+              {/* BON-02 (Member 4): save it to My favourites; checks the visitor in the browser. */}
+              <FavouriteButton type="itineraries" id={itinerary.id} />
+              <PublicItineraryActions itineraryId={itinerary.id} authorId={itinerary.author.id} />
+            </div>
           </Suspense>
         </div>
         <p className="text-sm text-muted-foreground">

@@ -2134,6 +2134,182 @@ How the output was used:
   (not the edited form) and only the latest answer is kept, in a small
   use-lookup hook shared by both searches.
 ================================================
+Date: 2026-12-04
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11, HTL-12 (Milestone 2, hotel search page)
+
+Prompt:
+Gave Claude Code my Milestone 2 Jira task and the frontend README, and
+asked for a plan first (pages, rendering, what I need from others).
+After Member 1 approved it, asked it to build the hotel search page with
+the shared components, test it against the real backend, and check it
+against the workbook text.
+
+How the output was used:
+- /hotels is Dynamic SSR: the search is in the URL and the server runs
+  it on every request, because free rooms and prices change all the
+  time, and a result page can be shared or reloaded. The form is a
+  Client Component, because the city list follows the chosen country.
+- Country or city, dates, guests, rooms (default 1), min and max price
+  per night (typed in dollars, sent in cents), minimum rating 1-5, and
+  sort by price or rating; 10 per page with the shared Pagination.
+- Loading, empty and error states use the shared components, and the
+  API's 400 messages appear under the right field.
+- The workbook check found the rating filter stopped at 4.5; 5 was
+  added. The country and city lists are temporary until Member 6's
+  shared picker is ready, and the select uses Member 1's selectClass.
+- Tested against the backend on a separate test database: results,
+  both sort orders (with rated and unrated hotels), the price filter,
+  no results, three API errors and the backend-down state.
+- I ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-08, GEN-12, GEN-14
+
+Prompt:
+Gave Claude Code my Milestone 2 Jira task (hotel moderator pages, rooms,
+availability, admin creates a hotel, favourites bonus) and asked for a
+plan first. After approving it, asked for the first pull request: the
+hotel profile and photos page, the admin "New hotel" page, and a hotel
+navigation that Member 5's reservations and reviews pages also use.
+
+How the output was used:
+- /hotel-manage shows the moderator's own hotel (id from
+  assignedProvider in /api/auth/me) with a profile form (PATCH
+  /api/hotels/:id) and photos (shared ImageUpload, remove with the
+  shared ConfirmDialog).
+- /admin/hotels/new creates a hotel (POST /api/hotels) and links to
+  New moderator afterwards.
+- HotelManageNav in components/hotels links my pages and Member 5's
+  Reservations and Reviews pages.
+- A temporary CityPicker (GET /api/countries, /api/cities) until
+  Member 6 adds a shared one.
+- Rendering: Dynamic SSR with serverFetch, client forms with apiFetch,
+  because each page shows one moderator's live data.
+- I ran typecheck, lint and build, and tested the pages against the
+  backend myself before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-09, HTL-10 (Milestone 2, GPS-56), GEN-02
+
+Prompt:
+Asked Claude Code for the second pull request of my plan: the hotel
+policies page for check-in/out times and cancellation tiers.
+
+How the output was used:
+- /hotel-manage/policies loads the current policy (Dynamic SSR,
+  serverFetch) and saves it with PUT /api/hotels/:id/policies.
+- Tier rows can be added and removed before saving; saving replaces
+  the whole policy. The API's errors show next to each tier
+  (cancellationTiers.N.daysBefore / refundPercent) and under the list
+  for a repeated threshold.
+- The page explains the refund rule (highest threshold not above the
+  days left, otherwise no refund) and that existing reservations keep
+  their policy.
+- Moved "find my hotel" into lib/hotels/my-hotel.ts so every
+  /hotel-manage page uses the same code.
+- I ran typecheck, lint and build, and tested the page against the
+  backend myself before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-03, HTL-05, HTL-06 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-05
+
+Prompt:
+Asked Claude Code for the third pull request of my plan: the rooms pages
+(list, add, edit, deactivate, reactivate, delete).
+
+How the output was used:
+- /hotel-manage/rooms lists the rooms (Dynamic SSR, 10 per page with
+  the shared Pagination, empty state with "Add room").
+- /hotel-manage/rooms/new adds a room; the price is typed in dollars and
+  sent in cents; a duplicate name shows the API's 409 message.
+- /hotel-manage/rooms/[roomId] edits beds, guests and price, and
+  deactivates, reactivates or deletes the room. Deactivate and delete
+  ask first with the shared ConfirmDialog, which shows the API's 409
+  when the room has reservations.
+- Backend: added GET /api/hotels/:id/rooms/:roomId (own hotel only) in
+  my hotels module, because the room page needs one room. Swagger,
+  API-CONTRACTS.md and HOTELS-DESIGN.md updated; 4 e2e tests added.
+- I ran the hotels e2e tests (123 passed), typecheck, lint and build,
+  and tested the pages against the backend myself before the pull
+  request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-04, HTL-05, HTL-06, HTL-08 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-05
+
+Prompt:
+Asked Claude Code for the fourth pull request of my plan: bookable dates
+and blocks on the room page, and the room status grid.
+
+How the output was used:
+- The room page now lists bookable ranges and blocks. Moderators add
+  bookable dates, remove a whole range or some nights (the range is
+  split), block dates and unblock them. Removing and blocking ask first
+  with the shared ConfirmDialog, which shows the API's 409 when a
+  reservation, a hold or another block has one of the nights. Past
+  nights have no buttons, because the API refuses them.
+- Each date form says the check-out day is not included and shows the
+  nights it covers, because ranges are [first night, check-out).
+- /hotel-manage/availability shows rooms x nights for a chosen period
+  (default 14 nights, at most 92): Available, Booked, Held (waiting for
+  payment), Blocked or Not bookable, by colour and letter, plus a table
+  of booked stays with their reservation references (HTL-08). Dynamic
+  SSR with a GET form, so it works without JavaScript.
+- "Today" is computed in Africa/Cairo, the same as the backend.
+- I ran typecheck, lint and build, and tested the pages against the
+  backend myself before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (bonus, Milestone 2, GPS-56), GEN-03, GEN-04, GEN-05
+
+Prompt:
+Asked Claude Code for the fifth pull request of my plan: the favourites
+page and a save button that Member 5 and Member 7 can put on the hotel
+and itinerary pages.
+
+How the output was used:
+- Backend: added GET /api/favourites/:type/:id -> { saved } in my
+  favourites module, so the button knows whether the item is saved. It
+  says false for anything not saved, so it reveals nothing about private
+  itineraries. Swagger and API-CONTRACTS.md updated; 3 e2e tests added.
+- /account/favourites lists saved hotels and itineraries (Dynamic SSR,
+  All / Hotels / Itineraries tabs and pages in the URL, empty state).
+  Items no longer available are shown as such and can still be removed.
+  Removing asks first with the shared ConfirmDialog.
+- components/favourites/FavouriteButton: Save / Saved toggle for
+  /hotels/[id] (Member 5) and /itineraries/[id] (Member 7). A guest is
+  sent to login and back; admins and moderators do not see it.
+- I ran the favourites e2e tests (18 passed) and unit tests (3 passed),
+  typecheck, lint and build, and tested the page against the backend
+  myself before the pull request.
+================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-21 (with Member 4's BON-02)
+
+Prompt:
+Asked Claude Code to add Mostafa Ayman's FavouriteButton (#98, merged) to
+my public itinerary page, as he asked.
+
+How the output was used:
+- /itineraries/[id] shows <FavouriteButton type="itineraries" /> next to
+  Clone/Edit, inside the same Suspense boundary (both read the URL through
+  useRequireAuth). It is a Client Component, so the page stays ISR.
+- I tested save, reload (still saved) and unsave in the browser, and ran
+  typecheck, lint and build before the pull request.
+================================================
 Date: 2026-12-05
 Student: Baraa Tantawy (Member 7)
 Tool: Claude Code (Claude Opus 5.5)

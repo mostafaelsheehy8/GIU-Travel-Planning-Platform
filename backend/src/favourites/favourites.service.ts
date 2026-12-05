@@ -52,6 +52,24 @@ export class FavouritesService {
     }
   }
 
+  /**
+   * Whether the user saved this item, for the save button on a hotel or
+   * itinerary page. Reveals nothing about the item itself: an unknown or
+   * hidden item is simply not saved, or saved and no longer available.
+   */
+  async isSaved(
+    user: AuthenticatedUser,
+    type: FavouriteType,
+    id: string,
+  ): Promise<boolean> {
+    const found = await this.favourites.exists({
+      userId: user.id,
+      type,
+      targetId: id,
+    });
+    return found !== null;
+  }
+
   /** Removing something that is not saved changes nothing. */
   async remove(
     user: AuthenticatedUser,
