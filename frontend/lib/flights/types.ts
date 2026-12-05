@@ -93,3 +93,36 @@ export interface Flight {
   status: FlightStatus;
   cabins: Cabin[];
 }
+
+/** FLT-08: the airline's extra-bag policy; null when it sells none. */
+export interface BaggagePolicy {
+  /** Per extra bag, USD cents. */
+  extraBagPrice: number;
+  /** 0 means no extra bags. */
+  maxExtraBagsPerPassenger: number;
+  currency: "USD";
+}
+
+/** FLT-09: one cancellation tier. */
+export interface CancellationTier {
+  daysBeforeDeparture: number;
+  refundPercent: number;
+}
+
+/** `AirlineResponseDto` (FLT-01, FLT-08, FLT-09). */
+export interface Airline {
+  id: string;
+  name: string;
+  code: string;
+  logoUrl: string | null;
+  /** False when an admin has deactivated the airline: its flights cannot be booked. */
+  isActive: boolean;
+  baggagePolicy: BaggagePolicy | null;
+  /** Sorted by daysBeforeDeparture, lowest first. */
+  cancellationTiers: CancellationTier[];
+}
+
+/** `GET /api/flights/:id` (FLT-17): the flight with its airline and policies. */
+export interface FlightDetails extends Flight {
+  airline: Airline;
+}

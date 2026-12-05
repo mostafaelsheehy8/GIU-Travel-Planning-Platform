@@ -2359,3 +2359,26 @@ How the output was used:
   airport, invalid date).
 - Committed by me after review.
 ================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-17, FLT-30, GEN-06, FLT-08, FLT-09 (display), GEN-04, GEN-16 (Jira GPS-54)
+
+Prompt:
+Build PR 2 (feature/FLT-17-flight-details-ui, branched from
+feature/FLT-11-flight-search-ui because PR 1 was not merged yet):
+/flights/[id] with airline and logo, flight number, "City (IATA)" airports,
+local times with time zones, duration, status banners (Cancelled/Departed,
+inactive airline), a cabin table (price, seats left, baggage), the extra-bag
+policy, the cancellation tiers and a Book button per cabin, reading
+adults/children/infants/cabinClass from the query. Loading, error and
+not-found states. No commit or push.
+
+How the output was used:
+- Reviewed the page, the cabin table and the policy components, and the
+  shared airport lookup moved out of the search page.
+- Ran typecheck, lint and build, and checked the unknown-id and invalid-id
+  pages against the local API. The shared database had no flights, so a
+  real flight page was not tested yet.
+- Committed by me after review.
+================================================

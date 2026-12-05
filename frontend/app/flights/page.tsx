@@ -4,15 +4,14 @@ import { PlaneTakeoff, SearchX } from "lucide-react";
 import { FlightResultCard } from "@/components/flights/flight-result-card";
 import { FlightSearchForm } from "@/components/flights/flight-search-form";
 import { RoundTripSummary, type ChosenLeg } from "@/components/flights/round-trip-summary";
-import type { Airport } from "@/components/shared/airport-picker";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/feedback";
 import { Pagination } from "@/components/shared/pagination";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { serverFetch } from "@/lib/api/server";
-import type { Page } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
+import { findAirport } from "@/lib/flights/airports";
 import {
   detailsHref,
   hasSearch,
@@ -30,19 +29,6 @@ export const metadata: Metadata = {
   title: "Flights",
   description: "Search one-way and round-trip flights by airport, date, passengers, cabin and price.",
 };
-
-/** The airport for an IATA code in the URL, to show it in the picker. Null if unknown. */
-async function findAirport(code: string | undefined): Promise<Airport | null> {
-  if (!code) return null;
-  try {
-    const page = await serverFetch<Page<Airport>>(`/api/airports?q=${encodeURIComponent(code)}`, {
-      onUnauthorized: "throw",
-    });
-    return page.data.find((a) => a.iataCode === code.toUpperCase()) ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * A chosen leg for the round-trip summary: taken from the results on this
