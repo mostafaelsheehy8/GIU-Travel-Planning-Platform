@@ -1981,3 +1981,31 @@ How the output was used:
   in the header.
 - I ran typecheck and lint before the pull request.
 ================================================
+Date: 2026-12-05
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-12 (Jira GPS-58)
+
+Prompt:
+Build the remaining GEN-12 pickers in frontend/components/shared, modeled on
+AirportPicker: a PlacePicker with mode "city" | "country" | "either" over
+GET /api/countries and GET /api/cities?countryCode=, returning { cityId } or
+{ countryCode }; a CurrencyPicker over GET /api/currencies returning the
+code; CityPicker and CountryPicker as thin wrappers; usage examples in
+SHARED-COMPONENTS.md; and run typecheck, lint and build.
+
+How the output was used:
+- Claude re-read AirportPicker and matched its search box, keyboard,
+  ARIA, styling and value/onChange pattern. The short lists are loaded
+  once per page and searched in the browser, through one internal
+  OptionCombobox so the logic is not copied three times.
+- "either" mode shows a Country box, then an optional City box narrowed by
+  ?countryCode=; the value is the city once chosen, otherwise the country.
+  The value type follows the mode in TypeScript.
+- CurrencyPicker labels use the browser's currency names, like Member 1's
+  profile currency list (ACC-09), so the two look the same.
+- SHARED-COMPONENTS.md: new table rows, a route/value table and examples;
+  the old "no city picker" note was replaced.
+- Typecheck, lint and build pass. Not yet tried in a browser. I reviewed
+  the code before committing.
+================================================

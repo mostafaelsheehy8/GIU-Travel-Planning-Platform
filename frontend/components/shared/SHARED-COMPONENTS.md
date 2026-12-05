@@ -14,6 +14,8 @@ Building blocks every page needs for GEN-02, GEN-03, GEN-04, GEN-05, GEN-08, GEN
 | `LoadingState`, `Spinner`, `ErrorState`, `SuccessMessage` | `feedback.tsx` | can be rendered from one; function props need a client parent |
 | `ImageUpload`, `checkImage`, `IMAGE_RULES` | `image-upload.tsx` | client only |
 | `AirportPicker`, `Airport`, `airportLabel` | `airport-picker.tsx` | client only |
+| `PlacePicker`, `CityPicker`, `CountryPicker` | `place-picker.tsx` | client only |
+| `CurrencyPicker`, `currencyName` | `currency-picker.tsx` | client only |
 
 Please use these instead of making your own copies, and tell Member 6 if something is missing.
 
@@ -143,7 +145,19 @@ const [files, setFiles] = useState<File[]>([]);
 
 ## Reference pickers (GEN-12)
 
-Only **airports** have a backend endpoint today (`GET /api/airports?q=&page=`, public, 10 per page). There's no picker for countries, cities or currencies yet, because the API has no route for them.
+Each picker reads a public reference route and returns the official dataset ID, which is what the API expects (API-CONTRACTS: references use dataset IDs, not Mongo `_id`).
+
+| Picker | Route | Value |
+|---|---|---|
+| `AirportPicker` | `GET /api/airports?q=&page=` (searched on the server, 10 per page) | the `Airport`; send `iataCode` |
+| `CityPicker` | `GET /api/cities` (`?countryCode=` when limited) | `{ cityId }`, e.g. `{ cityId: "cairo" }` |
+| `CountryPicker` | `GET /api/countries` | `{ countryCode }`, e.g. `{ countryCode: "EG" }` |
+| `PlacePicker mode="either"` | both of the above | `{ cityId }` or `{ countryCode }` |
+| `CurrencyPicker` | `GET /api/currencies` | the code, e.g. `"EGP"` |
+
+Countries, cities and currencies are short lists. Each one is fetched once per page load, shared by every picker on the page, and searched in the browser. If a list can't load, the dropdown shows the error and a "Try again" button.
+
+### AirportPicker
 
 ```tsx
 "use client";
@@ -160,3 +174,53 @@ const [from, setFrom] = useState<Airport | null>(null);
 ```
 
 Pass `name="from"` to add a hidden input with the IATA code for a plain `<form>`.
+
+### CityPicker and CountryPicker
+
+```tsx
+"use client";
+import { CityPicker, CountryPicker, type CityValue, type CountryValue } from "@/components/shared/place-picker";
+
+const [country, setCountry] = useState<CountryValue | null>(null);
+const [city, setCity] = useState<CityValue | null>(null);
+
+<CountryPicker id="country" label="Country" value={country} onChange={setCountry} />
+<CityPicker id="city" label="City" value={city} onChange={setCity}
+  invalid={!!fieldMessages(error, "cityId")} describedBy="city-error" />
+<FieldErrors id="city-error" error={error} field="cityId" />
+
+// send city?.cityId / country?.countryCode to the API
+```
+
+To list only one country's cities, pass `countryCode="EG"` to `CityPicker`. `name` adds a hidden input with the ID for a plain `<form>`. Both components are `PlacePicker` with `mode="city"` or `mode="country"`.
+
+### PlacePicker, either mode
+
+For a field that takes a city or a whole country, such as a search filter. It shows a Country box, then an optional City box limited to that country. The value is the city once one is chosen, otherwise the country.
+
+```tsx
+import { PlacePicker, type PlaceValue } from "@/components/shared/place-picker";
+
+const [place, setPlace] = useState<PlaceValue | null>(null);
+
+<PlacePicker mode="either" id="where" label="Where" value={place} onChange={setPlace} />
+
+const query = !place ? {} : "cityId" in place ? { cityId: place.cityId } : { countryCode: place.countryCode };
+```
+
+Either mode has no `name` prop. Read the value from `onChange`.
+
+### CurrencyPicker
+
+```tsx
+"use client";
+import { CurrencyPicker } from "@/components/shared/currency-picker";
+
+const [currency, setCurrency] = useState<string | null>("USD");
+
+<CurrencyPicker id="currency" label="Currency" value={currency} onChange={setCurrency}
+  invalid={!!fieldMessages(error, "currency")} describedBy="currency-error" />
+<FieldErrors id="currency-error" error={error} field="currency" />
+```
+
+Options look like "EGP — Egyptian Pound", using the browser's currency names, the same as the profile page. Search matches the code or the name. `name` adds a hidden input with the code.
