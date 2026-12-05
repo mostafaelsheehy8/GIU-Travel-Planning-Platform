@@ -2410,3 +2410,29 @@ How the output was used:
   selectable mode were not tested in a browser yet.
 - Committed by me after review.
 ================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-01, FLT-08, FLT-09, GEN-02, GEN-08, GEN-16 (Jira GPS-54, PR 5)
+
+Prompt:
+Start PR 5 feature/FLT-01-airline-dashboard-ui from
+feature/FLT-28-seat-map-ui. Build components/flights/airline-nav.tsx, the
+/airline overview, /airline/profile (name and code with JSON
+PATCH /api/airlines/:id, logo with Ahmed's ImageUpload kind="airline-logo"
+method="PATCH") and /airline/policies (baggage policy
+PUT /api/airlines/:id/baggage-policy, cancellation tiers editor
+PUT /api/airlines/:id/cancellation-policy). Airline id from
+user.assignedProvider. Dynamic SSR data, Client Component forms with
+apiFetch then router.refresh(). Shared components and shadcn only, with
+field errors, success, loading and error states. No commit or push.
+
+How the output was used:
+- The AI wrote the pages, forms and lib/flights/my-airline.ts following the
+  approved GPS-54 plan and Member 4's hotel-manage pattern. I reviewed the
+  code.
+- Ran typecheck, lint and build (all passed), and checked that a guest
+  opening /airline is redirected (307).
+- The pages were not tested as an airline moderator yet; I will test them
+  together with PR 6.
+================================================
