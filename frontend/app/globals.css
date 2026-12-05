@@ -121,8 +121,32 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    /* Room for the scrollbar is always kept, so pages do not shift sideways
+       when moving between a short page and a long one. */
+    scrollbar-gutter: stable;
+  }
   body {
     /* font-sans here, not on html: next/font defines --font-geist-sans on body. */
     @apply bg-background font-sans text-foreground;
+  }
+  h1,
+  h2,
+  h3 {
+    /* Long titles break into lines of similar length. */
+    text-wrap: balance;
+  }
+}
+
+/* For visitors who ask their system for less motion: transitions and
+   animations finish at once, so nothing slides, fades or nudges. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
