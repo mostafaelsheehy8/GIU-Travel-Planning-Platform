@@ -5,6 +5,7 @@ import { bookHref, seatsNeeded, type Passengers } from "@/lib/flights/query";
 import { cabinLabel, type Cabin } from "@/lib/flights/types";
 import { cn } from "@/lib/utils";
 import { BookButton } from "./book-button";
+import { SeatMapDialog } from "./seat-map-dialog";
 
 function baggage(cabin: Cabin): string {
   const bags = cabin.freeBagsPerPassenger;
@@ -15,7 +16,8 @@ function baggage(cabin: Cabin): string {
 /**
  * FLT-17: every cabin with its price, seats remaining and free baggage, and a
  * Book button per cabin (FLT-11 "select a flight and cabin category to
- * continue"). The cabin the user searched for is marked.
+ * continue"). The cabin the user searched for is marked. "View seats" opens
+ * the cabin's read-only seat map (FLT-28), in any flight status.
  *
  * `bookable` is false for a Cancelled or Departed flight or a deactivated
  * airline (FLT-30, ACC-15): the reason is shown by the page, and no Book
@@ -24,12 +26,14 @@ function baggage(cabin: Cabin): string {
  */
 export function CabinTable({
   flightId,
+  flightNumber,
   cabins,
   passengers,
   requestedClass,
   bookable,
 }: {
   flightId: string;
+  flightNumber: string;
   cabins: Cabin[];
   passengers: Passengers;
   requestedClass?: string;
@@ -44,6 +48,7 @@ export function CabinTable({
           <TableHead className="text-right">Price per seat</TableHead>
           <TableHead className="text-right">Seats left</TableHead>
           <TableHead>Free baggage</TableHead>
+          <TableHead><span className="sr-only">Seat map</span></TableHead>
           {bookable && <TableHead className="text-right"><span className="sr-only">Book</span></TableHead>}
         </TableRow>
       </TableHeader>
@@ -62,6 +67,14 @@ export function CabinTable({
               <TableCell className="text-right tabular-nums">{formatMoney(cabin.price, cabin.currency)}</TableCell>
               <TableCell className="text-right tabular-nums">{cabin.seatsAvailable}</TableCell>
               <TableCell className="whitespace-normal">{baggage(cabin)}</TableCell>
+              <TableCell>
+                <SeatMapDialog
+                  flightId={flightId}
+                  cabinId={cabin.id}
+                  cabinClass={cabin.class}
+                  flightNumber={flightNumber}
+                />
+              </TableCell>
               {bookable && (
                 <TableCell className="text-right">
                   {enough ? (

@@ -2382,3 +2382,31 @@ How the output was used:
   real flight page was not tested yet.
 - Committed by me after review.
 ================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (bonus), with FLT-17 (Jira GPS-54)
+
+Prompt:
+Build PR 3 (feature/FLT-28-seat-map-ui, branched from
+feature/FLT-17-flight-details-ui because PRs #109 and #110 were not merged
+yet): components/flights/seat-map.tsx with the props agreed with Ali
+(flightId, cabinId, selectable, maxSeats, selected and onChange as
+Array<{ passenger, seat }>, zero-based), data from
+GET /api/flights/:id/seats?cabinId=, held/booked seats disabled, a free seat
+going to the next passenger without one, a chosen seat freed on click,
+read-only when not selectable, its own loading, error (retry) and legend,
+accessible buttons, and a read-only "View seats" per cabin on the details
+page. No commit or push.
+
+How the output was used:
+- Reviewed the component, the dialog and the selection rules, which were
+  kept in lib/flights/seats.ts so they could be checked without a browser.
+- Ran typecheck, lint and build, and ran 11 checks of the selection rules
+  with Node (all passed).
+- Checked through the /api proxy that the seats route answers 404 for an
+  unknown flight and 400 for a missing cabinId or bad id. The shared
+  database had no flights, so the seat map with real seats and the
+  selectable mode were not tested in a browser yet.
+- Committed by me after review.
+================================================

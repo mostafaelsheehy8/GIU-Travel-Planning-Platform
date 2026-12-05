@@ -155,6 +155,7 @@ export default async function FlightDetailsPage({
         ) : (
           <CabinTable
             flightId={flight.id}
+            flightNumber={flight.flightNumber}
             cabins={flight.cabins}
             passengers={passengers}
             requestedClass={query.cabinClass}

@@ -126,3 +126,19 @@ export interface Airline {
 export interface FlightDetails extends Flight {
   airline: Airline;
 }
+
+/** FLT-28: a seat's state. Who holds a seat is never shown. */
+export type SeatStatus = "free" | "held" | "booked";
+
+/** `GET /api/flights/:id/seats?cabinId=` (FLT-28). Rows start at 1 in each cabin. */
+export interface SeatMapData {
+  flightId: string;
+  flightStatus: FlightStatus;
+  cabinId: string;
+  cabinClass: CabinClass;
+  totalSeats: number;
+  /** A-F for Economy and Premium Economy, A-D for Business and First. */
+  letters: string[];
+  /** The last row can have fewer seats. */
+  rows: { row: number; seats: { seat: string; status: SeatStatus }[] }[];
+}
