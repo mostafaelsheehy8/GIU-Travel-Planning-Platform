@@ -20,7 +20,11 @@ import { AuthenticatedUser, CurrentUser, Roles } from '../auth/decorators';
 import { ApiErrors, NOT_LOGGED_IN } from '../common/api-errors';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import { Role } from '../users/user.enums';
-import { FavouritesPageDto, ListFavouritesQueryDto } from './dto/favourite.dto';
+import {
+  FavouritesPageDto,
+  FavouriteStatusDto,
+  ListFavouritesQueryDto,
+} from './dto/favourite.dto';
 import { FavouritesService } from './favourites.service';
 import { FavouriteType } from './schemas/favourite.schema';
 
@@ -56,6 +60,28 @@ export class FavouritesController {
     @Query() query: ListFavouritesQueryDto,
   ): Promise<FavouritesPageDto> {
     return this.favourites.list(user, query.type, query.page);
+  }
+
+  @Get(':type/:id')
+  @ApiOperation({
+    summary: 'Is this hotel or itinerary in my favourites? (BON-02)',
+    description:
+      'For the save button on a hotel or itinerary page. saved is false for anything not saved, whether or not it exists.',
+  })
+  @typeParam()
+  @ApiParam({ name: 'id', description: 'Hotel or itinerary id' })
+  @ApiOkResponse({ type: FavouriteStatusDto })
+  @ApiErrors({
+    400: 'Invalid type or id',
+    401: NOT_LOGGED_IN,
+    403: NOT_A_USER,
+  })
+  async status(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('type', typePipe) type: FavouriteType,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<FavouriteStatusDto> {
+    return { saved: await this.favourites.isSaved(user, type, id) };
   }
 
   @Put(':type/:id')

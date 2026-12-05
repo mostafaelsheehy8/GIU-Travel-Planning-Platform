@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BarChart3, Building2, Flag, Hotel, Receipt, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { LinkCard } from "@/components/layout/link-card";
 import { serverFetch } from "@/lib/api/server";
 import type { Page } from "@/lib/api/types";
 import type { AdminAccount } from "@/lib/admin/types";
@@ -8,11 +8,14 @@ import type { AdminAccount } from "@/lib/admin/types";
 export const metadata: Metadata = { title: "Admin" };
 
 const SECTIONS = [
-  { href: "/admin/accounts", title: "Accounts", text: "Search users and moderators, suspend or reactivate them, set a temporary password." },
-  { href: "/admin/moderators/new", title: "New moderator", text: "Create a hotel or airline moderator account linked to one provider." },
-  { href: "/admin/providers", title: "Airlines & hotels", text: "Deactivate or reactivate a provider. Confirmed bookings stay valid." },
-  { href: "/admin/bookings", title: "Bookings", text: "Read-only list of every flight and hotel booking, with filters." },
-  { href: "/admin/analytics", title: "Analytics", text: "Bookings and revenue per airline and hotel over a period." },
+  { href: "/admin/accounts", title: "Accounts", text: "Search users and moderators, suspend or reactivate them, set a temporary password.", icon: Users },
+  { href: "/admin/hotels/new", title: "New hotel", text: "Add a hotel, then create the moderator who manages it.", icon: Hotel },
+  { href: "/admin/moderators/new", title: "New moderator", text: "Create a hotel or airline moderator account linked to one provider.", icon: UserPlus },
+  { href: "/admin/providers", title: "Airlines & hotels", text: "Deactivate or reactivate a provider. Confirmed bookings stay valid.", icon: Building2 },
+  { href: "/admin/bookings", title: "Bookings", text: "Read-only list of every flight and hotel booking, with filters.", icon: Receipt },
+  { href: "/admin/analytics", title: "Analytics", text: "Bookings and revenue per airline and hotel over a period.", icon: BarChart3 },
+  { href: "/admin/reports", title: "Reports", text: "Content users reported: dismiss the report, or hide or delete the content.", icon: Flag },
+  { href: "/admin/content", title: "Moderate content", text: "Hide or delete a post, comment, review or itinerary directly.", icon: ShieldCheck },
 ];
 
 /** Dynamic SSR: the counts are live. */
@@ -31,14 +34,7 @@ export default async function AdminHome() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {SECTIONS.map((section) => (
-          <Link key={section.href} href={section.href} className="rounded-xl focus-visible:outline-2">
-            <Card className="h-full transition-colors hover:bg-muted/50">
-              <CardHeader>
-                <CardTitle>{section.title}</CardTitle>
-                <CardDescription>{section.text}</CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
+          <LinkCard key={section.href} {...section} />
         ))}
       </div>
     </div>

@@ -553,6 +553,64 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
       });
     });
 
+    describe('GET /api/hotels/:id/rooms/:roomId (Milestone 2 room page)', () => {
+      const getRoom = (cookie: string, hotelId: string, roomId: string) =>
+        ctx
+          .http()
+          .get(`/api/hotels/${hotelId}/rooms/${roomId}`)
+          .set('Cookie', cookie);
+
+      it('returns one room, including an inactive one', async () => {
+        const { id, moderator } = await hotelWithModerator();
+        const room = await addRoom(moderator, id).expect(201);
+        await editRoom(moderator, id, room.body.id, {
+          isActive: false,
+        }).expect(200);
+
+        const res = await getRoom(moderator, id, room.body.id).expect(200);
+
+        expect(res.body).toMatchObject({
+          id: room.body.id,
+          hotelId: id,
+          ...validRoom,
+          isActive: false,
+          availability: [],
+          blocks: [],
+        });
+      });
+
+      it('returns 403 for the moderator of another hotel, an admin, and 401 for a guest', async () => {
+        const { id, moderator } = await hotelWithModerator();
+        const room = await addRoom(moderator, id).expect(201);
+        const other = await hotelWithModerator();
+
+        await getRoom(other.moderator, id, room.body.id).expect(403);
+        await getRoom(adminCookie, id, room.body.id).expect(403);
+        await ctx
+          .http()
+          .get(`/api/hotels/${id}/rooms/${room.body.id}`)
+          .expect(401);
+      });
+
+      it("returns 404 for a room of another hotel, even the caller's own, and 400 for a malformed id", async () => {
+        const a = await hotelWithModerator();
+        const room = await addRoom(a.moderator, a.id).expect(201);
+        const b = await hotelWithModerator();
+
+        await getRoom(b.moderator, b.id, room.body.id).expect(404);
+        await getRoom(a.moderator, a.id, 'not-an-id').expect(400);
+      });
+
+      it('still serves "available" as the public free-rooms route', async () => {
+        const { id } = await hotelWithModerator();
+        await ctx
+          .http()
+          .get(`/api/hotels/${id}/rooms/available`)
+          .query({ checkIn: '2099-01-01', checkOut: '2099-01-02' })
+          .expect(200);
+      });
+    });
+
     describe('PATCH /api/hotels/:id/rooms/:roomId', () => {
       const roomOf = async () => {
         const hotel = await hotelWithModerator();

@@ -291,6 +291,60 @@ describe('Favourites (e2e, BON-02)', () => {
     });
   });
 
+  describe('GET /api/favourites/:type/:id (is it saved?)', () => {
+    const status = (cookie: string, type: string, id: string) =>
+      ctx.http().get(`/api/favourites/${type}/${id}`).set('Cookie', cookie);
+
+    it('says saved after saving and not saved after removing, for this user only', async () => {
+      const user = await newUser();
+      const other = await newUser();
+      const id = await newHotel();
+
+      expect((await status(user, 'hotels', id).expect(200)).body).toEqual({
+        saved: false,
+      });
+      await save(user, 'hotels', id).expect(204);
+      expect((await status(user, 'hotels', id).expect(200)).body).toEqual({
+        saved: true,
+      });
+      expect((await status(other, 'hotels', id).expect(200)).body).toEqual({
+        saved: false,
+      });
+      // The same id as another type is a different item.
+      expect(
+        (await status(user, 'itineraries', id).expect(200)).body,
+      ).toEqual({ saved: false });
+
+      await unsave(user, 'hotels', id).expect(204);
+      expect((await status(user, 'hotels', id).expect(200)).body).toEqual({
+        saved: false,
+      });
+    });
+
+    it('says not saved for an unknown item, revealing nothing', async () => {
+      const user = await newUser();
+      expect(
+        (
+          await status(
+            user,
+            'itineraries',
+            new Types.ObjectId().toString(),
+          ).expect(200)
+        ).body,
+      ).toEqual({ saved: false });
+    });
+
+    it('returns 401 for a guest, 403 for an admin, and 400 for a bad type or id', async () => {
+      const user = await newUser();
+      const id = await newHotel();
+
+      await ctx.http().get(`/api/favourites/hotels/${id}`).expect(401);
+      await status(admin, 'hotels', id).expect(403);
+      await status(user, 'flights', id).expect(400);
+      await status(user, 'hotels', 'not-an-id').expect(400);
+    });
+  });
+
   describe('access and validation', () => {
     it('refuses a guest with 401', async () => {
       const id = await newHotel();
@@ -338,6 +392,12 @@ describe('Favourites (e2e, BON-02)', () => {
       ).sort();
 
     expect(responses('/api/favourites', 'get')).toEqual([
+      '200',
+      '400',
+      '401',
+      '403',
+    ]);
+    expect(responses('/api/favourites/{type}/{id}', 'get')).toEqual([
       '200',
       '400',
       '401',
