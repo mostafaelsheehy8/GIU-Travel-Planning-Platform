@@ -2335,3 +2335,27 @@ How the output was used:
   lint and build before the pull request. My local database has no
   bookings, so linking a real one was not shown.
 ================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-11, FLT-15, FLT-30, GEN-06 (+ FLT-12 search fields), GEN-02, GEN-04, GEN-05, GEN-16 (Jira GPS-54)
+
+Prompt:
+Read frontend/README.md, SHARED-COMPONENTS.md, AGENTS.md and the Milestone 2
+spec, then plan GPS-54 (flight search, details, airline dashboard, seat map)
+as small PRs. After approval, build PR 1 (feature/FLT-11-flight-search-ui):
+/flights with one-way/round trip, passengers, cabin filter, price range and
+sort, results with local times and time zones, using the shared components
+and shadcn, Dynamic SSR, with loading/error/empty states and API field
+errors. Round-trip "Book both" kept behind a TODO until Member 3 agrees on
+returnFlightId/returnCabinId.
+
+How the output was used:
+- Reviewed the plan and chose the open points (backend list endpoint in my
+  module, round-trip URL to be agreed with Ali, local-time display).
+- Reviewed the generated lib/flights, components/flights and app/flights
+  files, ran typecheck, lint and build, and smoke-tested the page against
+  the local API (empty, round-trip, min>max, infants>adults, unknown
+  airport, invalid date).
+- Committed by me after review.
+================================================
