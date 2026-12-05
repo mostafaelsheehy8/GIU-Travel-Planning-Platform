@@ -16,6 +16,7 @@ Building blocks every page needs for GEN-02, GEN-03, GEN-04, GEN-05, GEN-08, GEN
 | `AirportPicker`, `Airport`, `airportLabel` | `airport-picker.tsx` | client only |
 | `PlacePicker`, `CityPicker`, `CountryPicker` | `place-picker.tsx` | client only |
 | `CurrencyPicker`, `currencyName` | `currency-picker.tsx` | client only |
+| `formatMoney`, `formatDate`, `formatDateTime`, `minorUnitDigits` | `lib/format.ts` (import from `@/lib/format`) | yes |
 
 Please use these instead of making your own copies, and tell Member 6 if something is missing.
 
@@ -224,3 +225,38 @@ const [currency, setCurrency] = useState<string | null>("USD");
 ```
 
 Options look like "EGP — Egyptian Pound", using the browser's currency names, the same as the profile page. Search matches the code or the name. `name` adds a hidden input with the code.
+
+## Formatting: money and dates
+
+The helpers are in `lib/format.ts`, next to the other shared utilities, and pages already import them. They never throw: a missing or invalid value gives `""`.
+
+### formatMoney (PAY-04, ITN-18)
+
+Amounts from the API are integers in the currency's smallest unit (cents). Pass them as they are. USD is the default, since it's the platform currency.
+
+```tsx
+import { formatMoney } from "@/lib/format";
+
+formatMoney(booking.totalPrice)            // "$1,250.00"
+formatMoney(-2500)                         // "-$25.00", a refund
+formatMoney(0)                             // "$0.00"
+formatMoney(total.amount, displayCurrency) // ITN-18: "EGP 9.99", "¥1,500"
+```
+
+JPY has no decimals (API-CONTRACTS), so `formatMoney(1500, "JPY")` is ¥1,500, not ¥15. Every other supported currency divides by 100. `minorUnitDigits(currency)` returns that number of decimals.
+
+### formatDateTime and formatDate (GEN-06)
+
+Dates are shown in English, day first: "4 Dec 2026, 14:30". Pass `timeZone` (an IANA zone) to show the time in that zone, including daylight saving. Flight times must use the airport's zone, never a fixed offset. Without `timeZone`, the browser's own zone is used.
+
+```tsx
+import { formatDate, formatDateTime } from "@/lib/format";
+
+formatDateTime(flight.departureAt, { timeZone: flight.from.timeZone }) // "4 Dec 2026, 14:30" in Cairo
+formatDateTime(flight.arrivalAt, { timeZone: flight.to.timeZone })     // the arrival airport's time
+formatDateTime(comment.createdAt)                                      // the visitor's own zone
+formatDateTime(payment.paidAt, { withTime: false })                    // "4 Dec 2026"
+formatDate(booking.checkIn)                                            // the same, shorter
+```
+
+`withTime` defaults to true. An unknown time zone gives `""` rather than a time in the wrong zone.
