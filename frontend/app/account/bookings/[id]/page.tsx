@@ -1,0 +1,238 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft, Download, Plane, Ticket } from "lucide-react";
+import { CancelFlightBooking } from "@/components/flight-bookings/cancel-flight-booking";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { serverFetch } from "@/lib/api/server";
+import type {
+  BookingLeg,
+  FlightBookingTrip,
+} from "@/lib/flight-bookings/types";
+import {
+  formatFlightMoney,
+} from "@/lib/flight-bookings/types";
+
+export const metadata: Metadata = { title: "Flight booking details" };
+export const dynamic = "force-dynamic";
+
+function LegCard({ leg, index }: { leg: BookingLeg; index: number }) {
+  const segment = leg.segments[0];
+  const flight = segment?.flight;
+  return (
+    <section className="grid gap-3 rounded-xl border p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">
+          {index === 0 ? "Outbound flight" : "Return flight"}
+        </h2>
+        {flight && <Badge variant="outline">{flight.status}</Badge>}
+      </div>
+      {flight ? (
+        <>
+          <p className="text-lg font-medium">
+            {flight.departureAirport} → {flight.arrivalAirport}
+          </p>
+          <div className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <p className="text-muted-foreground">Departure</p>
+              <p>{flight.departure.local}</p>
+              <p className="text-xs text-muted-foreground">
+                {flight.departure.timeZone}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Arrival</p>
+              <p>{flight.arrival.local}</p>
+              <p className="text-xs text-muted-foreground">
+                {flight.arrival.timeZone}
+              </p>
+            </div>
+          </div>
+          <dl className="grid gap-2 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-muted-foreground">Flight</dt>
+              <dd>{flight.flightNumber}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Cabin</dt>
+              <dd>{flight.cabinClass ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Seats</dt>
+              <dd>{segment?.seatsBooked ?? segment?.seatsHeld ?? 0}</dd>
+            </div>
+          </dl>
+          {segment?.seatAssignments && segment.seatAssignments.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Selected seats: {segment.seatAssignments.map((seat) => seat.seat).join(", ")}
+            </p>
+          )}
+        </>
+      ) : (
+        <EmptyState
+          icon={Plane}
+          title="Flight details unavailable"
+          description="The flight schedule could not be loaded."
+        />
+      )}
+    </section>
+  );
+}
+
+function PassengerList({ booking }: { booking: FlightBookingTrip }) {
+  return (
+    <section className="grid gap-3">
+      <h2 className="text-lg font-semibold">Passengers and baggage</h2>
+      {booking.passengers.map((passenger, index) => (
+        <article
+          key={passenger._id}
+          className="grid gap-2 rounded-xl border p-4 sm:grid-cols-[1fr_auto] sm:items-center"
+        >
+          <div>
+            <p className="font-medium">
+              {index + 1}. {passenger.fullName}
+            </p>
+            <p className="text-sm capitalize text-muted-foreground">
+              {passenger.type} · Born {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(passenger.dateOfBirth))}
+            </p>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {passenger.baggageBags} bag(s) · {passenger.baggageWeightKg} kg
+            {passenger.baggageFee > 0 &&
+              ` · ${formatFlightMoney(passenger.baggageFee, booking.currency)}`}
+          </p>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+export default async function FlightBookingDetailsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const booking = await serverFetch<FlightBookingTrip>(
+    `/api/flight-bookings/${encodeURIComponent(id)}`,
+  );
+  const outboundFlight = booking.legs[0]?.segments[0]?.flight;
+  const canCancel =
+    booking.status === "Confirmed" &&
+    outboundFlight !== null &&
+    outboundFlight !== undefined &&
+    Date.parse(outboundFlight.departure.utc) > Date.now();
+  const canDownloadTicket =
+    booking.status === "Confirmed" || booking.status === "Completed";
+
+  return (
+    <div className="mx-auto grid max-w-4xl gap-6 py-6">
+      <Link
+        href="/account/bookings"
+        className={buttonVariants({ variant: "ghost", size: "sm", className: "w-fit" })}
+      >
+        <ArrowLeft aria-hidden className="mr-2 size-4" />
+        My flights
+      </Link>
+
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="grid gap-2">
+          <h1 className="text-3xl font-semibold tracking-tight">Flight trip</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
+                booking.status === "Cancelled"
+                  ? "destructive"
+                  : booking.status === "Pending Payment"
+                    ? "secondary"
+                    : "default"
+              }
+            >
+              {booking.status}
+            </Badge>
+            {booking.reference && (
+              <span className="text-sm text-muted-foreground">
+                Reference {booking.reference}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {booking.status === "Pending Payment" && (
+            <Link
+              href={`/pay/flight/${booking.paidBookingId ?? booking._id}`}
+              className={buttonVariants()}
+            >
+              Continue to payment
+            </Link>
+          )}
+          {canDownloadTicket && (
+            <a
+              href={`/api/flight-bookings/${booking._id}/e-ticket`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Download aria-hidden className="mr-2 size-4" />
+              Download e-ticket
+            </a>
+          )}
+        </div>
+      </header>
+
+      <section className="grid gap-3">
+        <h2 className="text-lg font-semibold">Your flights</h2>
+        {booking.legs.map((leg, index) => (
+          <LegCard key={leg._id} leg={leg} index={index} />
+        ))}
+      </section>
+
+      <PassengerList booking={booking} />
+
+      <section className="grid gap-3 rounded-xl border p-4 sm:p-5">
+        <h2 className="text-lg font-semibold">Payment summary</h2>
+        <dl className="grid gap-2 text-sm">
+          {booking.legs.map((leg) => (
+            <div key={leg._id} className="flex justify-between gap-4">
+              <dt>
+                {leg.segments[0]?.flight?.flightNumber ?? "Flight"} fare
+              </dt>
+              <dd>{formatFlightMoney(leg.totalAmount, leg.currency)}</dd>
+            </div>
+          ))}
+          <div className="flex justify-between gap-4 border-t pt-2 font-semibold">
+            <dt>Total for trip</dt>
+            <dd>{formatFlightMoney(booking.tripTotalAmount, booking.currency)}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {booking.refund && (
+        <section className="grid gap-2 rounded-xl border p-4 sm:p-5">
+          <h2 className="font-semibold">Refund</h2>
+          <p className="text-sm">
+            {formatFlightMoney(booking.refund.amount, booking.refund.currency)} ·{" "}
+            {booking.refund.status}
+          </p>
+        </section>
+      )}
+
+      {canCancel && (
+        <section className="grid gap-2 border-t pt-5">
+          <h2 className="font-semibold">Need to cancel?</h2>
+          <p className="text-sm text-muted-foreground">
+            Review the refund amount before confirming. Cancelling a round trip
+            cancels both flights.
+          </p>
+          <CancelFlightBooking bookingId={booking._id} />
+        </section>
+      )}
+
+      {!canDownloadTicket && booking.status !== "Pending Payment" && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Ticket aria-hidden className="size-4" />
+          An e-ticket is available after payment is confirmed.
+        </p>
+      )}
+    </div>
+  );
+}
