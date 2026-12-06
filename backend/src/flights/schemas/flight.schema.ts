@@ -206,6 +206,11 @@ FlightSchema.index(
   { airlineId: 1, flightNumber: 1, departureLocalDate: 1 },
   { unique: true },
 );
+/**
+ * The airline dashboard's list (GET /api/airlines/:id/flights): one
+ * airline's flights, optionally of one status, newest departure first.
+ */
+FlightSchema.index({ airlineId: 1, status: 1, departureTimeUtc: -1 });
 /** FLT-11: search by route, local date and status. */
 FlightSchema.index({
   departureAirport: 1,
