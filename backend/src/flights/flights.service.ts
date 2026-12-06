@@ -35,6 +35,8 @@ import {
   UpdateFlightDto,
 } from './dto/flight.dto';
 import { FlightBookingsResponseDto } from './dto/flight-bookings-view.dto';
+import { ListAirlineFlightsQueryDto } from './dto/airline-flights.dto';
+import { FlightResponseDto, toFlightResponse } from './dto/flight-response.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
 import { toPassengerCsv } from './passenger-csv';
 import { removedLabels } from './seat-map';
@@ -551,6 +553,39 @@ export class FlightsService {
     const airline = await this.airlines.findById(flight.airlineId.toString());
     if (!airline) throw new NotFoundException('Airline not found');
     return toFlightDetails(flight, airline);
+  }
+
+  /**
+   * The moderator's own flights, for the airline dashboard (FLT-03, FLT-05,
+   * FLT-06, FLT-30), newest departure first, 10 per page (GEN-05). Any
+   * status, or only `status`. Ownership is checked before the airline is
+   * read, as on the other airline routes: another airline's id is 403, and
+   * 404 only when the moderator's own airline no longer exists. A
+   * deactivated airline's moderator can still list (D3).
+   */
+  async listForAirline(
+    actor: AirlineActor,
+    airlineId: string,
+    query: Pick<ListAirlineFlightsQueryDto, 'status' | 'page'>,
+  ): Promise<Page<FlightResponseDto>> {
+    assertProviderModeratorOrThrow(actor, ProviderType.AIRLINE, airlineId);
+    const airline = await this.airlines.getById(airlineId);
+
+    const filter: { airlineId: Types.ObjectId; status?: FlightStatus } = {
+      airlineId: airline._id,
+    };
+    if (query.status) filter.status = query.status;
+    const page = query.page ?? 1;
+    const [rows, total] = await Promise.all([
+      this.flights
+        .find(filter)
+        // _id breaks ties, so a page never repeats or skips a flight.
+        .sort({ departureTimeUtc: -1, _id: -1 })
+        .skip(pageOffset(page))
+        .limit(PAGE_SIZE),
+      this.flights.countDocuments(filter),
+    ]);
+    return toPage(rows.map(toFlightResponse), total, page);
   }
 
   /**
