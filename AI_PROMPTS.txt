@@ -2392,3 +2392,26 @@ How the output was used:
 - Typecheck, lint and build pass. I reviewed the diff and will tell
   Member 1 (their file) and Member 7 (JPY now handled).
 ================================================
+Date: 2026-12-06
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06
+
+Prompt:
+On branch feature/GEN-12-pickers, in lib/format.ts: add a no-conversion
+mode to formatDateTime so it can format an already-local wall-clock value
+without timezone conversion, optionally appending a tz label. Keep the
+existing utc+timeZone behavior unchanged and backward compatible. Add a
+line to SHARED-COMPONENTS.md, run typecheck/lint/build, show me the diff.
+
+How the output was used:
+- formatDateTime got two options, both off by default so existing calls
+  are unchanged: asLocal shows a wall-clock value such as the API's
+  local "2026-12-01T08:30:00" as written, with no conversion; showZone
+  appends the zone name, e.g. "1 Dec 2026, 08:30 (Africa/Cairo)".
+  A Date, a string with Z or an offset, an impossible date or an
+  unknown zone gives "", like the other helpers.
+- One paragraph with an example was added to SHARED-COMPONENTS.md.
+- I compiled format.ts and ran 16 cases (4 existing calls unchanged,
+  12 new ones as expected), and typecheck, lint and build passed.
+================================================
