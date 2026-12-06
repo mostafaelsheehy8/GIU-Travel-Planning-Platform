@@ -2392,3 +2392,156 @@ How the output was used:
 - Typecheck, lint and build pass. I reviewed the diff and will tell
   Member 1 (their file) and Member 7 (JPY now handled).
 ================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-11, FLT-15, FLT-30, GEN-06 (+ FLT-12 search fields), GEN-02, GEN-04, GEN-05, GEN-16 (Jira GPS-54)
+
+Prompt:
+Read frontend/README.md, SHARED-COMPONENTS.md, AGENTS.md and the Milestone 2
+spec, then plan GPS-54 (flight search, details, airline dashboard, seat map)
+as small PRs. After approval, build PR 1 (feature/FLT-11-flight-search-ui):
+/flights with one-way/round trip, passengers, cabin filter, price range and
+sort, results with local times and time zones, using the shared components
+and shadcn, Dynamic SSR, with loading/error/empty states and API field
+errors. Round-trip "Book both" kept behind a TODO until Member 3 agrees on
+returnFlightId/returnCabinId.
+
+How the output was used:
+- Reviewed the plan and chose the open points (backend list endpoint in my
+  module, round-trip URL to be agreed with Ali, local-time display).
+- Reviewed the generated lib/flights, components/flights and app/flights
+  files, ran typecheck, lint and build, and smoke-tested the page against
+  the local API (empty, round-trip, min>max, infants>adults, unknown
+  airport, invalid date).
+- Committed by me after review.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-17, FLT-30, GEN-06, FLT-08, FLT-09 (display), GEN-04, GEN-16 (Jira GPS-54)
+
+Prompt:
+Build PR 2 (feature/FLT-17-flight-details-ui, branched from
+feature/FLT-11-flight-search-ui because PR 1 was not merged yet):
+/flights/[id] with airline and logo, flight number, "City (IATA)" airports,
+local times with time zones, duration, status banners (Cancelled/Departed,
+inactive airline), a cabin table (price, seats left, baggage), the extra-bag
+policy, the cancellation tiers and a Book button per cabin, reading
+adults/children/infants/cabinClass from the query. Loading, error and
+not-found states. No commit or push.
+
+How the output was used:
+- Reviewed the page, the cabin table and the policy components, and the
+  shared airport lookup moved out of the search page.
+- Ran typecheck, lint and build, and checked the unknown-id and invalid-id
+  pages against the local API. The shared database had no flights, so a
+  real flight page was not tested yet.
+- Committed by me after review.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (bonus), with FLT-17 (Jira GPS-54)
+
+Prompt:
+Build PR 3 (feature/FLT-28-seat-map-ui, branched from
+feature/FLT-17-flight-details-ui because PRs #109 and #110 were not merged
+yet): components/flights/seat-map.tsx with the props agreed with Ali
+(flightId, cabinId, selectable, maxSeats, selected and onChange as
+Array<{ passenger, seat }>, zero-based), data from
+GET /api/flights/:id/seats?cabinId=, held/booked seats disabled, a free seat
+going to the next passenger without one, a chosen seat freed on click,
+read-only when not selectable, its own loading, error (retry) and legend,
+accessible buttons, and a read-only "View seats" per cabin on the details
+page. No commit or push.
+
+How the output was used:
+- Reviewed the component, the dialog and the selection rules, which were
+  kept in lib/flights/seats.ts so they could be checked without a browser.
+- Ran typecheck, lint and build, and ran 11 checks of the selection rules
+  with Node (all passed).
+- Checked through the /api proxy that the seats route answers 404 for an
+  unknown flight and 400 for a missing cabinId or bad id. The shared
+  database had no flights, so the seat map with real seats and the
+  selectable mode were not tested in a browser yet.
+- Committed by me after review.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-01, FLT-08, FLT-09, GEN-02, GEN-08, GEN-16 (Jira GPS-54, PR 5)
+
+Prompt:
+Start PR 5 feature/FLT-01-airline-dashboard-ui from
+feature/FLT-28-seat-map-ui. Build components/flights/airline-nav.tsx, the
+/airline overview, /airline/profile (name and code with JSON
+PATCH /api/airlines/:id, logo with Ahmed's ImageUpload kind="airline-logo"
+method="PATCH") and /airline/policies (baggage policy
+PUT /api/airlines/:id/baggage-policy, cancellation tiers editor
+PUT /api/airlines/:id/cancellation-policy). Airline id from
+user.assignedProvider. Dynamic SSR data, Client Component forms with
+apiFetch then router.refresh(). Shared components and shadcn only, with
+field errors, success, loading and error states. No commit or push.
+
+How the output was used:
+- The AI wrote the pages, forms and lib/flights/my-airline.ts following the
+  approved GPS-54 plan and Member 4's hotel-manage pattern. I reviewed the
+  code.
+- Ran typecheck, lint and build (all passed), and checked that a guest
+  opening /airline is redirected (307).
+- The pages were not tested as an airline moderator yet; I will test them
+  together with PR 6.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-03, FLT-05, FLT-06, FLT-30, GEN-05 (Jira GPS-54, backend support for the airline dashboard)
+
+Prompt:
+Plan, then build PR 4 (feature/FLT-03-airline-flights-list-api, from the
+latest develop, backend only): GET /api/airlines/:id/flights?status=&page=
+in my flights module for the airline's own moderator
+(assertProviderModeratorOrThrow, 401/403/404), optional status filter,
+newest departure first, PageQueryDto/Page with FlightResponseDto items,
+Swagger, unit and e2e tests, an index, and a row in FLIGHTS-DESIGN.md. Only
+flights files and tests; no shared files, no commit or push.
+
+How the output was used:
+- Approved the plan, kept the index { airlineId, status, departureTimeUtc }
+  and decided moderator only (admin 403).
+- Reviewed the route, the service method, the DTOs, the tests and the
+  design-doc row.
+- Ran typecheck, lint and prettier --check on the changed files, npm test
+  (101 suites, 1585 tests passed) and npm run test:e2e (58 suites, 1391
+  tests passed), including 7 new unit tests, 8 new e2e tests and 2 new
+  Swagger checks.
+- Committed by me after review.
+================================================
+Date: 2026-12-06
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-02, FLT-03, FLT-04, FLT-05, FLT-06, FLT-30, FLT-12 (Book URL), GEN-02, GEN-03, GEN-04, GEN-05, GEN-16 (Jira GPS-54, PR 6)
+
+Prompt:
+Start PR 6 feature/FLT-03-flight-management-ui from
+feature/FLT-01-airline-dashboard-ui and merge
+origin/feature/FLT-03-airline-flights-list-api. Build /airline/flights (status
+filter, shared Pagination and EmptyState, GET /api/airlines/:id/flights, links
+to edit and to Ali's bookings page), /airline/flights/new (flight number,
+AirportPicker from/to, datetime-local labelled with each airport's time zone,
+optional cabins) and /airline/flights/[id] (edit times/airports with airports
+locked when the flight has bookings, cabins add/edit with dollars to cents,
+Cancel flight with ConfirmDialog and CONFIRM_BODY showing cancelledCount, only
+Scheduled flights editable). Add "Flights" to airline-nav and set
+ROUND_TRIP_BOOKING_AGREED = true, as agreed with Ali. Shared components and
+shadcn only. No commit or push.
+
+How the output was used:
+- The AI merged the list-API branch (resolving an AI_PROMPTS.txt conflict by
+  keeping both entries) and wrote the pages and components. I reviewed them.
+- Ran typecheck, lint and build (all passed), and checked that a guest
+  opening the three new pages is redirected (307) and that the list and
+  create API routes return 401 for a guest.
+- The pages were not yet tested signed in as an airline moderator.
+================================================
