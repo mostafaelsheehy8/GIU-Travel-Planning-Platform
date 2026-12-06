@@ -11,6 +11,7 @@ import type {
 import {
   bookingRoute,
   formatFlightMoney,
+  formatFlightTime,
 } from "@/lib/flight-bookings/types";
 
 const GROUPS: BookingGroup[] = ["Upcoming", "Past", "Cancelled"];
@@ -47,7 +48,21 @@ export function MyBookingsList({
         ))}
       </nav>
 
-      {bookings.data.length === 0 ? (
+      {bookings.data.length === 0 && bookings.total > 0 ? (
+        <EmptyState
+          icon={Plane}
+          title="This page is empty"
+          description={`There are only ${bookings.totalPages} page(s) of ${group.toLowerCase()} trips.`}
+          action={
+            <Link
+              href={`/account/bookings?group=${encodeURIComponent(group)}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Go to the first page
+            </Link>
+          }
+        />
+      ) : bookings.data.length === 0 ? (
         <EmptyState
           icon={Plane}
           title={`No ${group.toLowerCase()} flight bookings`}
@@ -82,12 +97,15 @@ export function MyBookingsList({
                       </Badge>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {outbound?.flight?.departure.local ??
-                        "Schedule unavailable"}
+                      {outbound?.flight
+                        ? formatFlightTime(outbound.flight.departure)
+                        : "Schedule unavailable"}
                       {returning && (
                         <>
                           {" · Return "}
-                          {returning.flight?.departure.local ?? "schedule unavailable"}
+                          {returning.flight
+                            ? formatFlightTime(returning.flight.departure)
+                            : "schedule unavailable"}
                         </>
                       )}
                     </p>

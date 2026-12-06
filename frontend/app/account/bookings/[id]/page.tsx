@@ -1,17 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ArrowLeft, Download, Plane, Ticket } from "lucide-react";
 import { CancelFlightBooking } from "@/components/flight-bookings/cancel-flight-booking";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/errors";
 import { serverFetch } from "@/lib/api/server";
 import type {
   BookingLeg,
   FlightBookingTrip,
 } from "@/lib/flight-bookings/types";
 import {
+  formatBirthDate,
   formatFlightMoney,
+  formatFlightTime,
+  segmentSeats,
 } from "@/lib/flight-bookings/types";
 
 export const metadata: Metadata = { title: "Flight booking details" };
@@ -36,14 +41,14 @@ function LegCard({ leg, index }: { leg: BookingLeg; index: number }) {
           <div className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
               <p className="text-muted-foreground">Departure</p>
-              <p>{flight.departure.local}</p>
+              <p>{formatFlightTime(flight.departure)}</p>
               <p className="text-xs text-muted-foreground">
                 {flight.departure.timeZone}
               </p>
             </div>
             <div>
               <p className="text-muted-foreground">Arrival</p>
-              <p>{flight.arrival.local}</p>
+              <p>{formatFlightTime(flight.arrival)}</p>
               <p className="text-xs text-muted-foreground">
                 {flight.arrival.timeZone}
               </p>
@@ -60,7 +65,7 @@ function LegCard({ leg, index }: { leg: BookingLeg; index: number }) {
             </div>
             <div>
               <dt className="text-muted-foreground">Seats</dt>
-              <dd>{segment?.seatsBooked ?? segment?.seatsHeld ?? 0}</dd>
+              <dd>{segment ? segmentSeats(segment) : 0}</dd>
             </div>
           </dl>
           {segment?.seatAssignments && segment.seatAssignments.length > 0 && (
@@ -94,7 +99,7 @@ function PassengerList({ booking }: { booking: FlightBookingTrip }) {
               {index + 1}. {passenger.fullName}
             </p>
             <p className="text-sm capitalize text-muted-foreground">
-              {passenger.type} · Born {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(passenger.dateOfBirth))}
+              {passenger.type} · Born {formatBirthDate(passenger.dateOfBirth)}
             </p>
           </div>
           <p className="text-sm text-muted-foreground">
@@ -114,9 +119,17 @@ export default async function FlightBookingDetailsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const booking = await serverFetch<FlightBookingTrip>(
-    `/api/flight-bookings/${encodeURIComponent(id)}`,
-  );
+  let booking: FlightBookingTrip;
+  try {
+    booking = await serverFetch<FlightBookingTrip>(
+      `/api/flight-bookings/${encodeURIComponent(id)}`,
+    );
+  } catch (err) {
+    // A bad id, a missing booking or someone else's booking: not found,
+    // so the page does not reveal which bookings exist.
+    if (err instanceof ApiError && [400, 403, 404].includes(err.status)) notFound();
+    throw err;
+  }
   const outboundFlight = booking.legs[0]?.segments[0]?.flight;
   const canCancel =
     booking.status === "Confirmed" &&
@@ -220,10 +233,14 @@ export default async function FlightBookingDetailsPage({
         <section className="grid gap-2 border-t pt-5">
           <h2 className="font-semibold">Need to cancel?</h2>
           <p className="text-sm text-muted-foreground">
-            Review the refund amount before confirming. Cancelling a round trip
-            cancels both flights.
+            Review the refund amount before confirming.
+            {booking.legs.length > 1 &&
+              " Cancelling a round trip cancels both flights."}
           </p>
-          <CancelFlightBooking bookingId={booking._id} />
+          <CancelFlightBooking
+            bookingId={booking._id}
+            roundTrip={booking.legs.length > 1}
+          />
         </section>
       )}
 

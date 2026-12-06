@@ -10,12 +10,29 @@ import { apiFetch } from "@/lib/api/client";
 import type { CancellationQuote } from "@/lib/flight-bookings/types";
 import { formatFlightMoney } from "@/lib/flight-bookings/types";
 
-export function CancelFlightBooking({ bookingId }: { bookingId: string }) {
+export function CancelFlightBooking({
+  bookingId,
+  roundTrip,
+}: {
+  bookingId: string;
+  roundTrip: boolean;
+}) {
   const router = useRouter();
   const [quote, setQuote] = useState<CancellationQuote | null>(null);
   const [quoteError, setQuoteError] = useState<unknown>(null);
   const [loadingQuote, setLoadingQuote] = useState(false);
   const [open, setOpen] = useState(false);
+  // Set when a cancel attempt failed (e.g. the trip was cancelled elsewhere),
+  // so closing the dialog reloads the trip instead of showing stale data.
+  const [failed, setFailed] = useState(false);
+
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (!next && failed) {
+      setFailed(false);
+      router.refresh();
+    }
+  }
 
   async function reviewCancellation() {
     setLoadingQuote(true);
@@ -52,7 +69,7 @@ export function CancelFlightBooking({ bookingId }: { bookingId: string }) {
       {quote && (
         <ConfirmDialog
           open={open}
-          onOpenChange={setOpen}
+          onOpenChange={changeOpen}
           title="Cancel this flight trip?"
           description={
             <span>
@@ -61,17 +78,22 @@ export function CancelFlightBooking({ bookingId }: { bookingId: string }) {
                 {formatFlightMoney(quote.refundAmount, quote.currency)}
               </strong>{" "}
               ({quote.refundPercent}% of{" "}
-              {formatFlightMoney(quote.totalPaid, quote.currency)}). Both legs
-              of a round trip will be cancelled.
+              {formatFlightMoney(quote.totalPaid, quote.currency)}).
+              {roundTrip && " Both flights of this round trip will be cancelled."}
             </span>
           }
           confirmLabel="Cancel trip"
           cancelLabel="Keep trip"
           onConfirm={async () => {
-            await apiFetch(`/api/flight-bookings/${bookingId}/cancel`, {
-              method: "POST",
-              json: CONFIRM_BODY,
-            });
+            try {
+              await apiFetch(`/api/flight-bookings/${bookingId}/cancel`, {
+                method: "POST",
+                json: CONFIRM_BODY,
+              });
+            } catch (error) {
+              setFailed(true);
+              throw error; // ConfirmDialog shows the API message
+            }
             toast.success("Your flight trip was cancelled.");
             router.refresh();
           }}

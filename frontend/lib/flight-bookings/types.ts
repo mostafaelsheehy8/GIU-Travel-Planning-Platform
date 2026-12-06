@@ -1,4 +1,5 @@
 import type { Page } from "@/lib/api/types";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 
 export type FlightBookingStatus =
   | "Pending Payment"
@@ -81,11 +82,26 @@ export interface CancellationQuote {
   currency: string;
 }
 
+/** Money from the API in the currency's smallest unit (PAY-04). */
 export function formatFlightMoney(amountInCents: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-  }).format(amountInCents / 100);
+  return formatMoney(amountInCents, currency);
+}
+
+/** GEN-06: a flight time in its airport's own time zone, e.g. "10 Jan 2027, 08:00". */
+export function formatFlightTime(time: { utc: string; timeZone: string }): string {
+  return formatDateTime(time.utc, { timeZone: time.timeZone });
+}
+
+/** A date of birth is a calendar day, so it is shown in UTC, not the server's zone. */
+export function formatBirthDate(value: string): string {
+  return formatDate(value, { timeZone: "UTC" });
+}
+
+/** Seats on a segment: held while payment is pending, booked after it. */
+export function segmentSeats(
+  segment: Pick<BookingSegment, "seatsBooked" | "seatsHeld">,
+): number {
+  return segment.seatsBooked > 0 ? segment.seatsBooked : segment.seatsHeld;
 }
 
 export function bookingRoute(booking: Pick<FlightBookingTrip, "legs">): string {

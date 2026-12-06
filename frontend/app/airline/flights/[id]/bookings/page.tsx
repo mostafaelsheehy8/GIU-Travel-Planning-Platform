@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Download, Plane } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/errors";
 import { serverFetch } from "@/lib/api/server";
+import { formatDate } from "@/lib/format";
 import { requireUser } from "@/lib/auth/require";
 import { Role } from "@/lib/api/types";
 import type { AirlineFlightBookingPage } from "@/lib/flight-bookings/airline-types";
@@ -28,9 +31,16 @@ export default async function AirlineFlightBookingsPage({
   await requireUser([Role.AIRLINE_MODERATOR]);
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const page = parsePage(query.page);
-  const bookings = await serverFetch<AirlineFlightBookingPage>(
-    `/api/flights/${encodeURIComponent(id)}/bookings?page=${page}`,
-  );
+  let bookings: AirlineFlightBookingPage;
+  try {
+    bookings = await serverFetch<AirlineFlightBookingPage>(
+      `/api/flights/${encodeURIComponent(id)}/bookings?page=${page}`,
+    );
+  } catch (err) {
+    // A bad id, a missing flight or another airline's flight: not found.
+    if (err instanceof ApiError && [400, 403, 404].includes(err.status)) notFound();
+    throw err;
+  }
   const { flight } = bookings;
 
   return (
@@ -42,7 +52,9 @@ export default async function AirlineFlightBookingsPage({
             {flight.flightNumber}: {flight.departureAirport} → {flight.arrivalAirport}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {flight.departureLocalDate} · {flight.status}
+            {/* A local calendar day at the departure airport, so no zone shift. */}
+            {formatDate(`${flight.departureLocalDate}T00:00:00Z`, { timeZone: "UTC" })}{" "}
+            · {flight.status}
           </p>
         </div>
         <a
