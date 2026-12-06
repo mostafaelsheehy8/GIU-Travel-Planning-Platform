@@ -2612,3 +2612,21 @@ How the output was used:
 - I ran the backend tests (unit 1581/1581, e2e 1382/1382), and
   typecheck, lint and build in the frontend before the pull request.
 ================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-26
+
+Prompt:
+Kareem (Member 2) told me which query values his /flights/[id] page reads
+(adults, children, infants, cabinClass, the backend's names). Asked Claude
+Code to add them to my itinerary flight results.
+
+How the output was used:
+- Each flight result links to /flights/[id]?adults=&children=&infants=,
+  plus cabinClass only when a cabin was chosen (without it his page shows
+  every cabin). The values come from the search the results came from.
+  Each leg of a round trip already linked to its own id, as he asked.
+- I ran typecheck, lint and build. My local database has no flights, so
+  the links were not clicked on screen.
+================================================

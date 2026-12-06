@@ -253,6 +253,7 @@ export function FlightLookup({
           <FlightList
             title={`Outbound · ${result.search.from} → ${result.search.destination.name} · ${formatCalendarDate(result.search.departureDate)}`}
             page={result.outbound}
+            linkQuery={flightPageQuery(result.search)}
             emptyText={
               result.search.destination.airports.length === 0
                 ? `${result.search.destination.name} has no airport in our list.`
@@ -263,6 +264,7 @@ export function FlightLookup({
             <FlightList
               title={`Return · ${result.search.destination.name} → ${result.search.from} · ${formatCalendarDate(result.search.returnDate)}`}
               page={result.return}
+              linkQuery={flightPageQuery(result.search)}
               emptyText="No return flights on this date. Try another day."
             />
           )}
@@ -286,13 +288,31 @@ export function FlightLookup({
   );
 }
 
+/**
+ * The values Member 2's /flights/[id] reads (Kareem, the backend's search
+ * names), from the search the results came from: passengers always, the cabin
+ * only if one was chosen (without it the page shows every cabin).
+ */
+function flightPageQuery(search: ItineraryFlights["search"]): string {
+  const { adults, children, infants } = search.passengers;
+  return new URLSearchParams({
+    adults: String(adults),
+    children: String(children),
+    infants: String(infants),
+    ...(search.cabinClass && { cabinClass: search.cabinClass }),
+  }).toString();
+}
+
 function FlightList({
   title,
   page,
+  linkQuery,
   emptyText,
 }: {
   title: string;
   page: FlightPage;
+  /** Added to each flight's link, so its page keeps the passengers and cabin. */
+  linkQuery: string;
   emptyText: string;
 }) {
   return (
@@ -310,7 +330,8 @@ function FlightList({
           {page.data.map((flight) => (
             <li key={flight.id}>
               <Link
-                href={`/flights/${flight.id}`}
+                // Each leg of a round trip has its own id, so each links to its own page.
+                href={`/flights/${flight.id}?${linkQuery}`}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20"
               >
                 <span className="grid gap-0.5">
