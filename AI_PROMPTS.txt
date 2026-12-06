@@ -2630,3 +2630,26 @@ How the output was used:
 - I ran typecheck, lint and build. My local database has no flights, so
   the links were not clicked on screen.
 ================================================
+Date: 2026-12-06
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-01 (admin creates airline), ACC-13 (link to create its moderator)
+
+Prompt:
+Build /admin/airlines/new mirroring Member 4's /admin/hotels/new: a form for
+name and code, POST /api/airlines (admin only; 409 if the code is used ->
+message under Code; field errors under fields). On success show the new
+airline and a link to /admin/moderators/new. Same admin layout/guard and
+patterns; no shared files or admin menu changes. Run typecheck, lint, build.
+
+How the output was used:
+- Added app/admin/airlines/new/page.tsx and
+  components/flights/airline-create-form.tsx (baggage policy left out because
+  the hotels create page has no policy fields).
+- Ran typecheck, lint and build (all passed), and checked that a guest is
+  redirected from the page and gets 401 from POST /api/airlines.
+- Tested by hand on my local database: empty fields, a bad code (ABCD) and a
+  used code (409 under Code), creating Test Air (TST) and its moderator. As
+  that moderator I also tested the dashboard, policies, creating, editing and
+  cancelling a flight with cabins, and the search, details and seat map pages.
+================================================
