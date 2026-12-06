@@ -42,7 +42,7 @@ function Leg({ title, leg, clearHref }: { title: string; leg: ChosenLeg | null; 
 /**
  * FLT-11, FLT-12 (Member 3's rule, chosen here): the two legs chosen for a
  * round trip and the "Book both" button. Both legs go to Member 3's booking
- * page in one URL (proposed `returnFlightId` and `returnCabinId`).
+ * page in one URL (`returnFlightId` and `returnCabinId`, agreed with Ali).
  */
 export function RoundTripSummary({
   outbound,
@@ -70,7 +70,6 @@ export function RoundTripSummary({
           <p className="text-sm text-muted-foreground">Booking both flights together is coming soon.</p>
         )}
         <BookButton
-          // TODO(FLT-12, Ali/Member 3): enabled once ROUND_TRIP_BOOKING_AGREED is true.
           disabled={!ready || !ROUND_TRIP_BOOKING_AGREED}
           href={
             ready

@@ -146,9 +146,9 @@ export function detailsHref(flightId: string, passengers: Passengers, cabinClass
 
 /**
  * Member 3's booking page (team agreement):
- * `/flights/${flightId}/book?cabinId=&adults=&children=&infants=`.
- * `returnFlightId`/`returnCabinId` for a round trip are only a proposal.
- * Ali has not agreed to them yet; see ROUND_TRIP_BOOKING_AGREED.
+ * `/flights/${flightId}/book?cabinId=&adults=&children=&infants=`, plus
+ * `returnFlightId` and `returnCabinId` for a round trip (agreed with Ali).
+ * Only passenger counts go in the URL, never names.
  */
 export function bookHref({
   flightId,
@@ -173,11 +173,10 @@ export function bookHref({
 }
 
 /**
- * TODO(FLT-12, Ali/Member 3): set to true once Ali's /flights/[id]/book reads
- * returnFlightId and returnCabinId. Until then "Book both" stays disabled,
- * because his page would book only the outbound leg.
+ * FLT-12: Ali (Member 3) agreed that /flights/[id]/book reads returnFlightId
+ * and returnCabinId, so "Book both" sends both legs in one URL.
  */
-export const ROUND_TRIP_BOOKING_AGREED = false;
+export const ROUND_TRIP_BOOKING_AGREED = true;
 
 /** A chosen round-trip leg in the URL: "flightId.cabinId". */
 export interface LegChoice {

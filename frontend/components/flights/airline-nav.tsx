@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * The /airline area's section links (GEN-14). Member 2 owns this file.
- * "Flights" is added with the flight management pages (FLT-03 to FLT-06).
  */
 const LINKS = [
   { href: "/airline", label: "Overview", exact: true },
+  { href: "/airline/flights", label: "Flights" },
   { href: "/airline/profile", label: "Profile" },
   { href: "/airline/policies", label: "Policies" },
 ];
