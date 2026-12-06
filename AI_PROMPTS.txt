@@ -2335,3 +2335,60 @@ How the output was used:
   lint and build before the pull request. My local database has no
   bookings, so linking a real one was not shown.
 ================================================
+Date: 2026-12-05
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-12 (Jira GPS-58)
+
+Prompt:
+Build the remaining GEN-12 pickers in frontend/components/shared, modeled on
+AirportPicker: a PlacePicker with mode "city" | "country" | "either" over
+GET /api/countries and GET /api/cities?countryCode=, returning { cityId } or
+{ countryCode }; a CurrencyPicker over GET /api/currencies returning the
+code; CityPicker and CountryPicker as thin wrappers; usage examples in
+SHARED-COMPONENTS.md; and run typecheck, lint and build.
+
+How the output was used:
+- Claude re-read AirportPicker and matched its search box, keyboard,
+  ARIA, styling and value/onChange pattern. The short lists are loaded
+  once per page and searched in the browser, through one internal
+  OptionCombobox so the logic is not copied three times.
+- "either" mode shows a Country box, then an optional City box narrowed by
+  ?countryCode=; the value is the city once chosen, otherwise the country.
+  The value type follows the mode in TypeScript.
+- CurrencyPicker labels use the browser's currency names, like Member 1's
+  profile currency list (ACC-09), so the two look the same.
+- SHARED-COMPONENTS.md: new table rows, a route/value table and examples;
+  the old "no city picker" note was replaced.
+- Typecheck, lint and build pass. Not yet tried in a browser. I reviewed
+  the code before committing.
+================================================
+Date: 2026-12-05
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-04, ITN-18, GEN-06, GEN-12 (Jira GPS-58)
+
+Prompt:
+Add shared formatting helpers for the payment, refund and other pages:
+formatMoney(cents, currency = 'USD') with Intl.NumberFormat, handling 0 and
+negative refunds, and formatDateTime(iso, { timeZone?, withTime? }) that
+formats in a given IANA zone (never a hardcoded offset), plus formatDate,
+returning '' for invalid input. Add usage examples to SHARED-COMPONENTS.md
+and run typecheck, lint and build.
+
+How the output was used:
+- Claude found that frontend/lib/format.ts (Member 1) already had
+  formatMoney, formatDate and formatDateTime, used by 12 files, and stopped
+  to ask. I chose to extend that file instead of adding a second copy, to
+  keep the time shown by default (two pages rely on it), to use each
+  currency's decimals (JPY has 0, per the contract) instead of always
+  dividing by 100, and to keep the en-GB day-first style.
+- Added timeZone, withTime and safe empty/invalid input; exported
+  minorUnitDigits. An unknown time zone gives "" rather than a wrong time.
+- Claude ran the old and new files side by side with Node: every existing
+  call gives identical output; New York daylight saving, Tokyo crossing
+  midnight, JPY, refunds, -0 and invalid input all came out as expected.
+- SHARED-COMPONENTS.md: new formatting section and table row.
+- Typecheck, lint and build pass. I reviewed the diff and will tell
+  Member 1 (their file) and Member 7 (JPY now handled).
+================================================
