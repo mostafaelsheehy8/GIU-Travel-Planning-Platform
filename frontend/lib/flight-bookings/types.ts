@@ -41,8 +41,63 @@ export interface BookingSegment {
   seatAssignments?: { passengerId: string; seat: string }[];
 }
 
+/** FLT-27: one change of a leg to another flight. */
+export interface BookingChange {
+  _id: string;
+  status: "Pending Payment" | "Confirmed" | "Expired";
+  fromFlightId: string;
+  toFlightId: string;
+  seats: number;
+  oldFare: number;
+  newFare: number;
+  difference: number;
+  holdExpiresAt: string | null;
+  refundAmount: number;
+  createdAt: string;
+  confirmedAt: string | null;
+}
+
+/** `GET /api/flight-bookings/:id/change-quote?flightId=` (FLT-27). */
+export interface FlightChangeQuote {
+  bookingId: string;
+  from: BookingFlight | null;
+  to: BookingFlight | null;
+  cabinClass: string;
+  seats: number;
+  seatsAvailable: number;
+  oldFare: number;
+  newFare: number;
+  difference: number;
+  amountDue: number;
+  refundAmount: number;
+  currency: string;
+}
+
+/** `PATCH /api/flight-bookings/:id/change-flight` (FLT-27). */
+export interface FlightChangeResult {
+  changeId: string;
+  bookingId: string;
+  status: "Pending Payment" | "Confirmed" | "Expired";
+  difference: number;
+  amountDue: number;
+  refundAmount: number;
+  currency: string;
+  holdExpiresAt: string | null;
+}
+
+/**
+ * FLT-27: Member 6's payment page for a fare difference. The payments API
+ * takes `{ bookingType, bookingId, changeId }`; the page reads `changeId`.
+ */
+export function changePayHref(legId: string, changeId: string, tripId: string): string {
+  const returnTo = `/account/bookings/${tripId}?changed=1`;
+  return `/pay/flight/${legId}?changeId=${changeId}&returnTo=${encodeURIComponent(returnTo)}`;
+}
+
 export interface BookingLeg {
   _id: string;
+  /** FLT-27: changes of this leg to another flight, newest last. */
+  changes?: BookingChange[];
   status: FlightBookingStatus;
   reference: string | null;
   totalAmount: number;

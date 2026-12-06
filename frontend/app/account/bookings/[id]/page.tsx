@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download, Plane, Ticket } from "lucide-react";
 import { CancelFlightBooking } from "@/components/flight-bookings/cancel-flight-booking";
+import { ChangeFlight } from "@/components/flight-bookings/change-flight";
+import { ChangeSeats } from "@/components/flight-bookings/change-seats";
 import { PendingHold } from "@/components/flight-bookings/pending-hold";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SuccessMessage } from "@/components/shared/feedback";
@@ -15,6 +17,7 @@ import type {
   FlightBookingTrip,
 } from "@/lib/flight-bookings/types";
 import {
+  changePayHref,
   formatBirthDate,
   formatFlightMoney,
   formatFlightTime,
@@ -25,14 +28,46 @@ import {
 export const metadata: Metadata = { title: "Flight booking details" };
 export const dynamic = "force-dynamic";
 
-function LegCard({ leg, index }: { leg: BookingLeg; index: number }) {
+function LegCard({
+  leg,
+  index,
+  booking,
+}: {
+  leg: BookingLeg;
+  index: number;
+  booking: FlightBookingTrip;
+}) {
   const segment = leg.segments[0];
   const flight = segment?.flight;
+  const roundTrip = booking.legs.length > 1;
+  const now = Date.now();
+  // FLT-27: a change to a dearer flight waits for the difference to be paid.
+  const pendingChange = leg.changes?.find(
+    (c) =>
+      c.status === "Pending Payment" &&
+      c.holdExpiresAt !== null &&
+      Date.parse(c.holdExpiresAt) > now,
+  );
+  // FLT-27 / FLT-28 (bonus): only a confirmed leg that has not left.
+  const canChange =
+    leg.status === "Confirmed" &&
+    !!flight &&
+    !!segment &&
+    flight.status === "Scheduled" &&
+    Date.parse(flight.departure.utc) > now &&
+    !pendingChange;
+  const names = new Map(booking.passengers.map((p) => [p._id, p.fullName]));
+  const count = (type: string) =>
+    booking.passengers.filter((p) => p.type === type).length;
   return (
     <section className="grid gap-3 rounded-xl border p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">
-          {index === 0 ? "Outbound flight" : "Return flight"}
+          {!roundTrip
+            ? "Your flight"
+            : index === 0
+              ? "Outbound flight"
+              : "Return flight"}
         </h2>
         {flight && <Badge variant="outline">{flight.status}</Badge>}
       </div>
@@ -73,8 +108,52 @@ function LegCard({ leg, index }: { leg: BookingLeg; index: number }) {
           </dl>
           {segment?.seatAssignments && segment.seatAssignments.length > 0 && (
             <p className="text-sm text-muted-foreground">
-              Selected seats: {segment.seatAssignments.map((seat) => seat.seat).join(", ")}
+              Selected seats:{" "}
+              {segment.seatAssignments
+                .map((a) => `${a.seat} (${names.get(a.passengerId) ?? "passenger"})`)
+                .join(", ")}
             </p>
+          )}
+          {pendingChange?.holdExpiresAt && (
+            <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <p>
+                Your change to another flight is waiting for payment of{" "}
+                <strong>
+                  {formatFlightMoney(pendingChange.difference, leg.currency)}
+                </strong>
+                . Your current flight stays booked until it is paid.
+              </p>
+              <PendingHold
+                holdExpiresAt={pendingChange.holdExpiresAt}
+                payUrl={changePayHref(leg._id, pendingChange._id, booking._id)}
+                payLabel="Pay the difference"
+                expiredText="The change expired, so you keep your current flight."
+              />
+            </div>
+          )}
+          {canChange && segment && (
+            <div className="flex flex-wrap items-start gap-2 border-t pt-3">
+              <ChangeSeats
+                legId={leg._id}
+                flightId={segment.flightId}
+                cabinId={segment.cabinId}
+                passengers={booking.passengers}
+                assignments={segment.seatAssignments ?? []}
+              />
+              <ChangeFlight
+                legId={leg._id}
+                currentFlightId={segment.flightId}
+                from={flight.departureAirport}
+                to={flight.arrivalAirport}
+                cabinClass={flight.cabinClass ?? ""}
+                departureDay={flight.departure.local.slice(0, 10)}
+                counts={{
+                  adults: count("adult"),
+                  children: count("child"),
+                  infants: count("infant"),
+                }}
+              />
+            </div>
           )}
         </>
       ) : (
@@ -121,11 +200,13 @@ export default async function FlightBookingDetailsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ confirmed?: string }>;
+  searchParams: Promise<{ confirmed?: string; changed?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   // FLT-23: the payment page returns here with ?confirmed=1.
   const justPaid = query.confirmed === "1";
+  // FLT-27: the payment page returns here with ?changed=1 after a difference.
+  const changed = query.changed === "1";
   let booking: FlightBookingTrip;
   try {
     booking = await serverFetch<FlightBookingTrip>(
@@ -156,6 +237,12 @@ export default async function FlightBookingDetailsPage({
         My flights
       </Link>
 
+      {changed && (
+        <SuccessMessage>
+          <strong>Payment received.</strong> Your flight change is applied
+          once the payment is confirmed; the new flight then shows below.
+        </SuccessMessage>
+      )}
       {justPaid && booking.status === "Confirmed" && (
         <SuccessMessage>
           <strong>Booking confirmed.</strong> Your reference is{" "}
@@ -214,7 +301,7 @@ export default async function FlightBookingDetailsPage({
       <section className="grid gap-3">
         <h2 className="text-lg font-semibold">Your flights</h2>
         {booking.legs.map((leg, index) => (
-          <LegCard key={leg._id} leg={leg} index={index} />
+          <LegCard key={leg._id} leg={leg} index={index} booking={booking} />
         ))}
       </section>
 

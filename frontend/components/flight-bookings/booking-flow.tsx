@@ -259,7 +259,7 @@ export function BookingFlow({
               <div>
                 <h2 className="font-semibold">Seats (optional)</h2>
                 <p className="text-sm text-muted-foreground">
-                  Pick a seat for each adult and child, or let the airline assign them. Infants have no seat.
+                  Pick a seat for each adult and child, or skip this and book without seats. Infants have no seat.
                 </p>
               </div>
               <Button variant="outline" onClick={() => setShowSeats((v) => !v)} aria-expanded={showSeats}>
