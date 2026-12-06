@@ -62,6 +62,7 @@ describe('Swagger for the flights module', () => {
       'put',
       ['200', '400', '401', '403', '404'],
     ],
+    ['/api/airlines/{id}/flights', 'get', ['200', '400', '401', '403', '404']],
   ])('documents %s %s with its responses', (path, method, statuses) => {
     const op = operation(path, method);
 
@@ -101,6 +102,24 @@ describe('Swagger for the flights module', () => {
           required: true,
         }),
         expect.objectContaining({ name: 'id', in: 'path', required: true }),
+      ]),
+    );
+  });
+
+  it("documents the airline flight list's optional status and page", () => {
+    const op = operation('/api/airlines/{id}/flights', 'get') as unknown as {
+      parameters: { name: string; in: string; required?: boolean }[];
+    };
+
+    expect(op.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'id', in: 'path', required: true }),
+        expect.objectContaining({
+          name: 'status',
+          in: 'query',
+          required: false,
+        }),
+        expect.objectContaining({ name: 'page', in: 'query', required: false }),
       ]),
     );
   });

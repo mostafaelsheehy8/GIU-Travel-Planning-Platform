@@ -94,6 +94,7 @@ Seat counters change only through one atomic `updateOne` with `$inc` and an `$el
 | PATCH | /airlines/:id | AIRLINE_MODERATOR, own; optional multipart field `logo` via Member 6's `ImageUploadInterceptor('airline-logo')` | FLT-01 |
 | PUT | /airlines/:id/baggage-policy | AIRLINE_MODERATOR, own | FLT-08 |
 | PUT | /airlines/:id/cancellation-policy | AIRLINE_MODERATOR, own | FLT-09 |
+| GET | /airlines/:id/flights | AIRLINE_MODERATOR, own (ownership checked first: another airline is 403, 404 only if the own airline is gone). Query: optional `status` (Scheduled, Cancelled, Departed), `page`. Newest departure first, 10 per page, `Page<FlightResponseDto>`. For the M2 airline dashboard; index `{ airlineId, status, departureTimeUtc: -1 }` | FLT-03, FLT-05, FLT-06, FLT-30 |
 | GET | /flights/:id/bookings | AIRLINE_MODERATOR, own; any flight status. Bookings from Member 3 through `BOOKINGS.listForFlight` | FLT-29 |
 | GET | /flights/:id/passengers/export | AIRLINE_MODERATOR, own; CSV download. Passengers from `BOOKINGS.listPassengersForFlight` | FLT-29 |
 | GET | /airports | @Public. Query: `q`, `page`. Returns `ReferenceDataService.listAirports` | FLT-02 |

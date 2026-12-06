@@ -316,6 +316,7 @@ describe('Hotel bookings (e2e)', () => {
     };
 
     it.each([
+      ['get', ['200', '400', '401', '403', '404']],
       ['post', ['201', '400', '401', '403', '404', '409']],
       ['patch', ['200', '400', '401', '403', '404', '409']],
       ['delete', ['204', '400', '401', '403', '404']],
@@ -339,6 +340,9 @@ describe('Hotel bookings (e2e)', () => {
       const id = await completedStay(cookie, '01');
       const url = `/api/hotel-bookings/${id}/review`;
 
+      // No review yet: the page offers "write a review".
+      await ctx.http().get(url).set('Cookie', cookie).expect(404);
+
       const posted = await ctx
         .http()
         .post(url)
@@ -361,8 +365,21 @@ describe('Hotel bookings (e2e)', () => {
         .expect(200);
       expect(edited.body).toMatchObject({ rating: 5, text: 'Lovely' });
 
+      // The page reads it back to show it and offer edit or delete.
+      const read = await ctx.http().get(url).set('Cookie', cookie).expect(200);
+      expect(read.body).toMatchObject({
+        reservationId: id,
+        rating: 5,
+        text: 'Lovely',
+        reply: null,
+      });
+      // Another user cannot read it (404, as for any reservation not theirs).
+      const otherUser = await asUser();
+      await ctx.http().get(url).set('Cookie', otherUser).expect(404);
+
       await ctx.http().delete(url).set('Cookie', cookie).expect(204);
       await ctx.http().delete(url).set('Cookie', cookie).expect(404);
+      await ctx.http().get(url).set('Cookie', cookie).expect(404);
     });
 
     // Each case books its own month: the same room twice would be a 409.

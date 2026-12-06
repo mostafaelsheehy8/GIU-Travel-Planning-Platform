@@ -130,6 +130,30 @@ export class HotelBookingsController {
     return this.reservations.getOwned(user.id, id);
   }
 
+  @Get(':id/review')
+  @Roles(Role.USER)
+  @ApiOperation({
+    summary: 'Read my review of this reservation (HTL-23)',
+    description:
+      'For the reservation page: shows the review and whether to offer ' +
+      '"write" or "edit". A review hidden by an admin is returned with ' +
+      'hidden true. 404 when the stay has no review yet.',
+  })
+  @ApiParam({ name: 'id', description: 'Reservation id' })
+  @ApiOkResponse({ type: MyHotelReviewDto })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: 'Only registered users have reservations',
+    404: 'No review for this reservation',
+  })
+  getReview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+  ): Promise<MyHotelReviewDto> {
+    return this.reviews.findOwn(user, id);
+  }
+
   @Post(':id/review')
   @Roles(Role.USER)
   @ApiOperation({
