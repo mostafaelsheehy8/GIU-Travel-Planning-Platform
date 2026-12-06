@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download, Plane, Ticket } from "lucide-react";
 import { CancelFlightBooking } from "@/components/flight-bookings/cancel-flight-booking";
+import { PendingHold } from "@/components/flight-bookings/pending-hold";
 import { EmptyState } from "@/components/shared/empty-state";
+import { SuccessMessage } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/errors";
@@ -16,6 +18,7 @@ import {
   formatBirthDate,
   formatFlightMoney,
   formatFlightTime,
+  payHref,
   segmentSeats,
 } from "@/lib/flight-bookings/types";
 
@@ -115,10 +118,14 @@ function PassengerList({ booking }: { booking: FlightBookingTrip }) {
 
 export default async function FlightBookingDetailsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ confirmed?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  // FLT-23: the payment page returns here with ?confirmed=1.
+  const justPaid = query.confirmed === "1";
   let booking: FlightBookingTrip;
   try {
     booking = await serverFetch<FlightBookingTrip>(
@@ -149,6 +156,20 @@ export default async function FlightBookingDetailsPage({
         My flights
       </Link>
 
+      {justPaid && booking.status === "Confirmed" && (
+        <SuccessMessage>
+          <strong>Booking confirmed.</strong> Your reference is{" "}
+          <strong>{booking.reference}</strong>. We sent the details to your
+          notifications, and your e-ticket is ready to download.
+        </SuccessMessage>
+      )}
+      {justPaid && booking.status === "Pending Payment" && (
+        <p className="rounded-xl border p-4 text-sm text-muted-foreground">
+          We are confirming your payment. Refresh in a moment to see your
+          booking reference.
+        </p>
+      )}
+
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-2">
           <h1 className="text-3xl font-semibold tracking-tight">Flight trip</h1>
@@ -173,12 +194,10 @@ export default async function FlightBookingDetailsPage({
         </div>
         <div className="flex flex-wrap gap-2">
           {booking.status === "Pending Payment" && (
-            <Link
-              href={`/pay/flight/${booking.paidBookingId ?? booking._id}`}
-              className={buttonVariants()}
-            >
-              Continue to payment
-            </Link>
+            <PendingHold
+              holdExpiresAt={booking.holdExpiresAt}
+              payUrl={payHref(booking._id)}
+            />
           )}
           {canDownloadTicket && (
             <a

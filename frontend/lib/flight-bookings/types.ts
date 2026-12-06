@@ -97,6 +97,16 @@ export function formatBirthDate(value: string): string {
   return formatDate(value, { timeZone: "UTC" });
 }
 
+/**
+ * Member 6's payment page for a flight trip (a round trip is paid by its
+ * outbound id). Afterwards it returns to the trip with the FLT-23
+ * confirmation banner.
+ */
+export function payHref(bookingId: string): string {
+  const returnTo = `/account/bookings/${bookingId}?confirmed=1`;
+  return `/pay/flight/${bookingId}?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
 /** Seats on a segment: held while payment is pending, booked after it. */
 export function segmentSeats(
   segment: Pick<BookingSegment, "seatsBooked" | "seatsHeld">,
