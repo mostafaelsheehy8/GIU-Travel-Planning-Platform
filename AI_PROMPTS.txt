@@ -2545,3 +2545,70 @@ How the output was used:
   create API routes return 401 for a guest.
 - The pages were not yet tested signed in as an airline moderator.
 ================================================
+Date: 2026-12-05
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-02, HTL-15, HTL-24, HTL-16, HTL-17, HTL-18 (Milestone 2, hotel page and reservation)
+
+Prompt:
+Asked Claude Code to build the hotel page and the multi-room reservation
+on top of my search page, using Member 4's favourite button and types,
+Member 6's payment URL (/pay/hotel/[id]?returnTo=...) and Member 1's
+auth helpers, then test the whole flow against the real backend and
+check it against the workbook text.
+
+How the output was used:
+- /hotels/[id] is Dynamic SSR: free rooms depend on the dates in the URL
+  and change with every booking, and hidden reviews depend on who is
+  viewing. It shows the profile, photos, amenities, check-in/out times,
+  cancellation refunds, rating, reviews with hotel replies, and the free
+  rooms (type, beds, occupancy, price per night, total) with checkboxes.
+  It reads the same link as search and Member 7's itineraries.
+- /hotels/[id]/reserve is Dynamic SSR for signed-in travellers only (a
+  guest logs in and comes back). It reads the chosen rooms again, since
+  they may have been taken. The guests form (adults and children 0-17
+  per room, at least one adult, no room over its maximum) is a Client
+  Component; the backend checks the same rules.
+- After the 10-minute hold it goes to Member 6's payment page, which
+  returns to /account/reservations/[id] (my next PR). Unverified email
+  (403), a room taken meanwhile (409) and field errors (400) each get
+  their own message.
+- Testing found that my local MongoDB cannot run the transaction a hold
+  needs (it is not a replica set), so the flow was tested on a temporary
+  in-memory replica set: hold 201, double booking 409, 400 per room,
+  unverified user, and the pages after the hold.
+- I ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-06
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-20, HTL-21, HTL-23, HTL-22, HTL-26 (Milestone 2, my reservations and hotel moderator pages)
+
+Prompt:
+Asked Claude Code to build my reservations (groups, details, cancel,
+review) and the hotel moderator's reservations and review replies, with
+the small backend route Member 1 approved for reading my own review,
+then test everything against the real backend and the workbook text.
+
+How the output was used:
+- Backend (my module): GET /api/hotel-bookings/:id/review returns the
+  user's own review (also when hidden, marked hidden) or 404, so the
+  page knows whether to offer write or edit. Unit and e2e tests, Swagger
+  and my API-CONTRACTS row.
+- /account/reservations (Upcoming, Past, Cancelled) and
+  /account/reservations/[id] are Dynamic SSR: private to the user and
+  changed by payment, cancellation and completion. The details page is
+  also HTL-17's confirmation page that Member 6's payment returns to.
+- Cancel shows the refund quote, then the shared ConfirmDialog sends
+  { confirm: true }. The review form (1-5 stars, 1000 characters, edit,
+  delete with confirmation) is a Client Component.
+- /hotel-manage/reservations (status filter as a GET form) and
+  /hotel-manage/reviews (reply, edit, delete) use Member 4's
+  HotelManageNav and my-hotel helper, and Member 1's FilterBar.
+- Testing found that a failed refund left the page looking Confirmed
+  though the API had cancelled it; the page now refreshes on that
+  error and no longer says "No refund was due". The workbook check
+  found the list did not show the number of guests; it does now.
+- I ran the backend tests (unit 1581/1581, e2e 1382/1382), and
+  typecheck, lint and build in the frontend before the pull request.
+================================================

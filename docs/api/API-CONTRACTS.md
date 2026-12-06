@@ -785,6 +785,7 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 | GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
 | GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
 | POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
+| GET | `/api/hotel-bookings/:id/review` | HTL-23 (Milestone 2, approved by Member 1) | 400, 401, 403, 404 (no review yet). Returns the author's review, also when hidden (marked `hidden: true`), with the hotel's reply. |
 | POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
 | PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
 | DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |

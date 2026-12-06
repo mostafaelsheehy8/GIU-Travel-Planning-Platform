@@ -125,6 +125,18 @@ export class HotelReviewsService {
   }
 
   /**
+   * The author's own review of one of their reservations, so the page can
+   * show it and offer edit or delete (Milestone 2, approved by Member 1).
+   * A hidden review is returned too, marked hidden; 404 if there is none.
+   */
+  async findOwn(
+    user: AuthenticatedUser,
+    reservationId: string,
+  ): Promise<MyHotelReviewDto> {
+    return this.toMyReview(await this.findOwnReview(user, reservationId), user);
+  }
+
+  /**
    * Edits the rating and/or the text. A review an admin has hidden cannot be
    * edited (Member 5's decision), so editing cannot bring it back.
    */
