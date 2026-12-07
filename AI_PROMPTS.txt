@@ -2813,3 +2813,25 @@ How the output was used:
   hand in the browser (the steps are in the pull request).
 - I ran typecheck, lint and build before the pull request.
 ================================================
+Date: 2026-12-07
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5) with the frontend-design and Emil
+Kowalski design-engineering plugins
+Related Requirement: GEN-17 (team design guide)
+
+Prompt:
+Mostafa asked for a one-page docs/DESIGN.md: theme tokens only, spacing,
+loading/empty/error states, no new packages, don't touch components/ui or
+globals.css. Asked Claude Code to draft it from the two design plugins,
+adapted to our theme (#104) and shared components.
+
+How the output was used:
+- docs/DESIGN.md: which theme token is for which job (no hard-coded
+  colours), page widths and spacing, phone width first, the shared
+  components for every state, small details (focus, short purposeful
+  motion, reduce motion, no layout jumps, plain words) and the don'ts.
+- It is written for any tool or person, so members who don't use the
+  plugins follow the same rules. Mostafa adds the pointers in AGENTS.md and
+  .github/copilot-instructions.md. I checked that every component it names
+  exists in components/shared.
+================================================
