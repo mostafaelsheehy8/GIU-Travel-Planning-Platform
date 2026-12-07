@@ -1,4 +1,12 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiOkResponse,
@@ -13,6 +21,7 @@ import {
   BookingParamsDto,
   BookingPoliciesDto,
   PaymentDto,
+  PaymentLookupQueryDto,
 } from './dto/payment.dto';
 import { PaymentsService } from './payments.service';
 
@@ -51,20 +60,27 @@ export class PoliciesController {
       'Lets the payment page resume after a reload: a Pending or Failed ' +
       'payment is continued with POST /api/payments/:id/retry. 404 means ' +
       'no payment has started yet, so the page starts one with ' +
-      'POST /api/payments.',
+      'POST /api/payments. FLT-27 (bonus): with `changeId`, returns the ' +
+      'payment of that pending flight change on this booking instead.',
   })
   @ApiOkResponse({ type: PaymentDto })
   @ApiErrors({
-    400: 'Invalid booking type or id',
+    400: 'Invalid booking type, id or changeId',
     401: NOT_LOGGED_IN,
     403: NOT_OWNER,
-    404: 'Booking not found, or no payment has started for it',
+    404: 'Booking or change not found, or no payment has started for it',
   })
   getPayment(
     @CurrentUser() user: AuthenticatedUser,
     @Param() params: BookingParamsDto,
+    @Query() query: PaymentLookupQueryDto,
   ): Promise<PaymentDto> {
-    return this.payments.findForBooking(user, params.type, params.id);
+    return this.payments.findForBooking(
+      user,
+      params.type,
+      params.id,
+      query.changeId,
+    );
   }
 
   @Post(':type/:id/accept-policies')
