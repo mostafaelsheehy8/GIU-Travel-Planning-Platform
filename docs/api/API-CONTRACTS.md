@@ -115,6 +115,7 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
 | If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
 | A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
+| Added 2026-12-06 for the payment page (PAY-01): `GET /api/bookings/:type/:id/payment` returns the payment already started for the user's booking (`PaymentDto`, no client secret), or 404 if none has started. The page calls it first: on 404 it starts one with `POST /api/payments`; for a Pending or Failed payment it resumes with `POST /api/payments/:id/retry`. A booking has at most one payment, so existing routes are unchanged. | Member 6 | Frontend |
 
 **Flights and reference data**
 

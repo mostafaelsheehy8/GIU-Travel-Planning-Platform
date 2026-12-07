@@ -198,7 +198,8 @@ export default async function ManageFlightPage({
                 <li key={c.id} className="flex flex-wrap justify-between gap-2 rounded-md border p-3 text-sm">
                   <span className="font-medium">{cabinLabel(c.class)}</span>
                   <span className="text-muted-foreground">
-                    {formatMoney(c.price, c.currency)} · {c.totalSeats} seats · {c.freeBagsPerPassenger} free bags up to{" "}
+                    {formatMoney(c.price, c.currency)} · {c.totalSeats} seats · {c.freeBagsPerPassenger} free{" "}
+                    {c.freeBagsPerPassenger === 1 ? "bag" : "bags"} up to{" "}
                     {c.maxBagWeightKg} kg
                   </span>
                 </li>

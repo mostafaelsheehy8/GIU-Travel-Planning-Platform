@@ -44,6 +44,39 @@ export interface DateFormatOptions {
   timeZone?: string;
   /** Include the time ("4 Dec 2026, 14:30"). Default true. */
   withTime?: boolean;
+  /**
+   * The value is already a local wall-clock time with no Z or offset, such
+   * as the API's `local` "2026-12-01T08:30:00": show it as written, with no
+   * time zone conversion. `timeZone` is then only the label for `showZone`.
+   * A Date, or a string with Z or an offset, gives "".
+   */
+  asLocal?: boolean;
+  /** Append the time zone, e.g. "1 Dec 2026, 08:30 (Africa/Cairo)". Needs `timeZone`. Default false. */
+  showZone?: boolean;
+}
+
+/** "2026-12-01", "2026-12-01T08:30", "2026-12-01T08:30:00" or with fractions; no Z or offset. */
+const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/;
+
+/**
+ * A wall-clock string as a Date whose UTC fields are that wall clock, so it
+ * can be formatted in "UTC" without moving. Rejects impossible dates such as
+ * 2026-02-30 or 25:00.
+ */
+function localWallClock(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const m = LOCAL_PATTERN.exec(value.trim());
+  if (!m) return null;
+  // Groups that did not match (no time, no seconds) are undefined: default them.
+  const [, y, mo, d, h = "0", mi = "0", sec = "0"] = m;
+  const date = new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec));
+  const fits =
+    date.getUTCFullYear() === +y &&
+    date.getUTCMonth() === +mo - 1 &&
+    date.getUTCDate() === +d &&
+    date.getUTCHours() === +h &&
+    date.getUTCMinutes() === +mi;
+  return fits ? date : null;
 }
 
 function toDate(value: string | Date | null | undefined): Date | null {
@@ -60,19 +93,30 @@ function toDate(value: string | Date | null | undefined): Date | null {
  *   formatDateTime(flight.departureAt, { timeZone: flight.from.timeZone })
  *
  * An unknown time zone gives "" rather than a time in the wrong zone.
+ *
+ * A value that is already the local time (the API's `local` field) is shown
+ * as written with `asLocal`; `showZone` adds the zone name:
+ *
+ *   formatDateTime(dep.local, { asLocal: true })                                   // "1 Dec 2026, 08:30"
+ *   formatDateTime(dep.local, { asLocal: true, timeZone: dep.timeZone, showZone: true }) // "1 Dec 2026, 08:30 (Africa/Cairo)"
  */
 export function formatDateTime(value: string | Date | null | undefined, options: DateFormatOptions = {}): string {
-  const date = toDate(value);
+  const { timeZone, withTime = true, asLocal = false, showZone = false } = options;
+  const date = asLocal ? localWallClock(value) : toDate(value);
   if (!date) return "";
-  const { timeZone, withTime = true } = options;
   try {
-    return new Intl.DateTimeFormat("en-GB", {
+    const text = new Intl.DateTimeFormat("en-GB", {
       day: "numeric",
       month: "short",
       year: "numeric",
       ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
-      timeZone,
+      // The wall clock is stored in the UTC fields: read them unchanged.
+      timeZone: asLocal ? "UTC" : timeZone,
     }).format(date);
+    if (!showZone || !timeZone) return text;
+    // Checks the label is a real IANA zone, as the converting mode does.
+    new Intl.DateTimeFormat("en-GB", { timeZone });
+    return `${text} (${timeZone})`;
   } catch {
     return "";
   }
