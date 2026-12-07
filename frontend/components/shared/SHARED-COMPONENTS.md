@@ -280,3 +280,5 @@ formatDate(booking.checkIn)                                            // the sa
 ```
 
 `withTime` defaults to true. An unknown time zone gives `""` rather than a time in the wrong zone.
+
+If the value is already local, like the API's `local` field (`"2026-12-01T08:30:00"`, with no Z or offset), pass `asLocal: true` to show it exactly as written, with no conversion. Add `showZone: true` with `timeZone` to append the zone name: `formatDateTime(dep.local, { asLocal: true, timeZone: dep.timeZone, showZone: true })` gives "1 Dec 2026, 08:30 (Africa/Cairo)". A Date, or a string with Z or an offset, gives `""` in this mode.
