@@ -21,7 +21,7 @@ Use the primary colour for **one** thing per view: the main action. Everything e
 ## 2. Layout and spacing
 
 - **Width:** forms and editors `max-w-3xl`, lists and search results `max-w-4xl`/`max-w-5xl`, centred with `mx-auto`. Text lines stay under about 80 characters.
-- **Rhythm:** a page is a `grid` with `gap-6` between sections, `gap-3` inside a section, `gap-2` between a label and its input. Vertical page padding `py-6`.
+- **Rhythm:** a page is a `grid` with `gap-6` between sections, `gap-3` inside a section, `gap-2` between a label and its input. The layout already pads every page, so pages add no outer padding of their own.
 - **Page header:** `h1` with `text-2xl font-semibold tracking-tight`, a one-line `text-sm text-muted-foreground` description under it, and the main action on the right (it wraps under on a phone).
 - **Phone first:** every page works at 360 px wide with no sideways scroll. Rows use `flex-wrap`; long names use `break-words` or `truncate`.
 - **Hierarchy over decoration:** show what matters by size, weight and order, not by extra boxes, shadows, gradients or icons. Don't wrap everything in identical cards; a plain list with dividers (`divide-y`) is often clearer.
@@ -42,7 +42,7 @@ Use the shared components in `components/shared` (see `SHARED-COMPONENTS.md`), n
 
 ## 4. Small details that make it feel right
 
-- **Feedback on press and focus** comes with the shared `Button`. For your own clickable rows or links, add a hover colour and keep the keyboard focus ring visible (`focus-visible:ring-2 ring-ring`); never remove `outline` without a replacement.
+- **Feedback on press and focus** comes with the shared `Button`. For your own clickable rows or links, add a hover colour and keep the keyboard focus ring visible with the same ring as the shared `Button` (`focus-visible:ring-3 focus-visible:ring-ring/50`); never remove `outline` without a replacement.
 - **Motion only when it explains a change:** a dialog opening, a row added or removed. Keep it short (150 to 250 ms), use `transition-colors` or `transition-opacity` with named properties (never `transition-all`), and never animate keyboard actions or things people do many times a minute.
 - **Respect "reduce motion":** use `motion-safe:` for any movement.
 - **No layout jumps:** reserve space for content that loads (skeletons the same size, `tabular-nums` for numbers that change).
