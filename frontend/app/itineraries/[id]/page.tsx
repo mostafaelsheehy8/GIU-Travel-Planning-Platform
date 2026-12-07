@@ -52,37 +52,47 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const itinerary = await load((await params).id);
   if (!itinerary) return { title: "Itinerary not found" };
   const description = `${dayCountLabel(itinerary.dayCount)} in ${itinerary.countries.map((c) => c.name).join(", ")}, by ${itinerary.author.name}.`;
-  return { title: itinerary.title, description, openGraph: { title: itinerary.title, description } };
+  return {
+    title: itinerary.title,
+    description,
+    openGraph: { title: itinerary.title, description },
+  };
 }
 
 export default async function PublicItineraryPage({ params }: Props) {
   const { id } = await params;
-  const [itinerary, cityList, currencyList] = await Promise.all([
+  const [itinerary, cityList] = await Promise.all([
     load(id),
     // Reference data rarely changes, so it is cached for an hour.
     publicFetch<City[]>("/api/cities", 3600),
-    publicFetch<{ code: string }[]>("/api/currencies", 3600),
   ]);
   if (!itinerary) notFound();
   const cities = cityList ?? [];
 
   return (
-    <article className="mx-auto grid max-w-3xl gap-8 py-6">
+    <article className="mx-auto grid max-w-3xl gap-8">
       <header className="grid gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight break-words">{itinerary.title}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight break-words">
+            {itinerary.title}
+          </h1>
           {/* useRequireAuth reads the URL, which needs a Suspense boundary on a cached page. */}
           <Suspense fallback={null}>
             <div className="flex items-center gap-2">
               {/* BON-02 (Member 4): save it to My favourites; checks the visitor in the browser. */}
               <FavouriteButton type="itineraries" id={itinerary.id} />
-              <PublicItineraryActions itineraryId={itinerary.id} authorId={itinerary.author.id} />
+              <PublicItineraryActions
+                itineraryId={itinerary.id}
+                authorId={itinerary.author.id}
+              />
             </div>
           </Suspense>
         </div>
         <p className="text-sm text-muted-foreground">
           By <AuthorLink author={itinerary.author} />
-          {itinerary.clonedFrom && <> · based on an itinerary by {itinerary.clonedFrom.author.name}</>}
+          {itinerary.clonedFrom && (
+            <> · based on an itinerary by {itinerary.clonedFrom.author.name}</>
+          )}
         </p>
         <p className="text-sm text-muted-foreground">
           {itinerary.countries.map((c) => c.name).join(", ")}
@@ -96,7 +106,10 @@ export default async function PublicItineraryPage({ params }: Props) {
       </header>
 
       <section aria-labelledby="public-days-heading" className="grid gap-4">
-        <h2 id="public-days-heading" className="text-lg font-semibold tracking-tight">
+        <h2
+          id="public-days-heading"
+          className="text-lg font-semibold tracking-tight"
+        >
           Days
         </h2>
         <PublicDays itinerary={itinerary} cities={cities} />
@@ -106,7 +119,6 @@ export default async function PublicItineraryPage({ params }: Props) {
         itineraryId={itinerary.id}
         initial={itinerary.budget}
         cities={cities}
-        currencies={(currencyList ?? []).map((c) => c.code)}
       />
     </article>
   );

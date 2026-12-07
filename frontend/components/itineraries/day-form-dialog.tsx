@@ -22,8 +22,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { handleDaysChanged } from "@/lib/itineraries/days-changed";
-import type { City, Country, ItineraryDay } from "@/lib/itineraries/types";
-import { CityPicker } from "./city-picker";
+import type { ItineraryDay } from "@/lib/itineraries/types";
+import { CityPicker } from "@/components/shared/place-picker";
 
 /**
  * ITN-05: add a day at the end (a city, optional notes), or edit a day's city
@@ -33,16 +33,10 @@ import { CityPicker } from "./city-picker";
 export function DayFormDialog({
   itineraryId,
   day,
-  cities,
-  countries,
-  preferredCountryCodes,
   label,
 }: {
   itineraryId: string;
   day?: Pick<ItineraryDay, "id" | "dayNumber" | "cityId" | "notes">;
-  cities: City[];
-  countries: Country[];
-  preferredCountryCodes: string[];
   label?: string;
 }) {
   const router = useRouter();
@@ -68,7 +62,10 @@ export function DayFormDialog({
     try {
       if (editing) {
         // An empty string clears the notes.
-        await apiFetch(`/api/itineraries/${itineraryId}/days/${day.id}`, { method: "PATCH", json: { cityId, notes } });
+        await apiFetch(`/api/itineraries/${itineraryId}/days/${day.id}`, {
+          method: "PATCH",
+          json: { cityId, notes },
+        });
         toast.success(`Day ${day.dayNumber} saved.`);
       } else {
         await apiFetch(`/api/itineraries/${itineraryId}/days`, {
@@ -93,7 +90,11 @@ export function DayFormDialog({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
-        className={editing ? buttonVariants({ variant: "ghost", size: "icon-sm" }) : buttonVariants()}
+        className={
+          editing
+            ? buttonVariants({ variant: "ghost", size: "icon-sm" })
+            : buttonVariants()
+        }
         aria-label={editing ? `Edit day ${day.dayNumber}` : undefined}
       >
         {editing ? (
@@ -107,22 +108,24 @@ export function DayFormDialog({
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editing ? `Edit day ${day.dayNumber}` : "Add a day"}</DialogTitle>
+          <DialogTitle>
+            {editing ? `Edit day ${day.dayNumber}` : "Add a day"}
+          </DialogTitle>
           <DialogDescription>
-            {editing ? "Change where you are and your notes." : "It goes at the end. You can move it afterwards."}
+            {editing
+              ? "Change where you are and your notes."
+              : "It goes at the end. You can move it afterwards."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="grid gap-4">
           <FormAlert>{error ? errorMessage(error) : null}</FormAlert>
 
           <div className="grid gap-2">
-            <Label>City</Label>
             <CityPicker
-              cities={cities}
-              countries={countries}
-              preferredCountryCodes={preferredCountryCodes}
-              value={cityId}
-              onChange={setCityId}
+              id="day-city"
+              label="City"
+              value={cityId ? { cityId } : null}
+              onChange={(city) => setCityId(city?.cityId ?? "")}
               invalid={!!fieldMessages(error, "cityId")}
               describedBy="day-city-error"
             />
@@ -131,7 +134,10 @@ export function DayFormDialog({
 
           <div className="grid gap-2">
             <Label htmlFor="day-notes">
-              Notes <span className="font-normal text-muted-foreground">(optional)</span>
+              Notes{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
             </Label>
             <Textarea
               id="day-notes"
@@ -146,7 +152,12 @@ export function DayFormDialog({
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => changeOpen(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => changeOpen(false)}
+              disabled={pending}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
