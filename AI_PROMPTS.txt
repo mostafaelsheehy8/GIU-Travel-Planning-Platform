@@ -2786,3 +2786,30 @@ How the output was used:
   10/10 ad-hoc checks. Other backend unit suites could not run because the
   disk had too little free space for the test database.
 ================================================
+Date: 2026-12-07
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11 (GEN-12 place picker), HTL-21 (PAY-03 refund status)
+
+Prompt:
+After Member 6 merged the shared PlacePicker and RefundStatus, asked
+Claude Code to replace my temporary country and city lists with his
+picker, show refunds with his component, and check his payment page
+accepts my return link.
+
+How the output was used:
+- /hotels uses PlacePicker in "either" mode (a country, then an
+  optional city). The search URL keeps the same city and country names,
+  so links from before and from Member 7 still work. The page no longer
+  loads the place lists on the server; the picker loads and caches them.
+  My temporary place-select.tsx was deleted.
+- The reservation details page shows a cancelled stay's refund with the
+  shared RefundStatus (Pending, Refunded, Failed).
+- Member 6's payment page accepts returnTo=/account/reservations/[id]
+  (only paths on the site; it is also his default for hotels).
+- Tested against the backend: the picker form, country-only, city-only
+  and country+city links, and an unknown country under the field.
+  The paid flow needs Stripe test keys and webhooks, so it is tested by
+  hand in the browser (the steps are in the pull request).
+- I ran typecheck, lint and build before the pull request.
+================================================

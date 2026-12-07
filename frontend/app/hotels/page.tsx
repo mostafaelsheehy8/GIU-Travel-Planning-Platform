@@ -11,14 +11,8 @@ import { ApiError } from "@/lib/api/errors";
 import { serverFetch } from "@/lib/api/server";
 import type { Page } from "@/lib/api/types";
 import { todayInCairo } from "@/lib/hotels/dates";
-import {
-  API_FIELD_TO_FORM,
-  hasSearch,
-  readSearchParams,
-  toApiQuery,
-  type HotelSearchParams,
-} from "@/lib/hotels/search";
-import type { City, Country, HotelSearchResult } from "@/lib/hotels/types";
+import { API_FIELD_TO_FORM, hasSearch, readSearchParams, toApiQuery } from "@/lib/hotels/search";
+import type { HotelSearchResult } from "@/lib/hotels/types";
 
 export const metadata: Metadata = {
   title: "Hotels",
@@ -35,19 +29,6 @@ function toFormErrors(error: ApiError): Record<string, string[]> {
   return out;
 }
 
-/** Lists that only fill the form; the page still works without them. */
-async function loadPlaces(params: HotelSearchParams): Promise<{ countries: Country[] | null; cities: City[] }> {
-  const [countries, cities] = await Promise.all([
-    serverFetch<Country[]>("/api/countries", { onUnauthorized: "throw" }).catch(() => null),
-    params.country
-      ? serverFetch<City[]>(`/api/cities?countryCode=${encodeURIComponent(params.country)}`, {
-          onUnauthorized: "throw",
-        }).catch(() => [])
-      : Promise.resolve([] as City[]),
-  ]);
-  return { countries, cities };
-}
-
 /**
  * HTL-11, HTL-12: hotel search. Dynamic SSR (spec section 9): the search is in
  * the URL, so the server runs it against the live API on every request (rooms
@@ -62,7 +43,6 @@ export default async function HotelsPage({
   const params = readSearchParams(await searchParams);
   const searched = hasSearch(params);
 
-  const placesPromise = loadPlaces(params);
   let results: Page<HotelSearchResult> | null = null;
   let refused: ApiError | null = null;
   let failure: unknown = null;
@@ -77,8 +57,6 @@ export default async function HotelsPage({
       else failure = err;
     }
   }
-  const { countries, cities } = await placesPromise;
-
   // Kept on the links to each hotel and between result pages.
   const stay = new URLSearchParams();
   for (const key of ["checkIn", "checkOut", "guests", "rooms"] as const) {
@@ -96,8 +74,6 @@ export default async function HotelsPage({
         // Remount when the URL changes, so the form shows what was searched.
         key={JSON.stringify(pageParams)}
         initial={params}
-        countries={countries}
-        initialCities={cities}
         today={todayInCairo()}
         fieldErrors={refused ? toFormErrors(refused) : undefined}
         message={refused ? (refused.details.length ? "Check the highlighted fields." : refused.message) : undefined}
