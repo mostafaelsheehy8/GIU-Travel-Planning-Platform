@@ -8,12 +8,14 @@ const LINKS = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/accounts", label: "Accounts" },
   { href: "/admin/hotels/new", label: "New hotel" },
+  { href: "/admin/airlines/new", label: "New airline" },
   { href: "/admin/moderators/new", label: "New moderator" },
   { href: "/admin/providers", label: "Airlines & hotels" },
   { href: "/admin/bookings", label: "Bookings" },
   { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/content", label: "Moderate content" },
+  { href: "/admin/audit-log", label: "Audit log" },
 ];
 
 /** The admin area's section links (GEN-14). Other members add theirs here. */
