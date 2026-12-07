@@ -27,6 +27,7 @@ In the frontend, use what the base provides: `apiFetch` (Client Components), `se
 - Read `frontend/README.md` first: setup, how to call the API, the route map and who owns each route.
 - Put pages under your routes and components in `components/<module>/`. Do not edit another member's pages. The base files (`app/layout.tsx`, `middleware.ts`, `lib/api/*`, `lib/auth/*`, `components/layout/*`) belong to Member 1: ask before changing them, for example to add a menu link.
 - Use the shared components in `components/shared` (see `SHARED-COMPONENTS.md`) and `components/ui` (shadcn) instead of making your own copies.
+- Follow `docs/DESIGN.md` when you build or style a page: theme tokens only, layout and spacing, every page's states, focus and motion, and what not to change.
 - Choose each page's rendering as in the specification's section 9 (static, ISR, Dynamic SSR, Client Components) and explain the choice in the pull request.
 - Every page needs loading, error and empty states, field errors from the API, and a confirmation before a delete or cancel (GEN-02 to GEN-05). Validation in the browser never replaces the backend's.
 - Before a pull request, run `npm run typecheck`, `npm run lint` and `npm run build` in `frontend/`.
