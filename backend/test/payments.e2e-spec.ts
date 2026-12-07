@@ -566,6 +566,79 @@ describe('Payments and policies (e2e)', () => {
       .sort({ _id: 1 })
       .toArray();
 
+  describe('GET /api/bookings/:type/:id/payment (PAY-01 resume)', () => {
+    const paymentOf = (cookie: string, type: string, id: string) =>
+      ctx
+        .http()
+        .get(`/api/bookings/${type}/${id}/payment`)
+        .set('Cookie', cookie);
+
+    it('is 404 until a payment starts, then returns it without the secret', async () => {
+      const user = await newUser();
+      const id = flights.add(user.id);
+      await accept(user.cookie, 'flight', id).expect(200);
+
+      const none = await paymentOf(user.cookie, 'flight', id).expect(404);
+      expect(none.body.message).toMatch(/No payment has started/);
+
+      const created = await pay(user.cookie, 'flight', id).expect(201);
+      const res = await paymentOf(user.cookie, 'flight', id).expect(200);
+      expect(res.body).toMatchObject({
+        id: created.body.id,
+        bookingType: 'flight',
+        bookingId: id,
+        amount: 25_000,
+        currency: 'USD',
+        status: 'Pending',
+      });
+      expect(res.body.clientSecret).toBeUndefined();
+    });
+
+    it('lets the page resume with retry after a reload', async () => {
+      const user = await newUser();
+      const id = hotels.add(user.id);
+      await accept(user.cookie, 'hotel', id).expect(200);
+      await pay(user.cookie, 'hotel', id).expect(201);
+      await pay(user.cookie, 'hotel', id).expect(409);
+
+      const found = await paymentOf(user.cookie, 'hotel', id).expect(200);
+      const resumed = await ctx
+        .http()
+        .post(`/api/payments/${found.body.id}/retry`)
+        .set('Cookie', user.cookie)
+        .expect(200);
+      expect(resumed.body.id).toBe(found.body.id);
+      expect(resumed.body.clientSecret).toEqual(expect.any(String));
+      expect(resumed.body.holdExpiresAt).toEqual(expect.any(String));
+    });
+
+    it("refuses someone else's booking, non-users and guests", async () => {
+      const user = await newUser();
+      const id = flights.add(user.id);
+      await accept(user.cookie, 'flight', id).expect(200);
+      await pay(user.cookie, 'flight', id).expect(201);
+
+      const other = await newUser();
+      await paymentOf(other.cookie, 'flight', id).expect(403);
+      await paymentOf(await loginAdmin(ctx), 'flight', id).expect(403);
+      await ctx.http().get(`/api/bookings/flight/${id}/payment`).expect(401);
+    });
+
+    it('returns 404 for an unknown booking and 400 for invalid params', async () => {
+      const user = await newUser();
+      await paymentOf(
+        user.cookie,
+        'flight',
+        new Types.ObjectId().toString(),
+      ).expect(404);
+      const res = await paymentOf(user.cookie, 'bus', 'abc').expect(400);
+      expect(res.body.details.map((d: { field: string }) => d.field)).toEqual([
+        'type',
+        'id',
+      ]);
+    });
+  });
+
   describe('POST /api/payments/webhook (PAY-01)', () => {
     it('needs no login but rejects a missing or wrong signature', async () => {
       const payload = JSON.stringify({
