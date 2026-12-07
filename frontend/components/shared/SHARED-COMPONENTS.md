@@ -1,6 +1,6 @@
 # Shared components (Member 6, GPS-58)
 
-Building blocks every page needs for GEN-02, GEN-03, GEN-04, GEN-05, GEN-08, GEN-12 and GEN-16. They use `components/ui` (shadcn) and the API helpers in `lib/api`, so they match the backend contract:
+Building blocks every page needs for GEN-02, GEN-03, GEN-04, GEN-05, GEN-08, GEN-12, GEN-16 and PAY-03. They use `components/ui` (shadcn) and the API helpers in `lib/api`, so they match the backend contract:
 
 - Errors: `{ statusCode, message, error, details?: [{ field, messages }] }`, thrown as `ApiError` by `apiFetch` / `serverFetch`.
 - Pages: `{ data, page, pageSize: 10, total, totalPages }` (`Page<T>` in `lib/api/types.ts`).
@@ -16,6 +16,7 @@ Building blocks every page needs for GEN-02, GEN-03, GEN-04, GEN-05, GEN-08, GEN
 | `AirportPicker`, `Airport`, `airportLabel` | `airport-picker.tsx` | client only |
 | `PlacePicker`, `CityPicker`, `CountryPicker` | `place-picker.tsx` | client only |
 | `CurrencyPicker`, `currencyName` | `currency-picker.tsx` | client only |
+| `RefundStatus`, `RefundLike` | `refund-status.tsx` | yes |
 | `formatMoney`, `formatDate`, `formatDateTime`, `minorUnitDigits` | `lib/format.ts` (import from `@/lib/format`) | yes |
 
 Please use these instead of making your own copies, and tell Member 6 if something is missing.
@@ -225,6 +226,25 @@ const [currency, setCurrency] = useState<string | null>("USD");
 ```
 
 Options look like "EGP — Egyptian Pound", using the browser's currency names, the same as the profile page. Search matches the code or the name. `name` adds a hidden input with the code.
+
+## RefundStatus (PAY-03)
+
+Shows a refund's status (Pending, Refunded, Failed) with its amount, for the booking details pages. Pass the `refund` object that both details already return (hotel `GET /api/hotel-bookings/:id`, flight `GET /api/flight-bookings/:id`); it is `null` when no refund was issued.
+
+```tsx
+import { RefundStatus } from "@/components/shared/refund-status";
+
+{booking.status === "Cancelled" &&
+  (booking.refund ? (
+    <RefundStatus refund={booking.refund} />
+  ) : (
+    <p className="text-sm">No refund has been issued.</p>
+  ))}
+
+<RefundStatus refund={booking.refund} compact /> // badge and amount only, for a table cell
+```
+
+The amount goes through `formatMoney`, so pass the cents as the API sends them. An unknown status is still shown, as plain text.
 
 ## Formatting: money and dates
 
