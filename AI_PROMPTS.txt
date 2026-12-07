@@ -2835,3 +2835,56 @@ How the output was used:
   .github/copilot-instructions.md. I checked that every component it names
   exists in components/shared.
 ================================================
+Date: 2026-12-06
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-10
+
+Prompt:
+After logging in, opening a protected page sometimes sent me back to the
+login page. Asked Claude Code to find why the /auth/refresh page and
+apiFetch could both refresh the session at the same time, and to fix it.
+
+How the output was used:
+- lib/api/client.ts exports refreshOnce(), so the refresh page and apiFetch
+  share one refresh request instead of racing each other.
+- app/auth/refresh/refresh-session.tsx uses refreshOnce() and reloads the
+  user from useAuth before going back to the page that was asked for.
+- I ran typecheck, lint and build, and tested the redirect in the browser.
+================================================
+Date: 2026-12-07
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01, GEN-07, FLT-01, GEN-14
+
+Prompt:
+Connect Ahmed's notifications bell to the site header, and add links to
+the notifications page, the admin audit log and Kareem's new-airline page
+in the user menu, admin nav and admin home.
+
+How the output was used:
+- app/layout.tsx passes NotificationsBell to SiteHeader's notifications
+  slot; the root layout stays static (the home page is still static in the
+  build).
+- The user menu links to /account/notifications; the admin nav and admin
+  home link to /admin/airlines/new and /admin/audit-log.
+- I ran typecheck, lint and build and checked in the browser: the unread
+  count, opening the bell, the menu link, no bell for guests (PR #123).
+================================================
+Date: 2026-12-07
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-17
+
+Prompt:
+After Baraa's docs/DESIGN.md (#126) was merged, add a pointer to it in
+AGENTS.md and create .github/copilot-instructions.md that points GitHub
+Copilot to AGENTS.md and the frontend guides.
+
+How the output was used:
+- AGENTS.md has one new line in the Frontend section: follow
+  docs/DESIGN.md when building or styling a page.
+- .github/copilot-instructions.md links to AGENTS.md, docs/DESIGN.md,
+  frontend/README.md and SHARED-COMPONENTS.md without copying their rules.
+- I checked that every linked file exists (PR #127).
+================================================
