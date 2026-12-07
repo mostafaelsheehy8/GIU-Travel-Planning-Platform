@@ -12,6 +12,7 @@ import {
   AcceptPoliciesDto,
   BookingParamsDto,
   BookingPoliciesDto,
+  PaymentDto,
 } from './dto/payment.dto';
 import { PaymentsService } from './payments.service';
 
@@ -41,6 +42,29 @@ export class PoliciesController {
     @Param() params: BookingParamsDto,
   ): Promise<BookingPoliciesDto> {
     return this.payments.getPolicies(user, params.type, params.id);
+  }
+
+  @Get(':type/:id/payment')
+  @ApiOperation({
+    summary: 'Get the payment already started for my booking (PAY-01)',
+    description:
+      'Lets the payment page resume after a reload: a Pending or Failed ' +
+      'payment is continued with POST /api/payments/:id/retry. 404 means ' +
+      'no payment has started yet, so the page starts one with ' +
+      'POST /api/payments.',
+  })
+  @ApiOkResponse({ type: PaymentDto })
+  @ApiErrors({
+    400: 'Invalid booking type or id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWNER,
+    404: 'Booking not found, or no payment has started for it',
+  })
+  getPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: BookingParamsDto,
+  ): Promise<PaymentDto> {
+    return this.payments.findForBooking(user, params.type, params.id);
   }
 
   @Post(':type/:id/accept-policies')

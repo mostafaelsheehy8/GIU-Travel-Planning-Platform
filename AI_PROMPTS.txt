@@ -2633,6 +2633,62 @@ How the output was used:
 Date: 2026-12-06
 Student: Ahmed Ouf (Member 6)
 Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06
+
+Prompt:
+On branch feature/GEN-12-pickers, in lib/format.ts: add a no-conversion
+mode to formatDateTime so it can format an already-local wall-clock value
+without timezone conversion, optionally appending a tz label. Keep the
+existing utc+timeZone behavior unchanged and backward compatible. Add a
+line to SHARED-COMPONENTS.md, run typecheck/lint/build, show me the diff.
+
+How the output was used:
+- formatDateTime got two options, both off by default so existing calls
+  are unchanged: asLocal shows a wall-clock value such as the API's
+  local "2026-12-01T08:30:00" as written, with no conversion; showZone
+  appends the zone name, e.g. "1 Dec 2026, 08:30 (Africa/Cairo)".
+  A Date, a string with Z or an offset, an impossible date or an
+  unknown zone gives "", like the other helpers.
+- One paragraph with an example was added to SHARED-COMPONENTS.md.
+- I compiled format.ts and ran 16 cases (4 existing calls unchanged,
+  12 new ones as expected), and typecheck, lint and build passed.
+================================================
+Date: 2026-12-06
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02 (Jira GPS-58)
+
+Prompt:
+Build the payment page /pay/[type]/[id] as a Client Component: show the
+provider policies with a required accept checkbox (accept-policies), then
+start the payment (POST /api/payments, or retry a failed one), mount Stripe
+Elements with the client secret, show the amount with formatMoney and a live
+countdown to holdExpiresAt, confirm with Stripe, poll GET /api/payments/:id
+until the webhook marks it Succeeded, then go to returnTo. Handle declined,
+expired and loading states with the shared components, guard returnTo
+against open redirects, and stop at any blocker instead of guessing.
+
+How the output was used:
+- Claude stopped twice, as asked: the Stripe packages were missing (I
+  approved adding @stripe/stripe-js and @stripe/react-stripe-js), and the
+  API had no way to find a payment already started, so the page could not
+  resume after a reload. I chose a new GET /api/bookings/:type/:id/payment
+  in my payments module (Swagger, contract row, 4 e2e tests); existing
+  routes are unchanged.
+- The page: policies step, start or resume (404 -> create; Pending or
+  Failed -> retry), Stripe Payment Element, countdown, polling, decline with
+  Try again, expired state, and a returnTo guard (only a local path; tested
+  against //, /\, https: and javascript: inputs). It matches Member 5's
+  existing /pay/hotel/:id?returnTo= link.
+- Typecheck, lint and build pass; backend 1588 unit tests and 57 payments
+  e2e tests pass. Checked in the browser with an unknown booking. A full
+  test payment was not run yet (needs my pk_test key, a verified email,
+  the Stripe CLI for webhooks, and test data on a database). I reviewed the
+  code before committing.
+================================================
+Date: 2026-12-06
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: GEN-01, PAY-03, GEN-07
 
 Prompt:
