@@ -269,11 +269,20 @@ export class PaymentsService {
     actor: Actor,
     type: BookingType,
     bookingId: string,
+    changeId?: string,
   ): Promise<PaymentDto> {
-    await this.findOwnBooking(actor, type, bookingId);
+    // FLT-27: a change payment is stored under the change id (createForChange).
+    if (changeId) {
+      const change = await this.findOwnChange(actor, type, changeId);
+      if (change.bookingId !== bookingId) {
+        throw new NotFoundException('Booking change not found');
+      }
+    } else {
+      await this.findOwnBooking(actor, type, bookingId);
+    }
     const payment = await this.payments.findOne({
       bookingType: type,
-      bookingId,
+      bookingId: changeId ?? bookingId,
     });
     if (!payment) {
       throw new NotFoundException('No payment has started for this booking');

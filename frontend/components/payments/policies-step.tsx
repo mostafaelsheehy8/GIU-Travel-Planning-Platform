@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FieldErrors } from "@/components/shared/field-errors";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
-import { formatMoney } from "@/lib/format";
+import { extraBagsText } from "./policy-text";
 import type { BookingPolicies, ProviderPolicy } from "./types";
 
 /**
@@ -25,6 +25,7 @@ export function PoliciesStep({
   const [checked, setChecked] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const checkboxId = useId();
 
   async function accept(e: React.FormEvent) {
     e.preventDefault();
@@ -49,7 +50,7 @@ export function PoliciesStep({
     <form onSubmit={accept} className="grid gap-5">
       <div className="grid gap-4">
         {policies.policies.map((p) => (
-          <PolicyCard key={p.providerId} policy={p} />
+          <PolicyCard key={p.providerId} policy={p} isFlight={policies.bookingType === "flight"} />
         ))}
       </div>
 
@@ -60,8 +61,10 @@ export function PoliciesStep({
       )}
 
       <div className="grid gap-1.5">
-        <label className="flex items-start gap-3 text-sm">
+        {/* An explicit id + htmlFor, so screen readers name the box by this text, not "on". */}
+        <div className="flex items-start gap-3 text-sm">
           <input
+            id={checkboxId}
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
@@ -69,11 +72,11 @@ export function PoliciesStep({
             className="mt-0.5 size-4 accent-primary"
             required
           />
-          <span>
+          <label htmlFor={checkboxId}>
             I have read and accept the {policies.policies.length > 1 ? "policies" : "policy"} above, including the
             cancellation and refund rules.
-          </span>
-        </label>
+          </label>
+        </div>
         <FieldErrors id="accepted-error" error={error} field="accepted" />
       </div>
 
@@ -84,7 +87,7 @@ export function PoliciesStep({
   );
 }
 
-function PolicyCard({ policy }: { policy: ProviderPolicy }) {
+function PolicyCard({ policy, isFlight }: { policy: ProviderPolicy; isFlight: boolean }) {
   const tiers = [...policy.cancellationTiers].sort((a, b) => b.daysBefore - a.daysBefore);
   return (
     <section className="grid gap-3 rounded-xl border p-4" aria-labelledby={`policy-${policy.providerId}`}>
@@ -108,16 +111,16 @@ function PolicyCard({ policy }: { policy: ProviderPolicy }) {
         )}
       </div>
 
-      {policy.baggage && (
+      {(isFlight || policy.baggage) && (
         <div className="grid gap-1">
           <h3 className="text-sm font-medium">Baggage</h3>
           <ul className="list-disc pl-5 text-sm text-muted-foreground">
-            <li>
-              {policy.baggage.freeBags} free bag{policy.baggage.freeBags === 1 ? "" : "s"}, up to {policy.baggage.maxWeightKg} kg each
-            </li>
-            <li>
-              Extra bags: {formatMoney(policy.baggage.extraBagPrice)} each, at most {policy.baggage.maxExtraBags}
-            </li>
+            {policy.baggage && (
+              <li>
+                {policy.baggage.freeBags} free bag{policy.baggage.freeBags === 1 ? "" : "s"}, up to {policy.baggage.maxWeightKg} kg each
+              </li>
+            )}
+            <li>{extraBagsText(policy.baggage)}</li>
           </ul>
         </div>
       )}

@@ -2757,3 +2757,32 @@ How the output was used:
 - The booking form remains dependent on Member 2's flight detail page and
   Member 6's payment page; bonus FLT-27 and FLT-28 remain out of this phase.
 ================================================
+Date: 2026-12-07
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02, FLT-27 (bonus)
+
+Prompt:
+Fix for the payment page after merging Ali's PR #122 (FLT-27 change
+payment): handle changeId on the payment page without treating the
+booking's old Succeeded payment as complete, show "No extra bags" when the
+airline sells none, and give the accept-policies checkbox a real label.
+STOP if a contract is unclear.
+
+How the output was used:
+- Claude Code stopped at the contract: a second POST /api/payments with
+  the same changeId returns 409 and the resume route had no changeId, so
+  a reloaded change payment could not be found. I chose to add
+  GET /api/bookings/flight/:id/payment?changeId= in my payments module
+  (ownership and booking checked), with Swagger and a contract row.
+- The payment page reads changeId, skips the policies step for a change,
+  looks up or starts the change's own payment, shows the fare difference
+  with the countdown and Stripe Elements, and polls that payment before
+  going back. Without changeId nothing changed.
+- "No extra bags" replaces "$0.00 each, at most 0"; the checkbox has an
+  id and a label htmlFor.
+- Payments e2e passed 55/55 (2 new change tests) and payments unit tests
+  4/4; frontend typecheck, lint and build passed; the new helpers passed
+  10/10 ad-hoc checks. Other backend unit suites could not run because the
+  disk had too little free space for the test database.
+================================================
