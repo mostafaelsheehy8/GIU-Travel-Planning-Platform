@@ -31,6 +31,7 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link href="/account/profile" />}>Profile</DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/account/notifications" />}>Notifications</DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/account/password" />}>Change password</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void logout()}>Log out</DropdownMenuItem>
