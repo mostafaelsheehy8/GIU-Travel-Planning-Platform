@@ -115,6 +115,8 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
 | If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
 | A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
+| Added 2026-12-06 for the payment page (PAY-01): `GET /api/bookings/:type/:id/payment` returns the payment already started for the user's booking (`PaymentDto`, no client secret), or 404 if none has started. The page calls it first: on 404 it starts one with `POST /api/payments`; for a Pending or Failed payment it resumes with `POST /api/payments/:id/retry`. A booking has at most one payment, so existing routes are unchanged. | Member 6 | Frontend |
+| Added 2026-12-07 for change payments (FLT-27 bonus): `GET /api/bookings/flight/:id/payment?changeId=` returns the payment of that pending flight change (stored under the change id), or 404 if none has started. A second `POST /api/payments` with the same `changeId` returns 409, so after a reload the page finds the payment here and resumes it with `POST /api/payments/:id/retry`. The change must belong to the booking in the path (404 otherwise). Without `changeId` the route is unchanged. | Member 6 | Frontend |
 
 **Flights and reference data**
 
@@ -519,6 +521,7 @@ Built by Mostafa Ayman (Member 4) in `backend/src/favourites` from the bonus spl
 | `PUT /api/favourites/:type/:id` (`type` is `hotels` or `itineraries`) saves and answers 204; saving it again changes nothing. `DELETE` on the same path removes it and answers 204, also when it was not saved. | Member 4 | |
 | A hotel can be saved only while it is active (shown in search, HTL-11), and an itinerary only while Member 7's `isPublic(id)` is true. Otherwise 404, the same as an unknown id, so a private itinerary is never revealed. | Member 4 | Member 7 |
 | `GET /api/favourites?type=&page=` lists newest first, 10 per page. A hotel shows its name, city, country, star class and first photo; an itinerary shows Member 7's public summary (the one public search uses). No rating is shown. | Member 4 | Member 7 |
+| `GET /api/favourites/:type/:id` answers `{ saved: boolean }` for the signed-in user (Milestone 2, for the save button on `/hotels/[id]` and `/itineraries/[id]`). `saved` is false for anything not saved, whether or not it exists, so it reveals nothing. Same roles as the other favourites routes. | Member 4 | Members 5, 7 |
 | A favourite is kept when its item stops being visible (a deactivated hotel; an itinerary made private, hidden, deleted, or whose author is deactivated). It is listed as `{ type, id, savedAt, available: false }` with no details, can still be removed, and shows its details again if the item becomes visible again. | Member 4 | Members 1, 7 |
 | Itineraries come from Member 7's `ItinerariesService` (`isPublic` to save, `findPublicSummaries` for one page of ids to list), bound with `useExisting` to the `FAVOURITE_ITINERARIES` port. An id it leaves out is listed as unavailable. | Member 4 | Member 7 |
 
@@ -597,6 +600,7 @@ Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full desig
 | GET | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
 | POST | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
 | GET | /hotels/:id/rooms/available | Member 5 | @Public | HTL-15 |
+| GET | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 (Milestone 2, for the room page) |
 | PATCH | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
 | DELETE | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-06 |
 | POST | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-04 |
@@ -783,6 +787,7 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 | GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
 | GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
 | POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
+| GET | `/api/hotel-bookings/:id/review` | HTL-23 (Milestone 2, approved by Member 1) | 400, 401, 403, 404 (no review yet). Returns the author's review, also when hidden (marked `hidden: true`), with the hotel's reply. |
 | POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
 | PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
 | DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |

@@ -13,7 +13,7 @@ export default async function ResetPasswordPage({
 }) {
   const { token } = await searchParams;
   return (
-    <div className="mx-auto grid max-w-sm gap-6">
+    <div className="mx-auto grid w-full max-w-sm gap-6 rounded-xl bg-card p-6 ring-1 ring-foreground/10 sm:mt-4">
       <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
       {token ? (
         <ResetPasswordForm token={token} />

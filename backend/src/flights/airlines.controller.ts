@@ -6,6 +6,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import {
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -25,6 +27,7 @@ import {
   Roles,
 } from '../auth/decorators';
 import { ApiErrors, NOT_ADMIN, NOT_LOGGED_IN } from '../common/api-errors';
+import { Page } from '../common/pagination';
 import { ParseObjectIdStringPipe } from '../common/parse-object-id.pipe';
 import {
   IMAGE_UPLOAD_ERRORS,
@@ -33,6 +36,12 @@ import {
 import type { UploadedImageFile } from '../uploads/uploads.constants';
 import { Role } from '../users/user.enums';
 import { AirlinesService } from './airlines.service';
+import {
+  AirlineFlightsPageDto,
+  ListAirlineFlightsQueryDto,
+} from './dto/airline-flights.dto';
+import { FlightResponseDto } from './dto/flight-response.dto';
+import { FlightsService } from './flights.service';
 import {
   AirlineResponseDto,
   toAirlineResponse,
@@ -51,7 +60,10 @@ const NOT_OWN_AIRLINE =
 @ApiTags('Airlines')
 @Controller('airlines')
 export class AirlinesController {
-  constructor(private readonly airlines: AirlinesService) {}
+  constructor(
+    private readonly airlines: AirlinesService,
+    private readonly flights: FlightsService,
+  ) {}
 
   @Post()
   @Roles(Role.ADMIN)
@@ -81,6 +93,33 @@ export class AirlinesController {
     @Param('id', ParseObjectIdStringPipe) id: string,
   ): Promise<AirlineResponseDto> {
     return toAirlineResponse(await this.airlines.getById(id));
+  }
+
+  @Get(':id/flights')
+  @Roles(Role.AIRLINE_MODERATOR)
+  @ApiCookieAuth()
+  @ApiParam({ name: 'id', description: 'Airline id' })
+  @ApiOperation({
+    summary: "List own airline's flights (FLT-03, FLT-05, FLT-06, FLT-30)",
+    description: [
+      "For the airline's own moderator: every flight of the airline in any status, or only `status`, newest departure first, 10 per page (GEN-05). Every time is { utc, local, timeZone }, like the other flight routes.",
+      'The status is the stored one: a flight whose departure has just passed stays Scheduled until the status job marks it Departed (every minute).',
+      "Ownership is checked first, as on the other airline routes: another airline's id is 403, and 404 means the moderator's own airline no longer exists. A deactivated airline's moderator can still list.",
+    ].join('\n\n'),
+  })
+  @ApiOkResponse({ type: AirlineFlightsPageDto })
+  @ApiErrors({
+    400: 'Invalid id, page or status, or an unknown query field',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_AIRLINE,
+    404: "The moderator's airline no longer exists",
+  })
+  listFlights(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Query() query: ListAirlineFlightsQueryDto,
+  ): Promise<Page<FlightResponseDto>> {
+    return this.flights.listForAirline(user, id, query);
   }
 
   @Patch(':id')

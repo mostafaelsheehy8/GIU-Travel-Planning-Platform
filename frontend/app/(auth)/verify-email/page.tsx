@@ -15,7 +15,7 @@ export default async function VerifyEmailPage({
 }) {
   const { token } = await searchParams;
   return (
-    <div className="mx-auto grid max-w-sm gap-6">
+    <div className="mx-auto grid w-full max-w-sm gap-6 rounded-xl bg-card p-6 ring-1 ring-foreground/10 sm:mt-4">
       <h1 className="text-2xl font-semibold tracking-tight">Verify your email</h1>
       <VerifyEmail token={token ?? null} />
     </div>

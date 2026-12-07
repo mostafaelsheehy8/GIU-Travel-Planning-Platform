@@ -1981,3 +1981,857 @@ How the output was used:
   in the header.
 - I ran typecheck and lint before the pull request.
 ================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-01, ITN-03 (Milestone 2, GPS-59)
+
+Prompt:
+Planned GPS-59 with Claude Code (pages, rendering per spec section 9, PR
+order, open decisions), then asked it to build the first pull request: the
+My itineraries page with create and delete, using the frontend base and
+Member 6's shared components.
+
+How the output was used:
+- /account/itineraries lists my itineraries, most recently updated first,
+  10 per page, with country names, start date, day count and visibility.
+  Dynamic SSR, because the list is private and differs per user.
+- A New itinerary dialog (title, countries, start date) shows the API's
+  field messages under each input (GEN-02). Delete asks for confirmation
+  first (GEN-03). Empty, loading and error states use the shared
+  components (GEN-04, GEN-16).
+- Decisions I made: a country picker in components/itineraries, because
+  components/shared has none yet; after a public itinerary is deleted (and
+  later, made private) the cached public page is dropped at once with
+  revalidatePath, because ITN-20 says it leaves public view at once.
+- I checked the page in the browser against the real backend (guest
+  redirect, empty state, field errors, create, delete with confirmation)
+  and ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-05, ITN-07, ITN-08, ITN-09, ITN-10, ITN-12, ITN-20, ITN-01 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code to plan the itinerary editor (open points with a
+recommendation for each, which I decided), then build it in three steps:
+the page and header, the days, then activities and images, testing each
+step in the browser against the real backend.
+
+How the output was used:
+- /account/itineraries/[id] is the editor. SSR + Client Components: the
+  private itinerary is loaded on the server per request; the editing
+  controls call the API and refresh the page, so day numbers, dates and
+  city groups always come from the backend.
+- Days (ITN-05, 07, 08, 09): add and edit with a city picker (the
+  itinerary's countries first), delete with confirmation, Up and Down
+  buttons instead of drag-and-drop (no new package, keyboard friendly),
+  days grouped by city. A 409 (days changed in the meantime) reloads the
+  itinerary with a message.
+- Activities and images (ITN-10, ITN-12): add, edit (clearing the time or
+  cost sends null) and delete with confirmation; images with the shared
+  ImageUpload, removal asks first. Amounts are typed as "12.50" and sent
+  in the smallest unit with the backend's rule (JPY 0 decimals, others 2);
+  I checked the helper with 14 hand-worked amounts.
+- Header (ITN-01, ITN-20): Edit details reuses the create form, which now
+  opens the editor after creating; Make public / Make private drops the
+  cached public page at once.
+- I tested every step in the browser (create, edit, visibility, add, move,
+  edit and delete days, field errors, a bad amount, add, edit and delete
+  an activity, upload and remove an image) and ran typecheck, lint and
+  build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-14, ITN-16, ITN-18, ITN-09 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the budget's open points (each with a
+recommendation, which I decided), then to build it in three steps: costs
+on the days, the Days/Budget tabs with the summary, then the city-group
+subtotals, testing each step in the browser against the real backend.
+
+How the output was used:
+- Costs (ITN-14, ITN-16): each day card has a Costs list with "Add budget
+  entry" and "Add transport", edit, and delete after confirmation. The
+  transport form starts with the previous day's city as From and the day's
+  city as To; editing it can move it to another day. One shared money
+  field (amount + currency) is used by the activity, budget and transport
+  forms.
+- Budget tab (ITN-18): the total in a chosen currency with the rate date,
+  by category, by city and by day, plus the amounts as entered. Tabs and
+  currency are in the URL (?tab=budget&currency=EUR) as plain links, so
+  Back and reload keep them and no package is added. A 503 (no exchange
+  rates) or an unsupported currency shows a clear message with Try again.
+- ITN-09: each city group on the Days tab shows its budget subtotal; it is
+  left out if the summary cannot load, so the days still work.
+- I tested in the browser (field errors, same From and To, moving a
+  transport cost to another day, the total in USD, EGP and JPY, an
+  unsupported currency, the group subtotal) and ran typecheck, lint and
+  build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-21, ITN-20 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of the public pages (each with a
+recommendation, which I decided), then to build the public search, the
+public itinerary page and clone, testing them in the browser against the
+real backend, as a guest, as the author and as a second test user.
+
+How the output was used:
+- /itineraries: search by keyword, country, city and number of days.
+  Dynamic SSR with a plain GET form, so the filters are in the URL and
+  results can be shared; empty, error and field-error states.
+- /itineraries/[id]: the read-only public page with the author credit
+  (Member 8's AuthorLink), days, activities, images, costs and budget.
+  ISR (revalidate 60), the same for everyone; the budget arrives in USD
+  and a "Show in" menu loads another currency in the browser, so the page
+  stays cached. Making it private or deleting it refreshes it at once
+  (ITN-20); I checked that the editor's button does this.
+- Clone / Edit: the author gets Edit; a user gets Clone, which opens the
+  private copy in the editor with the "Cloned from" credit; a guest is
+  sent to login and back; admins and moderators see neither.
+- I tested search and filters (including min days > max days), the public
+  page as guest, author and another user, the currency menu, clone, and
+  private removing the page, and ran typecheck, lint and build before the
+  pull request.
+================================================
+Date: 2026-12-04
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-25, ITN-26 (Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of the hotel and flight lookups
+(each with a recommendation, which I decided), then to build them as a
+third editor tab and test them in the browser against the real backend.
+I also pointed it to Mohamed's open PR #93 to match his hotel links.
+
+How the output was used:
+- A "Find hotels & flights" tab in the editor (?tab=lookups). The
+  searches run in the browser (Client Components); the tab is
+  server-rendered with the rest of the editor.
+- Hotels (ITN-25): pick a city group, guests and rooms; the backend uses
+  the group's dates. Results link to /hotels/[id]?checkIn=&checkOut=
+  &guests=&rooms=, the same link as Member 5's search (#93), so the hotel
+  page shows the rooms free for that stay.
+- Flights (ITN-26): origin with Member 6's AirportPicker, one way or round
+  trip (no default, M1 team decision), dates filled in from the itinerary,
+  passengers and cabin. Outbound and return are listed separately with one
+  page number (the backend pages them together); each links to
+  /flights/[id] (Member 2).
+- I tested the backend's field errors (no origin, no trip type), the
+  hotel stay dates (check-out the day after the group's last day), one-way
+  and round-trip searches and the empty states, and ran typecheck, lint and
+  build before the pull request. My local database has no hotels or
+  flights, so a list with real results was not shown.
+- After a code review, paging reuses the query of the results on screen
+  (not the edited form) and only the latest answer is kept, in a small
+  use-lookup hook shared by both searches.
+================================================
+Date: 2026-12-04
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11, HTL-12 (Milestone 2, hotel search page)
+
+Prompt:
+Gave Claude Code my Milestone 2 Jira task and the frontend README, and
+asked for a plan first (pages, rendering, what I need from others).
+After Member 1 approved it, asked it to build the hotel search page with
+the shared components, test it against the real backend, and check it
+against the workbook text.
+
+How the output was used:
+- /hotels is Dynamic SSR: the search is in the URL and the server runs
+  it on every request, because free rooms and prices change all the
+  time, and a result page can be shared or reloaded. The form is a
+  Client Component, because the city list follows the chosen country.
+- Country or city, dates, guests, rooms (default 1), min and max price
+  per night (typed in dollars, sent in cents), minimum rating 1-5, and
+  sort by price or rating; 10 per page with the shared Pagination.
+- Loading, empty and error states use the shared components, and the
+  API's 400 messages appear under the right field.
+- The workbook check found the rating filter stopped at 4.5; 5 was
+  added. The country and city lists are temporary until Member 6's
+  shared picker is ready, and the select uses Member 1's selectClass.
+- Tested against the backend on a separate test database: results,
+  both sort orders (with rated and unrated hotels), the price filter,
+  no results, three API errors and the backend-down state.
+- I ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-01 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-08, GEN-12, GEN-14
+
+Prompt:
+Gave Claude Code my Milestone 2 Jira task (hotel moderator pages, rooms,
+availability, admin creates a hotel, favourites bonus) and asked for a
+plan first. After approving it, asked for the first pull request: the
+hotel profile and photos page, the admin "New hotel" page, and a hotel
+navigation that Member 5's reservations and reviews pages also use.
+
+How the output was used:
+- /hotel-manage shows the moderator's own hotel (id from
+  assignedProvider in /api/auth/me) with a profile form (PATCH
+  /api/hotels/:id) and photos (shared ImageUpload, remove with the
+  shared ConfirmDialog).
+- /admin/hotels/new creates a hotel (POST /api/hotels) and links to
+  New moderator afterwards.
+- HotelManageNav in components/hotels links my pages and Member 5's
+  Reservations and Reviews pages.
+- A temporary CityPicker (GET /api/countries, /api/cities) until
+  Member 6 adds a shared one.
+- Rendering: Dynamic SSR with serverFetch, client forms with apiFetch,
+  because each page shows one moderator's live data.
+- I ran typecheck, lint and build, and tested the pages against the
+  backend myself before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-09, HTL-10 (Milestone 2, GPS-56), GEN-02
+
+Prompt:
+Asked Claude Code for the second pull request of my plan: the hotel
+policies page for check-in/out times and cancellation tiers.
+
+How the output was used:
+- /hotel-manage/policies loads the current policy (Dynamic SSR,
+  serverFetch) and saves it with PUT /api/hotels/:id/policies.
+- Tier rows can be added and removed before saving; saving replaces
+  the whole policy. The API's errors show next to each tier
+  (cancellationTiers.N.daysBefore / refundPercent) and under the list
+  for a repeated threshold.
+- The page explains the refund rule (highest threshold not above the
+  days left, otherwise no refund) and that existing reservations keep
+  their policy.
+- Moved "find my hotel" into lib/hotels/my-hotel.ts so every
+  /hotel-manage page uses the same code.
+- I ran typecheck, lint and build, and tested the page against the
+  backend myself before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-03, HTL-05, HTL-06 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-05
+
+Prompt:
+Asked Claude Code for the third pull request of my plan: the rooms pages
+(list, add, edit, deactivate, reactivate, delete).
+
+How the output was used:
+- /hotel-manage/rooms lists the rooms (Dynamic SSR, 10 per page with
+  the shared Pagination, empty state with "Add room").
+- /hotel-manage/rooms/new adds a room; the price is typed in dollars and
+  sent in cents; a duplicate name shows the API's 409 message.
+- /hotel-manage/rooms/[roomId] edits beds, guests and price, and
+  deactivates, reactivates or deletes the room. Deactivate and delete
+  ask first with the shared ConfirmDialog, which shows the API's 409
+  when the room has reservations.
+- Backend: added GET /api/hotels/:id/rooms/:roomId (own hotel only) in
+  my hotels module, because the room page needs one room. Swagger,
+  API-CONTRACTS.md and HOTELS-DESIGN.md updated; 4 e2e tests added.
+- I ran the hotels e2e tests (123 passed), typecheck, lint and build,
+  and tested the pages against the backend myself before the pull
+  request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-04, HTL-05, HTL-06, HTL-08 (Milestone 2, GPS-56), GEN-02, GEN-03, GEN-05
+
+Prompt:
+Asked Claude Code for the fourth pull request of my plan: bookable dates
+and blocks on the room page, and the room status grid.
+
+How the output was used:
+- The room page now lists bookable ranges and blocks. Moderators add
+  bookable dates, remove a whole range or some nights (the range is
+  split), block dates and unblock them. Removing and blocking ask first
+  with the shared ConfirmDialog, which shows the API's 409 when a
+  reservation, a hold or another block has one of the nights. Past
+  nights have no buttons, because the API refuses them.
+- Each date form says the check-out day is not included and shows the
+  nights it covers, because ranges are [first night, check-out).
+- /hotel-manage/availability shows rooms x nights for a chosen period
+  (default 14 nights, at most 92): Available, Booked, Held (waiting for
+  payment), Blocked or Not bookable, by colour and letter, plus a table
+  of booked stays with their reservation references (HTL-08). Dynamic
+  SSR with a GET form, so it works without JavaScript.
+- "Today" is computed in Africa/Cairo, the same as the backend.
+- I ran typecheck, lint and build, and tested the pages against the
+  backend myself before the pull request.
+================================================
+Date: 2026-12-04
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BON-02 (bonus, Milestone 2, GPS-56), GEN-03, GEN-04, GEN-05
+
+Prompt:
+Asked Claude Code for the fifth pull request of my plan: the favourites
+page and a save button that Member 5 and Member 7 can put on the hotel
+and itinerary pages.
+
+How the output was used:
+- Backend: added GET /api/favourites/:type/:id -> { saved } in my
+  favourites module, so the button knows whether the item is saved. It
+  says false for anything not saved, so it reveals nothing about private
+  itineraries. Swagger and API-CONTRACTS.md updated; 3 e2e tests added.
+- /account/favourites lists saved hotels and itineraries (Dynamic SSR,
+  All / Hotels / Itineraries tabs and pages in the URL, empty state).
+  Items no longer available are shown as such and can still be removed.
+  Removing asks first with the shared ConfirmDialog.
+- components/favourites/FavouriteButton: Save / Saved toggle for
+  /hotels/[id] (Member 5) and /itineraries/[id] (Member 7). A guest is
+  sent to login and back; admins and moderators do not see it.
+- I ran the favourites e2e tests (18 passed) and unit tests (3 passed),
+  typecheck, lint and build, and tested the page against the backend
+  myself before the pull request.
+================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-21 (with Member 4's BON-02)
+
+Prompt:
+Asked Claude Code to add Mostafa Ayman's FavouriteButton (#98, merged) to
+my public itinerary page, as he asked.
+
+How the output was used:
+- /itineraries/[id] shows <FavouriteButton type="itineraries" /> next to
+  Clone/Edit, inside the same Suspense boundary (both read the URL through
+  useRequireAuth). It is a Client Component, so the page stays ISR.
+- I tested save, reload (still saved) and unsave in the browser, and ran
+  typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-27, ITN-28 (Bonus, Milestone 2, GPS-59)
+
+Prompt:
+Asked Claude Code for the open points of my two bonus requirements (each
+with a recommendation, which I decided), then to build them on top of the
+M1 backend and test them in the browser.
+
+How the output was used:
+- ITN-27: a "Bookings" tab in the editor lists the linked flights and
+  hotel stays in day order, with status, amount and whether each counts in
+  the budget. "Link a booking" lists my own Confirmed or Completed flight
+  bookings and hotel reservations from Members 3 and 5's list routes; the
+  backend puts each on the day of its check-in or departure. Unlink asks
+  first and says the booking itself is not cancelled.
+- ITN-28: a "Download PDF" button in the editor header downloads the PDF
+  the backend makes, in the currency chosen on the Budget tab, named like
+  the backend's file name, with a spinner and an error message.
+- I checked the empty Bookings tab, the Link dialog (both list routes
+  answer), and that the PDF route returns a real PDF, and ran typecheck,
+  lint and build before the pull request. My local database has no
+  bookings, so linking a real one was not shown.
+================================================
+Date: 2026-12-05
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-12 (Jira GPS-58)
+
+Prompt:
+Build the remaining GEN-12 pickers in frontend/components/shared, modeled on
+AirportPicker: a PlacePicker with mode "city" | "country" | "either" over
+GET /api/countries and GET /api/cities?countryCode=, returning { cityId } or
+{ countryCode }; a CurrencyPicker over GET /api/currencies returning the
+code; CityPicker and CountryPicker as thin wrappers; usage examples in
+SHARED-COMPONENTS.md; and run typecheck, lint and build.
+
+How the output was used:
+- Claude re-read AirportPicker and matched its search box, keyboard,
+  ARIA, styling and value/onChange pattern. The short lists are loaded
+  once per page and searched in the browser, through one internal
+  OptionCombobox so the logic is not copied three times.
+- "either" mode shows a Country box, then an optional City box narrowed by
+  ?countryCode=; the value is the city once chosen, otherwise the country.
+  The value type follows the mode in TypeScript.
+- CurrencyPicker labels use the browser's currency names, like Member 1's
+  profile currency list (ACC-09), so the two look the same.
+- SHARED-COMPONENTS.md: new table rows, a route/value table and examples;
+  the old "no city picker" note was replaced.
+- Typecheck, lint and build pass. Not yet tried in a browser. I reviewed
+  the code before committing.
+================================================
+Date: 2026-12-05
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-04, ITN-18, GEN-06, GEN-12 (Jira GPS-58)
+
+Prompt:
+Add shared formatting helpers for the payment, refund and other pages:
+formatMoney(cents, currency = 'USD') with Intl.NumberFormat, handling 0 and
+negative refunds, and formatDateTime(iso, { timeZone?, withTime? }) that
+formats in a given IANA zone (never a hardcoded offset), plus formatDate,
+returning '' for invalid input. Add usage examples to SHARED-COMPONENTS.md
+and run typecheck, lint and build.
+
+How the output was used:
+- Claude found that frontend/lib/format.ts (Member 1) already had
+  formatMoney, formatDate and formatDateTime, used by 12 files, and stopped
+  to ask. I chose to extend that file instead of adding a second copy, to
+  keep the time shown by default (two pages rely on it), to use each
+  currency's decimals (JPY has 0, per the contract) instead of always
+  dividing by 100, and to keep the en-GB day-first style.
+- Added timeZone, withTime and safe empty/invalid input; exported
+  minorUnitDigits. An unknown time zone gives "" rather than a wrong time.
+- Claude ran the old and new files side by side with Node: every existing
+  call gives identical output; New York daylight saving, Tokyo crossing
+  midnight, JPY, refunds, -0 and invalid input all came out as expected.
+- SHARED-COMPONENTS.md: new formatting section and table row.
+- Typecheck, lint and build pass. I reviewed the diff and will tell
+  Member 1 (their file) and Member 7 (JPY now handled).
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-11, FLT-15, FLT-30, GEN-06 (+ FLT-12 search fields), GEN-02, GEN-04, GEN-05, GEN-16 (Jira GPS-54)
+
+Prompt:
+Read frontend/README.md, SHARED-COMPONENTS.md, AGENTS.md and the Milestone 2
+spec, then plan GPS-54 (flight search, details, airline dashboard, seat map)
+as small PRs. After approval, build PR 1 (feature/FLT-11-flight-search-ui):
+/flights with one-way/round trip, passengers, cabin filter, price range and
+sort, results with local times and time zones, using the shared components
+and shadcn, Dynamic SSR, with loading/error/empty states and API field
+errors. Round-trip "Book both" kept behind a TODO until Member 3 agrees on
+returnFlightId/returnCabinId.
+
+How the output was used:
+- Reviewed the plan and chose the open points (backend list endpoint in my
+  module, round-trip URL to be agreed with Ali, local-time display).
+- Reviewed the generated lib/flights, components/flights and app/flights
+  files, ran typecheck, lint and build, and smoke-tested the page against
+  the local API (empty, round-trip, min>max, infants>adults, unknown
+  airport, invalid date).
+- Committed by me after review.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-17, FLT-30, GEN-06, FLT-08, FLT-09 (display), GEN-04, GEN-16 (Jira GPS-54)
+
+Prompt:
+Build PR 2 (feature/FLT-17-flight-details-ui, branched from
+feature/FLT-11-flight-search-ui because PR 1 was not merged yet):
+/flights/[id] with airline and logo, flight number, "City (IATA)" airports,
+local times with time zones, duration, status banners (Cancelled/Departed,
+inactive airline), a cabin table (price, seats left, baggage), the extra-bag
+policy, the cancellation tiers and a Book button per cabin, reading
+adults/children/infants/cabinClass from the query. Loading, error and
+not-found states. No commit or push.
+
+How the output was used:
+- Reviewed the page, the cabin table and the policy components, and the
+  shared airport lookup moved out of the search page.
+- Ran typecheck, lint and build, and checked the unknown-id and invalid-id
+  pages against the local API. The shared database had no flights, so a
+  real flight page was not tested yet.
+- Committed by me after review.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-28 (bonus), with FLT-17 (Jira GPS-54)
+
+Prompt:
+Build PR 3 (feature/FLT-28-seat-map-ui, branched from
+feature/FLT-17-flight-details-ui because PRs #109 and #110 were not merged
+yet): components/flights/seat-map.tsx with the props agreed with Ali
+(flightId, cabinId, selectable, maxSeats, selected and onChange as
+Array<{ passenger, seat }>, zero-based), data from
+GET /api/flights/:id/seats?cabinId=, held/booked seats disabled, a free seat
+going to the next passenger without one, a chosen seat freed on click,
+read-only when not selectable, its own loading, error (retry) and legend,
+accessible buttons, and a read-only "View seats" per cabin on the details
+page. No commit or push.
+
+How the output was used:
+- Reviewed the component, the dialog and the selection rules, which were
+  kept in lib/flights/seats.ts so they could be checked without a browser.
+- Ran typecheck, lint and build, and ran 11 checks of the selection rules
+  with Node (all passed).
+- Checked through the /api proxy that the seats route answers 404 for an
+  unknown flight and 400 for a missing cabinId or bad id. The shared
+  database had no flights, so the seat map with real seats and the
+  selectable mode were not tested in a browser yet.
+- Committed by me after review.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-01, FLT-08, FLT-09, GEN-02, GEN-08, GEN-16 (Jira GPS-54, PR 5)
+
+Prompt:
+Start PR 5 feature/FLT-01-airline-dashboard-ui from
+feature/FLT-28-seat-map-ui. Build components/flights/airline-nav.tsx, the
+/airline overview, /airline/profile (name and code with JSON
+PATCH /api/airlines/:id, logo with Ahmed's ImageUpload kind="airline-logo"
+method="PATCH") and /airline/policies (baggage policy
+PUT /api/airlines/:id/baggage-policy, cancellation tiers editor
+PUT /api/airlines/:id/cancellation-policy). Airline id from
+user.assignedProvider. Dynamic SSR data, Client Component forms with
+apiFetch then router.refresh(). Shared components and shadcn only, with
+field errors, success, loading and error states. No commit or push.
+
+How the output was used:
+- The AI wrote the pages, forms and lib/flights/my-airline.ts following the
+  approved GPS-54 plan and Member 4's hotel-manage pattern. I reviewed the
+  code.
+- Ran typecheck, lint and build (all passed), and checked that a guest
+  opening /airline is redirected (307).
+- The pages were not tested as an airline moderator yet; I will test them
+  together with PR 6.
+================================================
+Date: 2026-12-05
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-03, FLT-05, FLT-06, FLT-30, GEN-05 (Jira GPS-54, backend support for the airline dashboard)
+
+Prompt:
+Plan, then build PR 4 (feature/FLT-03-airline-flights-list-api, from the
+latest develop, backend only): GET /api/airlines/:id/flights?status=&page=
+in my flights module for the airline's own moderator
+(assertProviderModeratorOrThrow, 401/403/404), optional status filter,
+newest departure first, PageQueryDto/Page with FlightResponseDto items,
+Swagger, unit and e2e tests, an index, and a row in FLIGHTS-DESIGN.md. Only
+flights files and tests; no shared files, no commit or push.
+
+How the output was used:
+- Approved the plan, kept the index { airlineId, status, departureTimeUtc }
+  and decided moderator only (admin 403).
+- Reviewed the route, the service method, the DTOs, the tests and the
+  design-doc row.
+- Ran typecheck, lint and prettier --check on the changed files, npm test
+  (101 suites, 1585 tests passed) and npm run test:e2e (58 suites, 1391
+  tests passed), including 7 new unit tests, 8 new e2e tests and 2 new
+  Swagger checks.
+- Committed by me after review.
+================================================
+Date: 2026-12-06
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-02, FLT-03, FLT-04, FLT-05, FLT-06, FLT-30, FLT-12 (Book URL), GEN-02, GEN-03, GEN-04, GEN-05, GEN-16 (Jira GPS-54, PR 6)
+
+Prompt:
+Start PR 6 feature/FLT-03-flight-management-ui from
+feature/FLT-01-airline-dashboard-ui and merge
+origin/feature/FLT-03-airline-flights-list-api. Build /airline/flights (status
+filter, shared Pagination and EmptyState, GET /api/airlines/:id/flights, links
+to edit and to Ali's bookings page), /airline/flights/new (flight number,
+AirportPicker from/to, datetime-local labelled with each airport's time zone,
+optional cabins) and /airline/flights/[id] (edit times/airports with airports
+locked when the flight has bookings, cabins add/edit with dollars to cents,
+Cancel flight with ConfirmDialog and CONFIRM_BODY showing cancelledCount, only
+Scheduled flights editable). Add "Flights" to airline-nav and set
+ROUND_TRIP_BOOKING_AGREED = true, as agreed with Ali. Shared components and
+shadcn only. No commit or push.
+
+How the output was used:
+- The AI merged the list-API branch (resolving an AI_PROMPTS.txt conflict by
+  keeping both entries) and wrote the pages and components. I reviewed them.
+- Ran typecheck, lint and build (all passed), and checked that a guest
+  opening the three new pages is redirected (307) and that the list and
+  create API routes return 401 for a guest.
+- The pages were not yet tested signed in as an airline moderator.
+================================================
+Date: 2026-12-05
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-02, HTL-15, HTL-24, HTL-16, HTL-17, HTL-18 (Milestone 2, hotel page and reservation)
+
+Prompt:
+Asked Claude Code to build the hotel page and the multi-room reservation
+on top of my search page, using Member 4's favourite button and types,
+Member 6's payment URL (/pay/hotel/[id]?returnTo=...) and Member 1's
+auth helpers, then test the whole flow against the real backend and
+check it against the workbook text.
+
+How the output was used:
+- /hotels/[id] is Dynamic SSR: free rooms depend on the dates in the URL
+  and change with every booking, and hidden reviews depend on who is
+  viewing. It shows the profile, photos, amenities, check-in/out times,
+  cancellation refunds, rating, reviews with hotel replies, and the free
+  rooms (type, beds, occupancy, price per night, total) with checkboxes.
+  It reads the same link as search and Member 7's itineraries.
+- /hotels/[id]/reserve is Dynamic SSR for signed-in travellers only (a
+  guest logs in and comes back). It reads the chosen rooms again, since
+  they may have been taken. The guests form (adults and children 0-17
+  per room, at least one adult, no room over its maximum) is a Client
+  Component; the backend checks the same rules.
+- After the 10-minute hold it goes to Member 6's payment page, which
+  returns to /account/reservations/[id] (my next PR). Unverified email
+  (403), a room taken meanwhile (409) and field errors (400) each get
+  their own message.
+- Testing found that my local MongoDB cannot run the transaction a hold
+  needs (it is not a replica set), so the flow was tested on a temporary
+  in-memory replica set: hold 201, double booking 409, 400 per room,
+  unverified user, and the pages after the hold.
+- I ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-06
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-20, HTL-21, HTL-23, HTL-22, HTL-26 (Milestone 2, my reservations and hotel moderator pages)
+
+Prompt:
+Asked Claude Code to build my reservations (groups, details, cancel,
+review) and the hotel moderator's reservations and review replies, with
+the small backend route Member 1 approved for reading my own review,
+then test everything against the real backend and the workbook text.
+
+How the output was used:
+- Backend (my module): GET /api/hotel-bookings/:id/review returns the
+  user's own review (also when hidden, marked hidden) or 404, so the
+  page knows whether to offer write or edit. Unit and e2e tests, Swagger
+  and my API-CONTRACTS row.
+- /account/reservations (Upcoming, Past, Cancelled) and
+  /account/reservations/[id] are Dynamic SSR: private to the user and
+  changed by payment, cancellation and completion. The details page is
+  also HTL-17's confirmation page that Member 6's payment returns to.
+- Cancel shows the refund quote, then the shared ConfirmDialog sends
+  { confirm: true }. The review form (1-5 stars, 1000 characters, edit,
+  delete with confirmation) is a Client Component.
+- /hotel-manage/reservations (status filter as a GET form) and
+  /hotel-manage/reviews (reply, edit, delete) use Member 4's
+  HotelManageNav and my-hotel helper, and Member 1's FilterBar.
+- Testing found that a failed refund left the page looking Confirmed
+  though the API had cancelled it; the page now refreshes on that
+  error and no longer says "No refund was due". The workbook check
+  found the list did not show the number of guests; it does now.
+- I ran the backend tests (unit 1581/1581, e2e 1382/1382), and
+  typecheck, lint and build in the frontend before the pull request.
+================================================
+Date: 2026-12-05
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-26
+
+Prompt:
+Kareem (Member 2) told me which query values his /flights/[id] page reads
+(adults, children, infants, cabinClass, the backend's names). Asked Claude
+Code to add them to my itinerary flight results.
+
+How the output was used:
+- Each flight result links to /flights/[id]?adults=&children=&infants=,
+  plus cabinClass only when a cabin was chosen (without it his page shows
+  every cabin). The values come from the search the results came from.
+  Each leg of a round trip already linked to its own id, as he asked.
+- I ran typecheck, lint and build. My local database has no flights, so
+  the links were not clicked on screen.
+================================================
+Date: 2026-12-06
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06
+
+Prompt:
+On branch feature/GEN-12-pickers, in lib/format.ts: add a no-conversion
+mode to formatDateTime so it can format an already-local wall-clock value
+without timezone conversion, optionally appending a tz label. Keep the
+existing utc+timeZone behavior unchanged and backward compatible. Add a
+line to SHARED-COMPONENTS.md, run typecheck/lint/build, show me the diff.
+
+How the output was used:
+- formatDateTime got two options, both off by default so existing calls
+  are unchanged: asLocal shows a wall-clock value such as the API's
+  local "2026-12-01T08:30:00" as written, with no conversion; showZone
+  appends the zone name, e.g. "1 Dec 2026, 08:30 (Africa/Cairo)".
+  A Date, a string with Z or an offset, an impossible date or an
+  unknown zone gives "", like the other helpers.
+- One paragraph with an example was added to SHARED-COMPONENTS.md.
+- I compiled format.ts and ran 16 cases (4 existing calls unchanged,
+  12 new ones as expected), and typecheck, lint and build passed.
+================================================
+Date: 2026-12-06
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02 (Jira GPS-58)
+
+Prompt:
+Build the payment page /pay/[type]/[id] as a Client Component: show the
+provider policies with a required accept checkbox (accept-policies), then
+start the payment (POST /api/payments, or retry a failed one), mount Stripe
+Elements with the client secret, show the amount with formatMoney and a live
+countdown to holdExpiresAt, confirm with Stripe, poll GET /api/payments/:id
+until the webhook marks it Succeeded, then go to returnTo. Handle declined,
+expired and loading states with the shared components, guard returnTo
+against open redirects, and stop at any blocker instead of guessing.
+
+How the output was used:
+- Claude stopped twice, as asked: the Stripe packages were missing (I
+  approved adding @stripe/stripe-js and @stripe/react-stripe-js), and the
+  API had no way to find a payment already started, so the page could not
+  resume after a reload. I chose a new GET /api/bookings/:type/:id/payment
+  in my payments module (Swagger, contract row, 4 e2e tests); existing
+  routes are unchanged.
+- The page: policies step, start or resume (404 -> create; Pending or
+  Failed -> retry), Stripe Payment Element, countdown, polling, decline with
+  Try again, expired state, and a returnTo guard (only a local path; tested
+  against //, /\, https: and javascript: inputs). It matches Member 5's
+  existing /pay/hotel/:id?returnTo= link.
+- Typecheck, lint and build pass; backend 1588 unit tests and 57 payments
+  e2e tests pass. Checked in the browser with an unknown booking. A full
+  test payment was not run yet (needs my pk_test key, a verified email,
+  the Stripe CLI for webhooks, and test data on a database). I reviewed the
+  code before committing.
+================================================
+Date: 2026-12-06
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01, PAY-03, GEN-07
+
+Prompt:
+My task is GPS-58. Last pieces: notifications bell (GEN-01), refund
+status on booking details (PAY-03), admin audit log (GEN-07). One branch,
+small steps, STOP at anything that depends on another member's code.
+
+How the output was used:
+- Claude Code read the notifications, refunds and audit log contracts
+  and the data each module sends with a notification, then built a
+  header bell (Client Component: unread count, latest 10, marked as
+  read when opened) and /account/notifications (Dynamic SSR, mark as
+  read, pagination, empty, loading and error states), with a readable
+  message for each of the 9 notification types.
+- A shared RefundStatus component (Pending, Refunded, Failed with the
+  amount) documented in SHARED-COMPONENTS.md; Members 3 and 5 decide
+  whether to use it on their booking details. Their pages were not edited.
+- /admin/audit-log (Dynamic SSR, admin only): date, admin, action and
+  target, with pagination and empty, loading and error states.
+- It stopped at Member 1's files: the bell needs one line in
+  app/layout.tsx (SiteHeader already has a notifications slot) and the
+  audit log needs a link in admin-nav.tsx. Flight notification links
+  wait for Member 3's /account/bookings/[id].
+- I ran typecheck, lint and build in the frontend; all passed. I was
+  signed out, so the pages were only checked to send a guest to login.
+================================================
+Date: 2026-12-06
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-01 (admin creates airline), ACC-13 (link to create its moderator)
+
+Prompt:
+Build /admin/airlines/new mirroring Member 4's /admin/hotels/new: a form for
+name and code, POST /api/airlines (admin only; 409 if the code is used ->
+message under Code; field errors under fields). On success show the new
+airline and a link to /admin/moderators/new. Same admin layout/guard and
+patterns; no shared files or admin menu changes. Run typecheck, lint, build.
+
+How the output was used:
+- Added app/admin/airlines/new/page.tsx and
+  components/flights/airline-create-form.tsx (baggage policy left out because
+  the hotels create page has no policy fields).
+- Ran typecheck, lint and build (all passed), and checked that a guest is
+  redirected from the page and gets 401 from POST /api/airlines.
+- Tested by hand on my local database: empty fields, a bad code (ABCD) and a
+  used code (409 under Code), creating Test Air (TST) and its moderator. As
+  that moderator I also tested the dashboard, policies, creating, editing and
+  cancelling a flight with cabins, and the search, details and seat map pages.
+================================================
+Date: 2026-12-05
+Student: Ali Issa (Member 3)
+Tool: Copilot SDK in VS Code
+Related Requirement: FLT-23, FLT-25, FLT-26, FLT-29
+
+Prompt:
+Implement the unblocked GPS-55 flight booking frontend phases: My bookings,
+booking details, cancellation refund quote/confirmation, e-ticket download,
+and the airline moderator flight booking list and passenger CSV export.
+
+How the output was used:
+- Added dynamic SSR account booking list and details pages using the flight
+  booking APIs, shared pagination, loading/error/empty states, and a client
+  cancellation confirmation that shows the latest refund quote.
+- Added the airline moderator bookings page using the paginated flight API
+  and CSV export endpoint.
+- The booking form remains dependent on Member 2's flight detail page and
+  Member 6's payment page; bonus FLT-27 and FLT-28 remain out of this phase.
+================================================
+Date: 2026-12-07
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02, FLT-27 (bonus)
+
+Prompt:
+Fix for the payment page after merging Ali's PR #122 (FLT-27 change
+payment): handle changeId on the payment page without treating the
+booking's old Succeeded payment as complete, show "No extra bags" when the
+airline sells none, and give the accept-policies checkbox a real label.
+STOP if a contract is unclear.
+
+How the output was used:
+- Claude Code stopped at the contract: a second POST /api/payments with
+  the same changeId returns 409 and the resume route had no changeId, so
+  a reloaded change payment could not be found. I chose to add
+  GET /api/bookings/flight/:id/payment?changeId= in my payments module
+  (ownership and booking checked), with Swagger and a contract row.
+- The payment page reads changeId, skips the policies step for a change,
+  looks up or starts the change's own payment, shows the fare difference
+  with the countdown and Stripe Elements, and polls that payment before
+  going back. Without changeId nothing changed.
+- "No extra bags" replaces "$0.00 each, at most 0"; the checkbox has an
+  id and a label htmlFor.
+- Payments e2e passed 55/55 (2 new change tests) and payments unit tests
+  4/4; frontend typecheck, lint and build passed; the new helpers passed
+  10/10 ad-hoc checks. Other backend unit suites could not run because the
+  disk had too little free space for the test database.
+================================================
+Date: 2026-12-07
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-11 (GEN-12 place picker), HTL-21 (PAY-03 refund status)
+
+Prompt:
+After Member 6 merged the shared PlacePicker and RefundStatus, asked
+Claude Code to replace my temporary country and city lists with his
+picker, show refunds with his component, and check his payment page
+accepts my return link.
+
+How the output was used:
+- /hotels uses PlacePicker in "either" mode (a country, then an
+  optional city). The search URL keeps the same city and country names,
+  so links from before and from Member 7 still work. The page no longer
+  loads the place lists on the server; the picker loads and caches them.
+  My temporary place-select.tsx was deleted.
+- The reservation details page shows a cancelled stay's refund with the
+  shared RefundStatus (Pending, Refunded, Failed).
+- Member 6's payment page accepts returnTo=/account/reservations/[id]
+  (only paths on the site; it is also his default for hotels).
+- Tested against the backend: the picker form, country-only, city-only
+  and country+city links, and an unknown country under the field.
+  The paid flow needs Stripe test keys and webhooks, so it is tested by
+  hand in the browser (the steps are in the pull request).
+- I ran typecheck, lint and build before the pull request.
+================================================
+Date: 2026-12-07
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5) with the frontend-design and Emil
+Kowalski design-engineering plugins
+Related Requirement: GEN-17 (team design guide)
+
+Prompt:
+Mostafa asked for a one-page docs/DESIGN.md: theme tokens only, spacing,
+loading/empty/error states, no new packages, don't touch components/ui or
+globals.css. Asked Claude Code to draft it from the two design plugins,
+adapted to our theme (#104) and shared components.
+
+How the output was used:
+- docs/DESIGN.md: which theme token is for which job (no hard-coded
+  colours), page widths and spacing, phone width first, the shared
+  components for every state, small details (focus, short purposeful
+  motion, reduce motion, no layout jumps, plain words) and the don'ts.
+- It is written for any tool or person, so members who don't use the
+  plugins follow the same rules. Mostafa adds the pointers in AGENTS.md and
+  .github/copilot-instructions.md. I checked that every component it names
+  exists in components/shared.
+================================================

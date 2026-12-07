@@ -338,6 +338,65 @@ describe('HotelReviewsService (HTL-23, HTL-24, GEN-10)', () => {
     });
   });
 
+  describe('reading my review (HTL-23, for the reservation page)', () => {
+    it('returns my review with its reservation and the hotel reply', async () => {
+      const user = await createUser();
+      const reservationId = await stay(user);
+      const { id } = await service.create(user, reservationId, {
+        rating: 4,
+        text: 'Great view',
+      });
+      const moderator = {
+        id: new Types.ObjectId().toHexString(),
+        role: Role.HOTEL_MODERATOR,
+        assignedProvider: { type: ProviderType.HOTEL, id: hotelId },
+      } as AuthenticatedUser;
+      await service.addReply(moderator, id, { text: 'Thank you!' });
+
+      expect(await service.findOwn(user, reservationId)).toMatchObject({
+        id,
+        reservationId,
+        rating: 4,
+        text: 'Great view',
+        hidden: false,
+        author: { name: 'Sara Ali' },
+        reply: { text: 'Thank you!' },
+      });
+    });
+
+    it('returns a hidden review to its author, marked hidden', async () => {
+      const user = await createUser();
+      const reservationId = await stay(user);
+      const { id } = await service.create(user, reservationId, { rating: 2 });
+      await service.hide(id);
+
+      expect((await service.findOwn(user, reservationId)).hidden).toBe(true);
+    });
+
+    it("is 404 with no review, for another user's, deleted or an invalid id", async () => {
+      const user = await createUser();
+      const other = await createUser();
+      const noReview = await stay(user);
+      const reviewed = await stay(user);
+      const { id } = await service.create(user, reviewed, { rating: 3 });
+
+      for (const [who, reservationId] of [
+        [user, noReview],
+        [other, reviewed],
+        [user, 'not-an-id'],
+      ] as const) {
+        await expect(
+          service.findOwn(who, reservationId),
+        ).rejects.toBeInstanceOf(NotFoundException);
+      }
+
+      await service.delete(id);
+      await expect(service.findOwn(user, reviewed)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('editing and deleting my review (HTL-23)', () => {
     it('edits the rating and the text, keeping what is left out', async () => {
       const user = await createUser();

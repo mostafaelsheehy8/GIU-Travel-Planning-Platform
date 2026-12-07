@@ -260,6 +260,37 @@ export class PaymentsService {
     };
   }
 
+  /**
+   * PAY-01: the payment already started for the user's booking, so the
+   * payment page can resume it (retry) after a reload instead of hitting
+   * "already started". A booking has at most one payment (unique index).
+   */
+  async findForBooking(
+    actor: Actor,
+    type: BookingType,
+    bookingId: string,
+    changeId?: string,
+  ): Promise<PaymentDto> {
+    // FLT-27: a change payment is stored under the change id (createForChange).
+    if (changeId) {
+      const change = await this.findOwnChange(actor, type, changeId);
+      if (change.bookingId !== bookingId) {
+        throw new NotFoundException('Booking change not found');
+      }
+    } else {
+      await this.findOwnBooking(actor, type, bookingId);
+    }
+    const payment = await this.payments.findOne({
+      bookingType: type,
+      bookingId: changeId ?? bookingId,
+    });
+    if (!payment) {
+      throw new NotFoundException('No payment has started for this booking');
+    }
+    assertOwnerOrThrow(actor, payment.userId);
+    return toPaymentDto(payment);
+  }
+
   /** PAY-01: the payment's current status, for its owner. */
   async findOne(actor: Actor, id: string): Promise<PaymentDto> {
     return toPaymentDto(await this.findOwnPayment(actor, id));

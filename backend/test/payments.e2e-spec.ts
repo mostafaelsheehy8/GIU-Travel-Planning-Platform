@@ -566,6 +566,79 @@ describe('Payments and policies (e2e)', () => {
       .sort({ _id: 1 })
       .toArray();
 
+  describe('GET /api/bookings/:type/:id/payment (PAY-01 resume)', () => {
+    const paymentOf = (cookie: string, type: string, id: string) =>
+      ctx
+        .http()
+        .get(`/api/bookings/${type}/${id}/payment`)
+        .set('Cookie', cookie);
+
+    it('is 404 until a payment starts, then returns it without the secret', async () => {
+      const user = await newUser();
+      const id = flights.add(user.id);
+      await accept(user.cookie, 'flight', id).expect(200);
+
+      const none = await paymentOf(user.cookie, 'flight', id).expect(404);
+      expect(none.body.message).toMatch(/No payment has started/);
+
+      const created = await pay(user.cookie, 'flight', id).expect(201);
+      const res = await paymentOf(user.cookie, 'flight', id).expect(200);
+      expect(res.body).toMatchObject({
+        id: created.body.id,
+        bookingType: 'flight',
+        bookingId: id,
+        amount: 25_000,
+        currency: 'USD',
+        status: 'Pending',
+      });
+      expect(res.body.clientSecret).toBeUndefined();
+    });
+
+    it('lets the page resume with retry after a reload', async () => {
+      const user = await newUser();
+      const id = hotels.add(user.id);
+      await accept(user.cookie, 'hotel', id).expect(200);
+      await pay(user.cookie, 'hotel', id).expect(201);
+      await pay(user.cookie, 'hotel', id).expect(409);
+
+      const found = await paymentOf(user.cookie, 'hotel', id).expect(200);
+      const resumed = await ctx
+        .http()
+        .post(`/api/payments/${found.body.id}/retry`)
+        .set('Cookie', user.cookie)
+        .expect(200);
+      expect(resumed.body.id).toBe(found.body.id);
+      expect(resumed.body.clientSecret).toEqual(expect.any(String));
+      expect(resumed.body.holdExpiresAt).toEqual(expect.any(String));
+    });
+
+    it("refuses someone else's booking, non-users and guests", async () => {
+      const user = await newUser();
+      const id = flights.add(user.id);
+      await accept(user.cookie, 'flight', id).expect(200);
+      await pay(user.cookie, 'flight', id).expect(201);
+
+      const other = await newUser();
+      await paymentOf(other.cookie, 'flight', id).expect(403);
+      await paymentOf(await loginAdmin(ctx), 'flight', id).expect(403);
+      await ctx.http().get(`/api/bookings/flight/${id}/payment`).expect(401);
+    });
+
+    it('returns 404 for an unknown booking and 400 for invalid params', async () => {
+      const user = await newUser();
+      await paymentOf(
+        user.cookie,
+        'flight',
+        new Types.ObjectId().toString(),
+      ).expect(404);
+      const res = await paymentOf(user.cookie, 'bus', 'abc').expect(400);
+      expect(res.body.details.map((d: { field: string }) => d.field)).toEqual([
+        'type',
+        'id',
+      ]);
+    });
+  });
+
   describe('POST /api/payments/webhook (PAY-01)', () => {
     it('needs no login but rejects a missing or wrong signature', async () => {
       const payload = JSON.stringify({
@@ -1208,6 +1281,102 @@ describe('Payments and policies (e2e)', () => {
           reason: 'USER_CANCELLATION',
         }),
       ).resolves.toMatchObject({ amount: 22_000 });
+    });
+
+    describe('GET /api/bookings/flight/:id/payment?changeId= (resume a change)', () => {
+      const changePaymentOf = (
+        cookie: string,
+        bookingId: string,
+        changeId: string,
+      ) =>
+        ctx
+          .http()
+          .get(`/api/bookings/flight/${bookingId}/payment`)
+          .query({ changeId })
+          .set('Cookie', cookie);
+
+      it("returns the change's payment, not the booking's paid one, and lets the page retry it", async () => {
+        const { user, bookingId, changeId } = await bookingWithChange();
+
+        const none = await changePaymentOf(
+          user.cookie,
+          bookingId,
+          changeId,
+        ).expect(404);
+        expect(none.body.message).toMatch(/No payment has started/);
+
+        const created = await payChange(
+          user.cookie,
+          bookingId,
+          changeId,
+        ).expect(201);
+        // A reload cannot start it again...
+        await payChange(user.cookie, bookingId, changeId).expect(409);
+        // ...so the page finds it here and retries it.
+        const found = await changePaymentOf(
+          user.cookie,
+          bookingId,
+          changeId,
+        ).expect(200);
+        expect(found.body).toMatchObject({
+          id: created.body.id,
+          bookingId: changeId,
+          changeOf: bookingId,
+          amount: 5_000,
+          status: 'Pending',
+        });
+        expect(found.body.clientSecret).toBeUndefined();
+
+        const resumed = await ctx
+          .http()
+          .post(`/api/payments/${found.body.id}/retry`)
+          .set('Cookie', user.cookie)
+          .expect(200);
+        expect(resumed.body.id).toBe(created.body.id);
+        expect(resumed.body.clientSecret).toEqual(expect.any(String));
+
+        // Without changeId the booking's own, already paid payment is unchanged.
+        const original = await ctx
+          .http()
+          .get(`/api/bookings/flight/${bookingId}/payment`)
+          .set('Cookie', user.cookie)
+          .expect(200);
+        expect(original.body).toMatchObject({ bookingId, status: 'Succeeded' });
+        expect(original.body.id).not.toBe(created.body.id);
+      });
+
+      it("refuses another booking's change, another user, hotels and invalid ids", async () => {
+        const { user, bookingId, changeId } = await bookingWithChange();
+        await payChange(user.cookie, bookingId, changeId).expect(201);
+
+        await changePaymentOf(
+          user.cookie,
+          new Types.ObjectId().toString(),
+          changeId,
+        ).expect(404);
+        await changePaymentOf(
+          user.cookie,
+          bookingId,
+          new Types.ObjectId().toString(),
+        ).expect(404);
+        await changePaymentOf(
+          (await newUser()).cookie,
+          bookingId,
+          changeId,
+        ).expect(403);
+        await ctx
+          .http()
+          .get(`/api/bookings/hotel/${bookingId}/payment`)
+          .query({ changeId })
+          .set('Cookie', user.cookie)
+          .expect(404);
+        const bad = await changePaymentOf(user.cookie, bookingId, 'abc').expect(
+          400,
+        );
+        expect(bad.body.details.map((d: { field: string }) => d.field)).toEqual(
+          ['changeId'],
+        );
+      });
     });
   });
 });
