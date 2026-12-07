@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api/errors";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CardStep, stripeConfigured } from "./card-step";
+import { existingPaymentPath, startPaymentBody } from "./payment-target";
 import { PoliciesStep } from "./policies-step";
 import type { BookingPolicies, BookingType, Payment, PaymentSession } from "./types";
 import { formatCountdown, useCountdown } from "./use-countdown";
@@ -36,15 +37,25 @@ const isExpiredMessage = (message: string) => /expired|cancelled because the hol
  * PAY-01 / PAY-02 payment page flow for one booking:
  * policies (accept) -> start or resume the payment -> card (Stripe) ->
  * wait for the webhook to confirm -> back to `returnTo`.
+ *
+ * With `changeId` (FLT-27 bonus) it pays the fare difference of a pending
+ * flight change on a Confirmed booking instead: no policies step (the
+ * airline's policies were accepted before the first payment, and the API
+ * asks for none), and the payment is the change's own, looked up with
+ * `?changeId=`, so the booking's earlier Succeeded payment is never taken
+ * for this one.
  */
 export function PaymentFlow({
   type,
   id,
+  changeId,
   returnTo,
   returnedFromStripe,
 }: {
   type: BookingType;
   id: string;
+  /** A pending flight change to pay the difference of (already checked by the page). */
+  changeId?: string;
   /** Already checked by safeReturnTo. */
   returnTo: string;
   /** Stripe sent the user back after a redirect-based confirmation. */
@@ -54,6 +65,7 @@ export function PaymentFlow({
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
   const alive = useRef(true);
   const started = useRef(false);
+  const isChange = changeId !== undefined;
 
   useEffect(() => {
     alive.current = true;
@@ -70,10 +82,12 @@ export function PaymentFlow({
     (message: string) =>
       set(
         isExpiredMessage(message)
-          ? { kind: "blocked", title: "The hold on this booking has expired", message: "It can no longer be paid. Make a new booking to try again." }
-          : { kind: "blocked", title: "This booking can't be paid", message },
+          ? isChange
+            ? { kind: "blocked", title: "The hold on this change has expired", message: "It can no longer be paid. Your booking is unchanged; start the change again to try again." }
+            : { kind: "blocked", title: "The hold on this booking has expired", message: "It can no longer be paid. Make a new booking to try again." }
+          : { kind: "blocked", title: isChange ? "This change can't be paid" : "This booking can't be paid", message },
       ),
-    [set],
+    [isChange, set],
   );
 
   /** Polls the payment until the webhook marks it Succeeded (or it fails). */
@@ -120,7 +134,7 @@ export function PaymentFlow({
     let existing: Payment | null = null;
     try {
       try {
-        existing = await apiFetch<Payment>(`/api/bookings/${type}/${id}/payment`);
+        existing = await apiFetch<Payment>(existingPaymentPath({ type, id, changeId }));
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 404)) throw err;
       }
@@ -130,7 +144,7 @@ export function PaymentFlow({
 
       const session = existing
         ? await apiFetch<PaymentSession>(`/api/payments/${existing.id}/retry`, { method: "POST" })
-        : await apiFetch<PaymentSession>("/api/payments", { method: "POST", json: { bookingType: type, bookingId: id } });
+        : await apiFetch<PaymentSession>("/api/payments", { method: "POST", json: startPaymentBody({ type, id, changeId }) });
       set({ kind: "card", session, declined: null, retrying: false });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -140,10 +154,11 @@ export function PaymentFlow({
       }
       set({ kind: "load-error", error: err });
     }
-  }, [blocked, confirm, id, returnedFromStripe, set, type]);
+  }, [blocked, changeId, confirm, id, returnedFromStripe, set, type]);
 
   const load = useCallback(async () => {
     set({ kind: "loading" });
+    if (isChange) return startPayment();
     try {
       const policies = await apiFetch<BookingPolicies>(`/api/bookings/${type}/${id}/policies`);
       if (policies.acceptedAt) await startPayment();
@@ -151,7 +166,7 @@ export function PaymentFlow({
     } catch (err) {
       set({ kind: "load-error", error: err });
     }
-  }, [id, set, startPayment, type]);
+  }, [id, isChange, set, startPayment, type]);
 
   useEffect(() => {
     // Once per page: a second run (React's dev double effect) would start a
@@ -179,15 +194,15 @@ export function PaymentFlow({
   return (
     <div className="mx-auto grid w-full max-w-2xl gap-6 py-6">
       <header className="grid gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Complete your payment</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{isChange ? "Pay the fare difference" : "Complete your payment"}</h1>
         <p className="text-sm text-muted-foreground">
-          {type === "flight" ? "Flight booking" : "Hotel reservation"}
-          {stage.kind === "policies" && " · Step 1 of 2: accept the policies"}
-          {stage.kind === "card" && " · Step 2 of 2: pay by card"}
+          {isChange ? "Flight change" : type === "flight" ? "Flight booking" : "Hotel reservation"}
+          {!isChange && stage.kind === "policies" && " · Step 1 of 2: accept the policies"}
+          {!isChange && stage.kind === "card" && " · Step 2 of 2: pay by card"}
         </p>
       </header>
 
-      <Body stage={stage} type={type} returnTo={returnTo} onReload={() => void load()} onStartPayment={() => void startPayment()}
+      <Body stage={stage} type={type} isChange={isChange} returnTo={returnTo} onReload={() => void load()} onStartPayment={() => void startPayment()}
         onBlocked={blocked} onConfirmed={(s) => void confirm(s.id, s)} onRetry={(s) => void retry(s)}
         onDeclined={(s, message) => set({ kind: "card", session: s, declined: message, retrying: false })} />
     </div>
@@ -197,6 +212,7 @@ export function PaymentFlow({
 function Body({
   stage,
   type,
+  isChange,
   returnTo,
   onReload,
   onStartPayment,
@@ -207,6 +223,7 @@ function Body({
 }: {
   stage: Stage;
   type: BookingType;
+  isChange: boolean;
   returnTo: string;
   onReload: () => void;
   onStartPayment: () => void;
@@ -224,7 +241,7 @@ function Body({
   switch (stage.kind) {
     case "loading":
     case "starting":
-      return <LoadingState rows={2} label={stage.kind === "loading" ? "Loading the policies" : "Preparing the payment"} />;
+      return <LoadingState rows={2} label={stage.kind === "loading" && !isChange ? "Loading the policies" : "Preparing the payment"} />;
     case "load-error":
       return (
         <div className="grid gap-3">
@@ -241,26 +258,28 @@ function Body({
         />
       );
     case "card":
-      return <CardStage stage={stage} backLink={backLink} onConfirmed={onConfirmed} onRetry={onRetry} onDeclined={onDeclined} onExpired={() => onBlocked("The hold on this booking has expired.")} />;
+      return <CardStage stage={stage} amountLabel={isChange ? "Fare difference to pay" : "Total to pay"} backLink={backLink} onConfirmed={onConfirmed} onRetry={onRetry} onDeclined={onDeclined} onExpired={() => onBlocked(isChange ? "The hold on this change has expired." : "The hold on this booking has expired.")} />;
     case "confirming":
       return (
         <div className="grid gap-3 rounded-xl border p-5">
-          <Spinner label="Payment received by Stripe. Confirming your booking…" />
+          <Spinner label={isChange ? "Payment received by Stripe. Confirming your flight change…" : "Payment received by Stripe. Confirming your booking…"} />
           <p className="text-sm text-muted-foreground">This usually takes a few seconds. Please keep this page open.</p>
         </div>
       );
     case "paid":
       return (
         <SuccessMessage action={backLink}>
-          Payment complete. Your {type === "flight" ? "booking" : "reservation"} is confirmed. Taking you back…
+          {isChange
+            ? "Payment complete. Your flight change is confirmed. Taking you back…"
+            : `Payment complete. Your ${type === "flight" ? "booking" : "reservation"} is confirmed. Taking you back…`}
         </SuccessMessage>
       );
     case "slow":
       return (
         <div className="grid gap-3">
           <SuccessMessage action={backLink}>
-            Stripe accepted your payment, but the confirmation is taking longer than usual. Your booking will show as
-            confirmed shortly; you will not be charged twice.
+            Stripe accepted your payment, but the confirmation is taking longer than usual. Your{" "}
+            {isChange ? "new flight" : "booking"} will show as confirmed shortly; you will not be charged twice.
           </SuccessMessage>
         </div>
       );
@@ -276,6 +295,7 @@ function Body({
 
 function CardStage({
   stage,
+  amountLabel,
   backLink,
   onConfirmed,
   onRetry,
@@ -283,6 +303,7 @@ function CardStage({
   onExpired,
 }: {
   stage: Extract<Stage, { kind: "card" }>;
+  amountLabel: string;
   backLink: React.ReactNode;
   onConfirmed: (session: PaymentSession) => void;
   onRetry: (session: PaymentSession) => void;
@@ -304,7 +325,7 @@ function CardStage({
     <div className="grid gap-5">
       <div className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2 sm:items-center">
         <div>
-          <p className="text-sm text-muted-foreground">Total to pay</p>
+          <p className="text-sm text-muted-foreground">{amountLabel}</p>
           <p className="text-2xl font-semibold">{amount}</p>
         </div>
         {left !== null && (

@@ -83,6 +83,19 @@ export class CreatePaymentDto {
   changeId?: string;
 }
 
+/** Query of `GET /api/bookings/:type/:id/payment`. */
+export class PaymentLookupQueryDto {
+  /**
+   * FLT-27 (Bonus): return the payment of this booking change (the fare
+   * difference) instead of the booking's own payment. The change must belong
+   * to the booking in the path.
+   */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsMongoId()
+  changeId?: string;
+}
+
 export class PaymentDto {
   id!: string;
 
