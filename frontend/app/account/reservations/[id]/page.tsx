@@ -8,6 +8,7 @@ import { RefreshButton } from "@/components/hotels/refresh-button";
 import { guestsText, ReservationStatusBadge } from "@/components/hotels/reservation-status";
 import { ReviewSection } from "@/components/hotels/review-form";
 import { SuccessMessage } from "@/components/shared/feedback";
+import { RefundStatus } from "@/components/shared/refund-status";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/errors";
 import { serverFetch } from "@/lib/api/server";
@@ -88,12 +89,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         </div>
       )}
       {r.status === "Cancelled" && (
-        <p role="status" className="rounded-xl border p-4 text-sm">
-          Cancelled{r.cancelledAt ? ` on ${formatDateTime(r.cancelledAt)}` : ""}.{" "}
-          {r.refund
-            ? `Refund of ${formatMoney(r.refund.amount, r.refund.currency)}: ${r.refund.status}.`
-            : "No refund has been issued."}
-        </p>
+        <section aria-label="Cancellation" className="grid gap-2 rounded-xl border p-4 text-sm">
+          <p>Cancelled{r.cancelledAt ? ` on ${formatDateTime(r.cancelledAt)}` : ""}.</p>
+          {/* PAY-03: Member 6's shared refund status (Pending, Refunded, Failed). */}
+          {r.refund ? <RefundStatus refund={r.refund} /> : <p className="text-muted-foreground">No refund has been issued.</p>}
+        </section>
       )}
 
       <section aria-label="Stay" className="grid gap-1 rounded-xl border p-4 text-sm">

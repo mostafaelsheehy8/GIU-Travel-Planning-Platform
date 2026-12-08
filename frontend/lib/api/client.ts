@@ -18,8 +18,12 @@ export interface ApiFetchInit extends Omit<RequestInit, "body"> {
 
 let refreshing: Promise<boolean> | null = null;
 
-/** One refresh at a time, shared by every request that got a 401. */
-function refreshOnce(): Promise<boolean> {
+/**
+ * One refresh at a time, shared by every request that got a 401 and by the
+ * /auth/refresh page. Two refreshes at once would race: the refresh cookie
+ * rotates, so the second one fails.
+ */
+export function refreshOnce(): Promise<boolean> {
   refreshing ??= fetch("/api/auth/refresh", {
     method: "POST",
     credentials: "include",

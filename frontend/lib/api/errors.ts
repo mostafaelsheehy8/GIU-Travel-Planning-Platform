@@ -20,6 +20,8 @@ export class ApiError extends Error {
   }
 }
 
+const NETWORK_ERROR = "We couldn't reach the server. Check your connection and try again.";
+
 /**
  * The message to show above a form for any thrown value. When the API named
  * the fields, those messages are shown next to the inputs instead.
@@ -29,6 +31,9 @@ export function errorMessage(error: unknown): string {
     return "Check the highlighted fields.";
   }
   if (error instanceof ApiError) return error.message;
+  // fetch rejects with a TypeError when the API cannot be reached ("fetch
+  // failed", "Failed to fetch"): show a sentence a user understands (GEN-16).
+  if (error instanceof TypeError) return NETWORK_ERROR;
   if (error instanceof Error) return error.message;
   return "Something went wrong. Please try again.";
 }
