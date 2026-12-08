@@ -2888,3 +2888,24 @@ How the output was used:
   frontend/README.md and SHARED-COMPONENTS.md without copying their rules.
 - I checked that every linked file exists (PR #127).
 ================================================
+Date: 2026-12-08
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-14, GEN-16
+
+Prompt:
+Baraa reported that the header scrolls sideways at narrow widths. Make
+every header link reachable on phones and tablets, and show a sentence a
+user understands instead of "fetch failed" when the API cannot be reached.
+
+How the output was used:
+- components/layout/site-header.tsx: the phone row of links wraps instead
+  of scrolling, and the desktop row starts at lg instead of md, because a
+  traveller's 8 links made the whole page 891px wide at 768px.
+- lib/api/errors.ts: errorMessage shows "We couldn't reach the server..."
+  for the TypeError that fetch throws on a network failure; other errors
+  keep their own message.
+- I ran typecheck, lint and build and checked in the browser as a
+  traveller at 360, 768 and 1024px (no sideways scroll, every link
+  visible) and the search page with the API stopped.
+================================================
