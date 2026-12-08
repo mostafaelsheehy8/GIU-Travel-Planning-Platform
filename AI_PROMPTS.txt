@@ -2888,3 +2888,54 @@ How the output was used:
   frontend/README.md and SHARED-COMPONENTS.md without copying their rules.
 - I checked that every linked file exists (PR #127).
 ================================================
+Date: 2026-12-08
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-14, GEN-16
+
+Prompt:
+Baraa reported that the header scrolls sideways at narrow widths. Make
+every header link reachable on phones and tablets, and show a sentence a
+user understands instead of "fetch failed" when the API cannot be reached.
+
+How the output was used:
+- components/layout/site-header.tsx: the phone row of links wraps instead
+  of scrolling, and the desktop row starts at lg instead of md, because a
+  traveller's 8 links made the whole page 891px wide at 768px.
+- lib/api/errors.ts: errorMessage shows "We couldn't reach the server..."
+  for the TypeError that fetch throws on a network failure; other errors
+  keep their own message.
+- I ran typecheck, lint and build and checked in the browser as a
+  traveller at 360, 768 and 1024px (no sideways scroll, every link
+  visible) and the search page with the API stopped.
+================================================
+Date: 2026-12-07
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5) with the frontend-design and Emil
+Kowalski design-engineering plugins
+Related Requirement: GEN-17 polish of my pages (ITN-01 to ITN-28), GEN-12,
+PAY-04
+
+Prompt:
+Asked Claude Code to review my itinerary pages against docs/DESIGN.md and
+Mostafa's theme (#104, #107), list what to change with a recommendation
+for each (I agreed), then make the changes and check every page in the
+browser before the 9 Dec freeze.
+
+How the output was used:
+- Ahmed's shared formatMoney and minorUnitDigits (#108) replace my own;
+  my parseAmount stays for typed amounts. The money check now has 16
+  cases, including the shared format ($255.56, EUR 12.50, JPY 1,500).
+- Ahmed's CurrencyPicker in the money fields and the "Show in" menus, his
+  CityPicker for a day's city and the transport cities, and his
+  CountryPicker/CityPicker in the public search filters (hidden inputs keep
+  the plain GET form). My own city pickers are deleted; my multi-country
+  picker stays for the itinerary form.
+- The remaining plain dropdowns get the shared Input look; "Costs" is no
+  longer in capitals; zero budget amounts are muted; Delete on My
+  itineraries is a quiet icon; clickable cards and title links show the
+  Button's focus ring; my pages no longer add their own outer padding.
+- I checked every page in the browser (adding a transport cost with the
+  new pickers, switching the budget currency, the search filters) and ran
+  typecheck, lint, the money check and build before the pull request.
+================================================

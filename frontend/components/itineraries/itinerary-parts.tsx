@@ -1,9 +1,14 @@
 import { Clock, MapPin } from "lucide-react";
 import { dayCountLabel, dayRange } from "@/lib/itineraries/format";
 import { CATEGORY_LABELS, MODE_LABELS } from "@/lib/itineraries/labels";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
-import type { Activity, BudgetEntry, CityGroup, TransportCost } from "@/lib/itineraries/types";
+import type {
+  Activity,
+  BudgetEntry,
+  CityGroup,
+  TransportCost,
+} from "@/lib/itineraries/types";
 import { cn } from "@/lib/utils";
+import { formatMoney } from "@/lib/format";
 
 /**
  * How an itinerary is shown, shared by the editor (with its buttons) and the
@@ -17,14 +22,19 @@ export function GroupHeading({
   cityName,
   children,
 }: {
-  group: Pick<CityGroup, "cityId" | "firstDayNumber" | "lastDayNumber" | "dayCount">;
+  group: Pick<
+    CityGroup,
+    "cityId" | "firstDayNumber" | "lastDayNumber" | "dayCount"
+  >;
   cityName: Map<string, string>;
   children?: React.ReactNode;
 }) {
   return (
     <h3 className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
       <MapPin aria-hidden className="size-4" />
-      <span className="font-medium text-foreground">{cityName.get(group.cityId) ?? group.cityId}</span>
+      <span className="font-medium text-foreground">
+        {cityName.get(group.cityId) ?? group.cityId}
+      </span>
       <span aria-hidden>·</span>
       <span>{dayRange(group.firstDayNumber, group.lastDayNumber)}</span>
       <span aria-hidden>·</span>
@@ -58,16 +68,24 @@ export function ActivityCard({
             )}
             <span className="break-words">{activity.name}</span>
           </p>
-          <p className="text-sm whitespace-pre-line text-muted-foreground">{activity.description}</p>
+          <p className="text-sm whitespace-pre-line text-muted-foreground">
+            {activity.description}
+          </p>
           {activity.cost && (
-            <p className="text-sm tabular-nums">{formatItineraryMoney(activity.cost.amount, activity.cost.currency)}</p>
+            <p className="text-sm tabular-nums">
+              {formatMoney(activity.cost.amount, activity.cost.currency)}
+            </p>
           )}
         </div>
         {actions && <div className="flex shrink-0 items-center">{actions}</div>}
       </div>
       {activity.images.length > 0 && (
         <ul
-          className={largeImages ? "grid grid-cols-3 gap-1.5 sm:grid-cols-5" : "flex gap-1.5"}
+          className={
+            largeImages
+              ? "grid grid-cols-3 gap-1.5 sm:grid-cols-5"
+              : "flex gap-1.5"
+          }
           aria-label={`Images of ${activity.name}`}
         >
           {activity.images.map((image, i) => (
@@ -77,7 +95,10 @@ export function ActivityCard({
                 src={image.url}
                 alt={`${activity.name}, image ${i + 1}`}
                 loading="lazy"
-                className={cn("rounded-md object-cover", largeImages ? "aspect-square w-full" : "size-14")}
+                className={cn(
+                  "rounded-md object-cover",
+                  largeImages ? "aspect-square w-full" : "size-14",
+                )}
               />
             </li>
           ))}
@@ -93,25 +114,36 @@ export function CostRow({
   cityName,
   actions,
 }: {
-  cost: { kind: "entry"; entry: BudgetEntry } | { kind: "transport"; transport: TransportCost };
+  cost:
+    | { kind: "entry"; entry: BudgetEntry }
+    | { kind: "transport"; transport: TransportCost };
   cityName: Map<string, string>;
   actions?: React.ReactNode;
 }) {
   const item = cost.kind === "entry" ? cost.entry : cost.transport;
   return (
-    <li className={cn("flex items-center justify-between gap-2 pl-3", actions ? "py-1 pr-1" : "py-1.5 pr-3")}>
+    <li
+      className={cn(
+        "flex items-center justify-between gap-2 pl-3",
+        actions ? "py-1 pr-1" : "py-1.5 pr-3",
+      )}
+    >
       <span className="min-w-0">
         {cost.kind === "entry" ? (
           CATEGORY_LABELS[cost.entry.category]
         ) : (
           <>
             {MODE_LABELS[cost.transport.mode]}{" "}
-            <span className="text-muted-foreground">{transportRoute(cost.transport, cityName)}</span>
+            <span className="text-muted-foreground">
+              {transportRoute(cost.transport, cityName)}
+            </span>
           </>
         )}
       </span>
       <span className="flex shrink-0 items-center gap-1">
-        <span className={cn("tabular-nums", actions && "mr-1")}>{formatItineraryMoney(item.amount, item.currency)}</span>
+        <span className={cn("tabular-nums", actions && "mr-1")}>
+          {formatMoney(item.amount, item.currency)}
+        </span>
         {actions}
       </span>
     </li>
@@ -119,6 +151,9 @@ export function CostRow({
 }
 
 /** "Cairo → London" */
-export function transportRoute(cost: Pick<TransportCost, "fromCityId" | "toCityId">, cityName: Map<string, string>): string {
+export function transportRoute(
+  cost: Pick<TransportCost, "fromCityId" | "toCityId">,
+  cityName: Map<string, string>,
+): string {
   return `${cityName.get(cost.fromCityId) ?? cost.fromCityId} → ${cityName.get(cost.toCityId) ?? cost.toCityId}`;
 }

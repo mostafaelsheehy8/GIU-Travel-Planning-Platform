@@ -12,7 +12,7 @@ import { ErrorState } from "@/components/shared/feedback";
 export default function MyItinerariesError({ reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
   return (
-    <div className="mx-auto max-w-3xl py-6">
+    <div className="mx-auto max-w-3xl">
       <ErrorState
         title="This page could not load"
         message="Please check your connection and try again."

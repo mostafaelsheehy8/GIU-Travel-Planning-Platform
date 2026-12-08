@@ -17,15 +17,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api/errors";
 import { formatCalendarDate, formatDay } from "@/lib/itineraries/format";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
 import {
   CABIN_CLASSES,
   type FlightPage,
   type ItineraryFlights,
 } from "@/lib/itineraries/types";
-import { cn } from "@/lib/utils";
-import { SELECT_CLASS } from "./money-field";
+import { SELECT_CLASS } from "./select-class";
 import { useLookup } from "./use-lookup";
+import { formatMoney } from "@/lib/format";
 
 const CABIN_LABELS: Record<(typeof CABIN_CLASSES)[number], string> = {
   Economy: "Economy",
@@ -218,7 +217,7 @@ export function FlightLookup({
               id="flight-cabinClass"
               value={cabinClass}
               onChange={(e) => setCabinClass(e.target.value)}
-              className={cn(SELECT_CLASS, "w-full")}
+              className={SELECT_CLASS}
             >
               <option value="">Any</option>
               {CABIN_CLASSES.map((c) => (
@@ -332,7 +331,7 @@ function FlightList({
               <Link
                 // Each leg of a round trip has its own id, so each links to its own page.
                 href={`/flights/${flight.id}?${linkQuery}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <span className="grid gap-0.5">
                   <span className="font-medium tabular-nums">
@@ -349,7 +348,7 @@ function FlightList({
                 </span>
                 <span className="text-right text-sm">
                   <span className="font-medium tabular-nums">
-                    {formatItineraryMoney(flight.lowestPrice, flight.currency)}
+                    {formatMoney(flight.lowestPrice, flight.currency)}
                   </span>
                   <span className="block text-xs text-muted-foreground">
                     from
