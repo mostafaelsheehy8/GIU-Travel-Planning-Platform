@@ -29,7 +29,7 @@ export function SiteHeader({ notifications }: { notifications?: React.ReactNode 
         >
           GIU Travel
         </Link>
-        <nav aria-label="Main" className="hidden flex-1 items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden flex-1 items-center gap-1 lg:flex">
           {links.map((link) => {
             const active = isActive(pathname, link.href);
             return (
@@ -67,7 +67,8 @@ export function SiteHeader({ notifications }: { notifications?: React.ReactNode 
           )}
         </div>
       </div>
-      <nav aria-label="Main mobile" className="flex gap-1 overflow-x-auto border-t px-4 py-2 md:hidden">
+      {/* Wraps instead of scrolling sideways, so every link is visible on a phone or tablet. The desktop row starts at lg: a traveller's 8 links overflow at md (GEN-14). */}
+      <nav aria-label="Main mobile" className="flex flex-wrap gap-1 border-t px-4 py-2 lg:hidden">
         {links.map((link) => {
           const active = isActive(pathname, link.href);
           return (

@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { CurrencyPicker } from "@/components/shared/currency-picker";
 import { Spinner } from "@/components/shared/feedback";
-import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
-import type { BudgetSummary, City, PublicItineraryDetail } from "@/lib/itineraries/types";
-import { cn } from "@/lib/utils";
+import type {
+  BudgetSummary,
+  City,
+  PublicItineraryDetail,
+} from "@/lib/itineraries/types";
 import { BudgetSummarySection } from "./budget-summary-section";
-import { SELECT_CLASS } from "./money-field";
 
 /**
  * ITN-21, ITN-18: the public page's budget. The page is ISR, so it arrives in
@@ -19,12 +21,10 @@ export function PublicBudget({
   itineraryId,
   initial,
   cities,
-  currencies,
 }: {
   itineraryId: string;
   initial: BudgetSummary;
   cities: City[];
-  currencies: string[];
 }) {
   const [summary, setSummary] = useState(initial);
   const [pending, setPending] = useState(false);
@@ -48,29 +48,24 @@ export function PublicBudget({
 
   return (
     <section aria-labelledby="public-budget-heading" className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="public-budget-heading" className="text-lg font-semibold tracking-tight">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2
+          id="public-budget-heading"
+          className="text-lg font-semibold tracking-tight"
+        >
           Budget
         </h2>
         {summary.totals.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Label htmlFor="public-currency" className="text-sm font-normal text-muted-foreground">
-              Show in
-            </Label>
-            <select
+          <div className="flex items-end gap-2">
+            <CurrencyPicker
               id="public-currency"
+              label="Show in"
               value={current}
               disabled={pending}
-              onChange={(e) => void show(e.target.value)}
-              className={cn(SELECT_CLASS)}
-            >
-              {(currencies.includes(current) ? currencies : [current, ...currencies]).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-            {pending && <Spinner label="Converting…" />}
+              className="w-52"
+              onChange={(code) => code && void show(code)}
+            />
+            {pending && <Spinner label="Converting…" className="pb-1.5" />}
           </div>
         )}
       </div>

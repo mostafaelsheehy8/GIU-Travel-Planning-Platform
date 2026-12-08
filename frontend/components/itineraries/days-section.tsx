@@ -2,7 +2,7 @@ import { CalendarDays } from "lucide-react";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatDay } from "@/lib/itineraries/format";
-import type { City, Country, ItineraryDetail } from "@/lib/itineraries/types";
+import type { City, ItineraryDetail } from "@/lib/itineraries/types";
 import { ActivityList } from "./activity-list";
 import { CostList } from "./cost-list";
 import { DayActions } from "./day-actions";
@@ -36,15 +36,12 @@ async function GroupSubtotal({
 export function DaysSection({
   itinerary,
   cities,
-  countries,
-  currencies,
   defaultCurrency,
   groupSubtotals,
 }: {
   itinerary: ItineraryDetail;
+  /** For the city names in the group headings. */
   cities: City[];
-  countries: Country[];
-  currencies: string[];
   defaultCurrency: string;
   /**
    * ITN-09: each city group's budget subtotal, by group number, already
@@ -55,7 +52,7 @@ export function DaysSection({
 }) {
   const cityName = new Map(cities.map((c) => [c.cityId, c.name]));
   const days = new Map(itinerary.days.map((d) => [d.id, d]));
-  const dayForm = { itineraryId: itinerary.id, cities, countries, preferredCountryCodes: itinerary.countryCodes };
+  const dayForm = { itineraryId: itinerary.id };
 
   if (itinerary.days.length === 0) {
     return (
@@ -84,7 +81,10 @@ export function DaysSection({
               {groupSubtotals && (
                 // The days show at once; the subtotal appears when the summary arrives.
                 <Suspense fallback={null}>
-                  <GroupSubtotal subtotals={groupSubtotals} groupNumber={group.groupNumber} />
+                  <GroupSubtotal
+                    subtotals={groupSubtotals}
+                    groupNumber={group.groupNumber}
+                  />
                 </Suspense>
               )}
             </GroupHeading>
@@ -98,9 +98,15 @@ export function DaysSection({
                       <div className="grid gap-0.5">
                         <p className="font-medium">
                           Day {day.dayNumber}
-                          <span className="ml-2 text-sm font-normal text-muted-foreground">{formatDay(day.date)}</span>
+                          <span className="ml-2 text-sm font-normal text-muted-foreground">
+                            {formatDay(day.date)}
+                          </span>
                         </p>
-                        {day.notes && <p className="text-sm whitespace-pre-line text-muted-foreground">{day.notes}</p>}
+                        {day.notes && (
+                          <p className="text-sm whitespace-pre-line text-muted-foreground">
+                            {day.notes}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center">
                         <DayFormDialog {...dayForm} day={day} />
@@ -117,21 +123,21 @@ export function DaysSection({
                       <ActivityList
                         itineraryId={itinerary.id}
                         day={day}
-                        currencies={currencies}
                         defaultCurrency={defaultCurrency}
                       />
                     </div>
                     <div className="mt-4 grid gap-2 border-t pt-3">
-                      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Costs</h4>
+                      <h4 className="text-sm font-medium text-muted-foreground">
+                        Costs
+                      </h4>
                       <CostList
                         itineraryId={itinerary.id}
                         day={day}
                         days={itinerary.days}
-                        previousCityId={itinerary.days[day.dayNumber - 2]?.cityId}
+                        previousCityId={
+                          itinerary.days[day.dayNumber - 2]?.cityId
+                        }
                         cities={cities}
-                        countries={countries}
-                        preferredCountryCodes={itinerary.countryCodes}
-                        currencies={currencies}
                         defaultCurrency={defaultCurrency}
                       />
                     </div>

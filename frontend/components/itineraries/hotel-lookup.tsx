@@ -13,11 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api/errors";
 import { dayRange, formatCalendarDate } from "@/lib/itineraries/format";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
 import type { CityGroup, ItineraryHotels } from "@/lib/itineraries/types";
-import { cn } from "@/lib/utils";
-import { SELECT_CLASS } from "./money-field";
+import { SELECT_CLASS } from "./select-class";
 import { useLookup } from "./use-lookup";
+import { formatMoney } from "@/lib/format";
 
 /**
  * ITN-25: hotels free for one city group's dates (check-in on its first day,
@@ -64,7 +63,7 @@ export function HotelLookup({
               onChange={(e) => setGroup(e.target.value)}
               aria-invalid={!!fieldMessages(error, "group")}
               aria-describedby="hotel-group-error"
-              className={cn(SELECT_CLASS, "w-full")}
+              className={SELECT_CLASS}
             >
               {groups.map((g) => (
                 <option key={g.groupNumber} value={g.groupNumber}>
@@ -155,7 +154,7 @@ export function HotelLookup({
                         guests: String(result.search.guests),
                         rooms: String(result.search.rooms),
                       })}`}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
                       <span className="grid gap-0.5">
                         <span className="font-medium">{hotel.name}</span>
@@ -176,7 +175,7 @@ export function HotelLookup({
                       </span>
                       <span className="text-right text-sm">
                         <span className="font-medium tabular-nums">
-                          {formatItineraryMoney(
+                          {formatMoney(
                             hotel.cheapestPricePerNight,
                             hotel.currency,
                           )}

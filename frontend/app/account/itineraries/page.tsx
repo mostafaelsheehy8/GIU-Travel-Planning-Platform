@@ -38,7 +38,7 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
   const countryName = new Map(countryList.map((c) => [c.code, c.name]));
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-6 py-6">
+    <div className="mx-auto grid max-w-3xl gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">My itineraries</h1>
@@ -64,7 +64,7 @@ export default async function MyItinerariesPage({ searchParams }: { searchParams
               <div className="grid min-w-0 gap-1">
                 <Link
                   href={`/account/itineraries/${itinerary.id}`}
-                  className="truncate font-medium underline-offset-4 hover:underline"
+                  className="truncate font-medium rounded-sm underline-offset-4 hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   {itinerary.title}
                 </Link>

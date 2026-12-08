@@ -22,9 +22,13 @@ import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { CATEGORY_LABELS } from "@/lib/itineraries/labels";
 import { amountHint, parseAmount, toAmountText } from "@/lib/itineraries/money";
-import { BUDGET_CATEGORIES, type BudgetCategory, type BudgetEntry } from "@/lib/itineraries/types";
-import { cn } from "@/lib/utils";
-import { MoneyField, SELECT_CLASS } from "./money-field";
+import {
+  BUDGET_CATEGORIES,
+  type BudgetCategory,
+  type BudgetEntry,
+} from "@/lib/itineraries/types";
+import { MoneyField } from "./money-field";
+import { SELECT_CLASS } from "./select-class";
 
 /**
  * ITN-14: add a budget entry to a day (a category, an amount, a currency), or
@@ -36,14 +40,12 @@ export function BudgetEntryFormDialog({
   dayId,
   dayNumber,
   entry,
-  currencies,
   defaultCurrency,
 }: {
   itineraryId: string;
   dayId: string;
   dayNumber: number;
   entry?: BudgetEntry;
-  currencies: string[];
   defaultCurrency: string;
 }) {
   const router = useRouter();
@@ -80,10 +82,16 @@ export function BudgetEntryFormDialog({
     try {
       const body = { category, amount: minor, currency };
       if (editing) {
-        await apiFetch(`/api/budgets/${entry.id}`, { method: "PATCH", json: body });
+        await apiFetch(`/api/budgets/${entry.id}`, {
+          method: "PATCH",
+          json: body,
+        });
         toast.success("Budget entry saved.");
       } else {
-        await apiFetch(`/api/itineraries/${itineraryId}/days/${dayId}/budgets`, { method: "POST", json: body });
+        await apiFetch(
+          `/api/itineraries/${itineraryId}/days/${dayId}/budgets`,
+          { method: "POST", json: body },
+        );
         toast.success(`Budget entry added to day ${dayNumber}.`);
       }
       setPending(false);
@@ -105,9 +113,13 @@ export function BudgetEntryFormDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
         className={
-          editing ? buttonVariants({ variant: "ghost", size: "icon-sm" }) : buttonVariants({ variant: "outline", size: "sm" })
+          editing
+            ? buttonVariants({ variant: "ghost", size: "icon-sm" })
+            : buttonVariants({ variant: "outline", size: "sm" })
         }
-        aria-label={editing ? `Edit ${CATEGORY_LABELS[entry.category]} cost` : undefined}
+        aria-label={
+          editing ? `Edit ${CATEGORY_LABELS[entry.category]} cost` : undefined
+        }
       >
         {editing ? (
           <Pencil aria-hidden />
@@ -120,8 +132,14 @@ export function BudgetEntryFormDialog({
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit budget entry" : `Add a budget entry to day ${dayNumber}`}</DialogTitle>
-          <DialogDescription>Food, accommodation, in-city transport or activities.</DialogDescription>
+          <DialogTitle>
+            {editing
+              ? "Edit budget entry"
+              : `Add a budget entry to day ${dayNumber}`}
+          </DialogTitle>
+          <DialogDescription>
+            Food, accommodation, in-city transport or activities.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="grid gap-4">
           <FormAlert>{error ? errorMessage(error) : null}</FormAlert>
@@ -134,7 +152,7 @@ export function BudgetEntryFormDialog({
               onChange={(e) => setCategory(e.target.value as BudgetCategory)}
               aria-invalid={!!fieldMessages(error, "category")}
               aria-describedby="budget-category-error"
-              className={cn(SELECT_CLASS, "w-full")}
+              className={SELECT_CLASS}
             >
               {BUDGET_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
@@ -142,28 +160,40 @@ export function BudgetEntryFormDialog({
                 </option>
               ))}
             </select>
-            <FieldErrors id="budget-category-error" error={error} field="category" />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="budget-amount">Amount</Label>
-            <MoneyField
-              id="budget-amount"
-              amount={amount}
-              onAmountChange={setAmount}
-              currency={currency}
-              onCurrencyChange={setCurrency}
-              currencies={currencies}
-              messages={moneyMessages}
+            <FieldErrors
+              id="budget-category-error"
+              error={error}
+              field="category"
             />
           </div>
 
+          <MoneyField
+            id="budget-amount"
+            label="Amount"
+            amount={amount}
+            onAmountChange={setAmount}
+            currency={currency}
+            onCurrencyChange={setCurrency}
+            messages={moneyMessages}
+          />
+
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => changeOpen(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => changeOpen(false)}
+              disabled={pending}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? <Spinner label="Saving…" className="text-primary-foreground" /> : editing ? "Save" : "Add entry"}
+              {pending ? (
+                <Spinner label="Saving…" className="text-primary-foreground" />
+              ) : editing ? (
+                "Save"
+              ) : (
+                "Add entry"
+              )}
             </Button>
           </DialogFooter>
         </form>

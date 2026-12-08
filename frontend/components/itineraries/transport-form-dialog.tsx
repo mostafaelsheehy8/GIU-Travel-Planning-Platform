@@ -24,16 +24,14 @@ import { formatDay } from "@/lib/itineraries/format";
 import { MODE_LABELS } from "@/lib/itineraries/labels";
 import { amountHint, parseAmount, toAmountText } from "@/lib/itineraries/money";
 import {
-  type City,
-  type Country,
   type ItineraryDay,
   TRANSPORT_MODES,
   type TransportCost,
   type TransportMode,
 } from "@/lib/itineraries/types";
-import { cn } from "@/lib/utils";
-import { CitySelect } from "./city-select";
-import { MoneyField, SELECT_CLASS } from "./money-field";
+import { CityPicker } from "@/components/shared/place-picker";
+import { MoneyField } from "./money-field";
+import { SELECT_CLASS } from "./select-class";
 
 /**
  * ITN-16: add an intercity transport cost to a day (mode, from-city, to-city,
@@ -45,11 +43,7 @@ export function TransportFormDialog({
   day,
   days,
   cost,
-  cities,
-  countries,
-  preferredCountryCodes,
   defaultFromCityId,
-  currencies,
   defaultCurrency,
 }: {
   itineraryId: string;
@@ -58,12 +52,8 @@ export function TransportFormDialog({
   /** Every day of the itinerary, for moving a cost to another day. */
   days: Pick<ItineraryDay, "id" | "dayNumber" | "date">[];
   cost?: TransportCost;
-  cities: City[];
-  countries: Country[];
-  preferredCountryCodes: string[];
   /** Starting "from": the previous day's city, when it differs from this day's. */
   defaultFromCityId?: string;
-  currencies: string[];
   defaultCurrency: string;
 }) {
   const router = useRouter();
@@ -105,12 +95,25 @@ export function TransportFormDialog({
     }
     setPending(true);
     try {
-      const body = { dayId, mode, fromCityId, toCityId, amount: minor, currency };
+      const body = {
+        dayId,
+        mode,
+        fromCityId,
+        toCityId,
+        amount: minor,
+        currency,
+      };
       if (editing) {
-        await apiFetch(`/api/transport-costs/${cost.id}`, { method: "PATCH", json: body });
+        await apiFetch(`/api/transport-costs/${cost.id}`, {
+          method: "PATCH",
+          json: body,
+        });
         toast.success("Transport cost saved.");
       } else {
-        await apiFetch(`/api/itineraries/${itineraryId}/transport-costs`, { method: "POST", json: body });
+        await apiFetch(`/api/itineraries/${itineraryId}/transport-costs`, {
+          method: "POST",
+          json: body,
+        });
         toast.success(`Transport cost added to day ${day.dayNumber}.`);
       }
       setPending(false);
@@ -127,13 +130,14 @@ export function TransportFormDialog({
     ...(fieldMessages(error, "currency") ?? []),
     ...(amountError ? [amountError] : []),
   ];
-  const citySelect = { cities, countries, preferredCountryCodes };
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
         className={
-          editing ? buttonVariants({ variant: "ghost", size: "icon-sm" }) : buttonVariants({ variant: "outline", size: "sm" })
+          editing
+            ? buttonVariants({ variant: "ghost", size: "icon-sm" })
+            : buttonVariants({ variant: "outline", size: "sm" })
         }
         aria-label={editing ? `Edit ${MODE_LABELS[cost.mode]} cost` : undefined}
       >
@@ -148,8 +152,14 @@ export function TransportFormDialog({
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit transport cost" : `Add transport to day ${day.dayNumber}`}</DialogTitle>
-          <DialogDescription>A trip between two cities. It counts as intercity transport.</DialogDescription>
+          <DialogTitle>
+            {editing
+              ? "Edit transport cost"
+              : `Add transport to day ${day.dayNumber}`}
+          </DialogTitle>
+          <DialogDescription>
+            A trip between two cities. It counts as intercity transport.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="grid gap-4">
           <FormAlert>{error ? errorMessage(error) : null}</FormAlert>
@@ -163,7 +173,7 @@ export function TransportFormDialog({
                 onChange={(e) => setDayId(e.target.value)}
                 aria-invalid={!!fieldMessages(error, "dayId")}
                 aria-describedby="transport-day-error"
-                className={cn(SELECT_CLASS, "w-full")}
+                className={SELECT_CLASS}
               >
                 {days.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -171,7 +181,11 @@ export function TransportFormDialog({
                   </option>
                 ))}
               </select>
-              <FieldErrors id="transport-day-error" error={error} field="dayId" />
+              <FieldErrors
+                id="transport-day-error"
+                error={error}
+                field="dayId"
+              />
             </div>
           )}
 
@@ -183,7 +197,7 @@ export function TransportFormDialog({
               onChange={(e) => setMode(e.target.value as TransportMode)}
               aria-invalid={!!fieldMessages(error, "mode")}
               aria-describedby="transport-mode-error"
-              className={cn(SELECT_CLASS, "w-full")}
+              className={SELECT_CLASS}
             >
               {TRANSPORT_MODES.map((m) => (
                 <option key={m} value={m}>
@@ -196,50 +210,64 @@ export function TransportFormDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid content-start gap-2">
-              <Label htmlFor="transport-from">From</Label>
-              <CitySelect
+              <CityPicker
                 id="transport-from"
-                {...citySelect}
-                value={fromCityId}
-                onChange={setFromCityId}
+                label="From"
+                value={fromCityId ? { cityId: fromCityId } : null}
+                onChange={(city) => setFromCityId(city?.cityId ?? "")}
                 invalid={!!fieldMessages(error, "fromCityId")}
                 describedBy="transport-from-error"
               />
-              <FieldErrors id="transport-from-error" error={error} field="fromCityId" />
+              <FieldErrors
+                id="transport-from-error"
+                error={error}
+                field="fromCityId"
+              />
             </div>
             <div className="grid content-start gap-2">
-              <Label htmlFor="transport-to">To</Label>
-              <CitySelect
+              <CityPicker
                 id="transport-to"
-                {...citySelect}
-                value={toCityId}
-                onChange={setToCityId}
+                label="To"
+                value={toCityId ? { cityId: toCityId } : null}
+                onChange={(city) => setToCityId(city?.cityId ?? "")}
                 invalid={!!fieldMessages(error, "toCityId")}
                 describedBy="transport-to-error"
               />
-              <FieldErrors id="transport-to-error" error={error} field="toCityId" />
+              <FieldErrors
+                id="transport-to-error"
+                error={error}
+                field="toCityId"
+              />
             </div>
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="transport-amount">Amount</Label>
-            <MoneyField
-              id="transport-amount"
-              amount={amount}
-              onAmountChange={setAmount}
-              currency={currency}
-              onCurrencyChange={setCurrency}
-              currencies={currencies}
-              messages={moneyMessages}
-            />
-          </div>
+          <MoneyField
+            id="transport-amount"
+            label="Amount"
+            amount={amount}
+            onAmountChange={setAmount}
+            currency={currency}
+            onCurrencyChange={setCurrency}
+            messages={moneyMessages}
+          />
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => changeOpen(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => changeOpen(false)}
+              disabled={pending}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? <Spinner label="Saving…" className="text-primary-foreground" /> : editing ? "Save" : "Add transport"}
+              {pending ? (
+                <Spinner label="Saving…" className="text-primary-foreground" />
+              ) : editing ? (
+                "Save"
+              ) : (
+                "Add transport"
+              )}
             </Button>
           </DialogFooter>
         </form>

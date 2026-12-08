@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMoney } from "@/lib/format";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -7,8 +8,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api/client";
 import { CATEGORY_LABELS, MODE_LABELS } from "@/lib/itineraries/labels";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
-import type { City, Country, ItineraryDay } from "@/lib/itineraries/types";
+import type { City, ItineraryDay } from "@/lib/itineraries/types";
 import { BudgetEntryFormDialog } from "./budget-entry-form-dialog";
 import { CostRow, transportRoute } from "./itinerary-parts";
 import { TransportFormDialog } from "./transport-form-dialog";
@@ -27,9 +27,6 @@ export function CostList({
   days,
   previousCityId,
   cities,
-  countries,
-  preferredCountryCodes,
-  currencies,
   defaultCurrency,
 }: {
   itineraryId: string;
@@ -37,10 +34,8 @@ export function CostList({
   days: Pick<ItineraryDay, "id" | "dayNumber" | "date">[];
   /** The day before's city, for the transport form's starting "from". */
   previousCityId?: string;
+  /** For the city names in the transport rows. */
   cities: City[];
-  countries: Country[];
-  preferredCountryCodes: string[];
-  currencies: string[];
   defaultCurrency: string;
 }) {
   const router = useRouter();
@@ -49,21 +44,16 @@ export function CostList({
     itineraryId,
     dayId: day.id,
     dayNumber: day.dayNumber,
-    currencies,
     defaultCurrency,
   };
   const transportForm = {
     itineraryId,
     day,
     days,
-    cities,
-    countries,
-    preferredCountryCodes,
     defaultFromCityId:
       previousCityId && previousCityId !== day.cityId
         ? previousCityId
         : undefined,
-    currencies,
     defaultCurrency,
   };
 
@@ -101,7 +91,7 @@ export function CostList({
                     }
                     triggerClassName={DELETE_CLASS}
                     title={`Delete this ${CATEGORY_LABELS[entry.category].toLowerCase()} cost?`}
-                    description={`${formatItineraryMoney(entry.amount, entry.currency)} on day ${day.dayNumber}. This cannot be undone.`}
+                    description={`${formatMoney(entry.amount, entry.currency)} on day ${day.dayNumber}. This cannot be undone.`}
                     confirmLabel="Delete cost"
                     pendingLabel="Deleting…"
                     cancelLabel="Keep it"
@@ -137,7 +127,7 @@ export function CostList({
                       }
                       triggerClassName={DELETE_CLASS}
                       title="Delete this transport cost?"
-                      description={`${MODE_LABELS[cost.mode]} ${route}, ${formatItineraryMoney(cost.amount, cost.currency)}. This cannot be undone.`}
+                      description={`${MODE_LABELS[cost.mode]} ${route}, ${formatMoney(cost.amount, cost.currency)}. This cannot be undone.`}
                       confirmLabel="Delete cost"
                       pendingLabel="Deleting…"
                       cancelLabel="Keep it"

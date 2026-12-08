@@ -18,12 +18,10 @@ import { ActivityCard } from "./itinerary-parts";
 export function ActivityList({
   itineraryId,
   day,
-  currencies,
   defaultCurrency,
 }: {
   itineraryId: string;
   day: ItineraryDay;
-  currencies: string[];
   defaultCurrency: string;
 }) {
   const router = useRouter();
@@ -31,7 +29,6 @@ export function ActivityList({
     itineraryId,
     dayId: day.id,
     dayNumber: day.dayNumber,
-    currencies,
     defaultCurrency,
   };
 
