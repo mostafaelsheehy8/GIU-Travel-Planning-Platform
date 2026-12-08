@@ -2888,3 +2888,38 @@ How the output was used:
   frontend/README.md and SHARED-COMPONENTS.md without copying their rules.
 - I checked that every linked file exists (PR #127).
 ================================================
+Date: 2026-12-08
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-06 (flight times in the airport's local time; FLT pages /flights, /flights/[id], /airline/flights/[id])
+
+Prompt:
+Ahmed's asLocal option for formatDateTime (PR #120) is merged into
+develop. Pull develop, create fix/flights-zoned-time-aslocal. In
+components/flights/zoned-time.tsx (and any of my flights files that call
+formatDateTime on a ZonedTime's local value) switch to
+formatDateTime(t.local, { asLocal: true }), keep my "Local time ·
+{timeZone}" label (no showZone), remove the TODO about the time-zone
+argument. Don't change lib/format.ts or any shared file. Check the times
+are unchanged (CAI 10:00 stays 10:00), run typecheck, lint, build, show
+git status, draft this entry. Don't commit or push.
+
+How the output was used:
+The AI changed only components/flights/zoned-time.tsx: the call is now
+formatDateTime(value.local, { asLocal: true }), the TODO was removed and
+the comment updated; it found no other flights file formatting a ZonedTime
+local. It checked that the backend's toZonedTime always sends local as
+yyyy-MM-ddTHH:mm:ss with no offset. Because the local database has no
+flights, the pages could not show a flight time, so it ran the unchanged
+lib/format.ts in Node, comparing the old call formatDateTime(local) with
+the new one for four airport times with the time zone set to Africa/Cairo,
+UTC, America/New_York, Asia/Tokyo and Pacific/Kiritimati: all 20 results
+were identical (CAI 2026-12-20T10:00:00 -> "20 Dec 2026, 10:00"). The one
+difference was a time that does not exist in the browser's zone (02:30 on
+8 Mar 2026 in New York), which used to show as 03:30 and now shows 02:30.
+On the dev server, /flights returned 200, an unknown /flights/[id] showed
+"Flight not found" and /airline/flights/[id] redirected to sign-in; a page
+with a real flight was not checked. npm run typecheck, npm run lint and
+npm run build all passed (after npm ci installed the Stripe packages added
+on develop). I reviewed the diff and will commit it myself.
+================================================
