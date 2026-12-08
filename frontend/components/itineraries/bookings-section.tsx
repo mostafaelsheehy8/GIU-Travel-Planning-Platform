@@ -1,8 +1,8 @@
+import { formatMoney } from "@/lib/format";
 import { BedDouble, Plane, Ticket } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { formatCalendarDate, formatDay } from "@/lib/itineraries/format";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
 import type { BookingLink } from "@/lib/itineraries/types";
 import { LinkBookingDialog } from "./link-booking-dialog";
 import { UnlinkBookingButton } from "./unlink-booking-button";
@@ -99,10 +99,7 @@ export function BookingsSection({
                 <span className="flex items-center gap-2">
                   {link.amount && (
                     <span className="text-sm tabular-nums">
-                      {formatItineraryMoney(
-                        link.amount.amount,
-                        link.amount.currency,
-                      )}
+                      {formatMoney(link.amount.amount, link.amount.currency)}
                     </span>
                   )}
                   <Badge variant={link.counted ? "secondary" : "destructive"}>

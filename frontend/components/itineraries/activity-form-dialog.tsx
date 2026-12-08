@@ -38,15 +38,12 @@ export function ActivityFormDialog({
   dayId,
   dayNumber,
   activity,
-  currencies,
   defaultCurrency,
 }: {
   itineraryId: string;
   dayId: string;
   dayNumber: number;
   activity?: Activity;
-  /** Supported currency codes (GEN-12). */
-  currencies: string[];
   /** The starting value of the currency field (decision: preferred, else the first country's). */
   defaultCurrency: string;
 }) {
@@ -98,10 +95,18 @@ export function ActivityFormDialog({
         });
         toast.success("Activity saved.");
       } else {
-        await apiFetch(`/api/itineraries/${itineraryId}/days/${dayId}/activities`, {
-          method: "POST",
-          json: { name, description, ...(time && { time }), ...(cost && { cost }) },
-        });
+        await apiFetch(
+          `/api/itineraries/${itineraryId}/days/${dayId}/activities`,
+          {
+            method: "POST",
+            json: {
+              name,
+              description,
+              ...(time && { time }),
+              ...(cost && { cost }),
+            },
+          },
+        );
         toast.success(`Activity added to day ${dayNumber}.`);
       }
       setPending(false);
@@ -124,7 +129,9 @@ export function ActivityFormDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
         className={
-          editing ? buttonVariants({ variant: "ghost", size: "icon-sm" }) : buttonVariants({ variant: "outline", size: "sm" })
+          editing
+            ? buttonVariants({ variant: "ghost", size: "icon-sm" })
+            : buttonVariants({ variant: "outline", size: "sm" })
         }
         aria-label={editing ? `Edit ${activity.name}` : undefined}
       >
@@ -139,9 +146,13 @@ export function ActivityFormDialog({
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit activity" : `Add an activity to day ${dayNumber}`}</DialogTitle>
+          <DialogTitle>
+            {editing ? "Edit activity" : `Add an activity to day ${dayNumber}`}
+          </DialogTitle>
           <DialogDescription>
-            {editing ? "Change the details, or add and remove images." : "You can add images after saving it."}
+            {editing
+              ? "Change the details, or add and remove images."
+              : "You can add images after saving it."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} noValidate className="grid gap-4">
@@ -172,43 +183,55 @@ export function ActivityFormDialog({
               aria-invalid={!!fieldMessages(error, "description")}
               aria-describedby="activity-description-error"
             />
-            <FieldErrors id="activity-description-error" error={error} field="description" />
+            <FieldErrors
+              id="activity-description-error"
+              error={error}
+              field="description"
+            />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-            <div className="grid content-start gap-2">
-              <Label htmlFor="activity-time">
-                Time <span className="font-normal text-muted-foreground">(optional)</span>
-              </Label>
-              <Input
-                id="activity-time"
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                aria-invalid={!!fieldMessages(error, "time")}
-                aria-describedby="activity-time-error"
-              />
-              <FieldErrors id="activity-time-error" error={error} field="time" />
-            </div>
-
-            <div className="grid content-start gap-2">
-              <Label htmlFor="activity-amount">
-                Cost <span className="font-normal text-muted-foreground">(optional)</span>
-              </Label>
-              <MoneyField
-                id="activity-amount"
-                amount={amount}
-                onAmountChange={setAmount}
-                currency={currency}
-                onCurrencyChange={setCurrency}
-                currencies={currencies}
-                messages={costMessages}
-              />
-            </div>
+          <div className="grid gap-2 sm:max-w-40">
+            <Label htmlFor="activity-time">
+              Time{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </Label>
+            <Input
+              id="activity-time"
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              aria-invalid={!!fieldMessages(error, "time")}
+              aria-describedby="activity-time-error"
+            />
+            <FieldErrors id="activity-time-error" error={error} field="time" />
           </div>
+
+          <MoneyField
+            id="activity-amount"
+            label={
+              <>
+                Cost{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </>
+            }
+            amount={amount}
+            onAmountChange={setAmount}
+            currency={currency}
+            onCurrencyChange={setCurrency}
+            messages={costMessages}
+          />
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => changeOpen(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => changeOpen(false)}
+              disabled={pending}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>

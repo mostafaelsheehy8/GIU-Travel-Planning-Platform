@@ -20,11 +20,11 @@ import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import type { Page } from "@/lib/api/types";
 import { formatCalendarDate } from "@/lib/itineraries/format";
-import { formatItineraryMoney } from "@/lib/itineraries/money";
 import type {
   MyFlightBooking,
   MyHotelReservation,
 } from "@/lib/itineraries/types";
+import { formatMoney } from "@/lib/format";
 
 /** Only these can be linked (the backend answers 409 for the others). */
 const LINKABLE = ["Confirmed", "Completed"];
@@ -101,7 +101,7 @@ export function LinkBookingDialog({
                 // The airport's local date: the day the backend links the trip to.
                 outbound &&
                   `departs ${formatCalendarDate(outbound.departure.local.slice(0, 10))}`,
-                formatItineraryMoney(b.tripTotalAmount, b.currency),
+                formatMoney(b.tripTotalAmount, b.currency),
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -118,7 +118,7 @@ export function LinkBookingDialog({
             title: r.reference
               ? `${r.hotelName} (${r.reference})`
               : r.hotelName,
-            detail: `${formatCalendarDate(r.checkIn)} – ${formatCalendarDate(r.checkOut)} · ${formatItineraryMoney(r.totalAmount, r.currency)}`,
+            detail: `${formatCalendarDate(r.checkIn)} – ${formatCalendarDate(r.checkOut)} · ${formatMoney(r.totalAmount, r.currency)}`,
             linked:
               r.reference !== null && linkedReferences.includes(r.reference),
           })),

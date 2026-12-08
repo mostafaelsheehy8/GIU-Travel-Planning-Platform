@@ -2,51 +2,42 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { CurrencyPicker } from "@/components/shared/currency-picker";
 import { Spinner } from "@/components/shared/feedback";
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
-import { SELECT_CLASS } from "./money-field";
 
 /**
- * ITN-18: the currency the budget is shown in. It is kept in the URL
- * (`?currency=EUR`) and does not change the profile's preferred currency.
+ * ITN-18: the currency the budget is shown in, with the shared CurrencyPicker.
+ * It is kept in the URL (`?currency=EUR`) and does not change the profile's
+ * preferred currency.
  */
 export function DisplayCurrencyMenu({
   itineraryId,
   value,
-  currencies,
 }: {
   itineraryId: string;
   value: string;
-  currencies: string[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const options = currencies.includes(value) ? currencies : [value, ...currencies];
 
   return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor="display-currency" className="text-sm font-normal text-muted-foreground">
-        Show in
-      </Label>
-      <select
+    <div className="flex items-end gap-2">
+      <CurrencyPicker
         id="display-currency"
+        label="Show in"
         value={value}
         disabled={pending}
-        onChange={(e) =>
+        className="w-52"
+        onChange={(code) =>
+          code &&
           startTransition(() =>
-            router.push(`/account/itineraries/${itineraryId}?tab=budget&currency=${encodeURIComponent(e.target.value)}`),
+            router.push(
+              `/account/itineraries/${itineraryId}?tab=budget&currency=${encodeURIComponent(code)}`,
+            ),
           )
         }
-        className={cn(SELECT_CLASS)}
-      >
-        {options.map((code) => (
-          <option key={code} value={code}>
-            {code}
-          </option>
-        ))}
-      </select>
-      {pending && <Spinner label="Converting…" />}
+      />
+      {pending && <Spinner label="Converting…" className="pb-1.5" />}
     </div>
   );
 }
