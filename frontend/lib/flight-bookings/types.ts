@@ -177,3 +177,12 @@ export function bookingRoute(booking: Pick<FlightBookingTrip, "legs">): string {
     ? `${outbound.departureAirport} → ${outbound.arrivalAirport} → ${returning.arrivalAirport}`
     : `${outbound.departureAirport} → ${outbound.arrivalAirport}`;
 }
+
+/** FLT-25: the trip's flight numbers and cabin, e.g. "TA100 + TA101 · Economy". */
+export function bookingFlights(booking: Pick<FlightBookingTrip, "legs">): string | null {
+  const flights = booking.legs.map((leg) => leg.segments[0]?.flight).filter((f) => f != null);
+  if (flights.length === 0) return null;
+  const numbers = flights.map((f) => f.flightNumber).join(" + ");
+  const cabin = flights[0].cabinClass;
+  return cabin ? `${numbers} · ${cabin}` : numbers;
+}
