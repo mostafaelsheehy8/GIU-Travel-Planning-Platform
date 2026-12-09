@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { MessageSquare, Star } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { HotelManageNav } from "@/components/hotels/hotel-manage-nav";
 import { NoHotelAssigned } from "@/components/hotels/no-hotel-assigned";
-import { RatingSummary } from "@/components/hotels/rating";
+import { RatingSummary, Stars } from "@/components/hotels/rating";
 import { ReviewReplyEditor } from "@/components/hotels/review-reply";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/feedback";
@@ -11,7 +11,6 @@ import { serverFetch } from "@/lib/api/server";
 import { formatDate } from "@/lib/format";
 import type { HotelReviewsPage } from "@/lib/hotels/booking";
 import { myHotelId } from "@/lib/hotels/my-hotel";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Hotel reviews" };
 
@@ -65,11 +64,7 @@ export default async function HotelReviewsManagePage({ searchParams }: { searchP
                       <span className="font-medium">{review.author.name}</span>
                       <span className="text-sm text-muted-foreground">{formatDate(review.createdAt)}</span>
                     </div>
-                    <span role="img" aria-label={`${review.rating} out of 5`} className="inline-flex text-amber-500">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <Star key={n} aria-hidden className={cn("size-3.5", n <= review.rating ? "fill-current" : "opacity-30")} />
-                      ))}
-                    </span>
+                    <Stars rating={review.rating} />
                     {review.text ? (
                       <p className="whitespace-pre-line text-sm">{review.text}</p>
                     ) : (

@@ -784,7 +784,7 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 |---|---|---|---|
 | POST | `/api/hotel-bookings` | HTL-16, HTL-18 | 400, 401, 403, 404 (hotel), 409 (room taken, blocked or not bookable; hotel deactivated) |
 | GET | `/api/hotel-bookings?group=Upcoming\|Past\|Cancelled&page=` | HTL-20 | 400, 401, 403 |
-| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404. A Cancelled reservation also has `refundAmount` (cents owed, from its tier; null before cancelling). Above 0 with `refund` null or Failed, the page offers "Retry refund", which calls cancel again (added after the 9 Dec audit). |
 | GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
 | POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
 | GET | `/api/hotel-bookings/:id/review` | HTL-23 (Milestone 2, approved by Member 1) | 400, 401, 403, 404 (no review yet). Returns the author's review, also when hidden (marked `hidden: true`), with the hotel's reply. |

@@ -2974,3 +2974,32 @@ with a real flight was not checked. npm run typecheck, npm run lint and
 npm run build all passed (after npm ci installed the Stripe packages added
 on develop). I reviewed the diff and will commit it myself.
 ================================================
+Date: 2026-12-09
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-09, HTL-21, PAY-03, HTL-23, HTL-16, HTL-18, GEN-02, GEN-17 (fixes from the 9 Dec team audit)
+
+Prompt:
+Gave Claude Code the team audit PDF, asked which findings were mine and
+what each needed, then asked it to fix all of them in my files, test
+them, and check them live.
+
+How the output was used:
+- GEN-09 (high): the hotel page shows Member 8's ReportButton under each
+  review (type "review"), for guests and travellers but not on their own
+  review; his component is used unchanged.
+- HTL-21 / PAY-03: the reservation details now include refundAmount
+  (my module, with tests). A cancelled stay owed money whose refund is
+  missing or Failed shows "Retry refund" with a confirmation; it calls
+  cancel again, which only retries the refund.
+- HTL-23: a stay whose check-out has passed shows the review form even
+  before the 00:05 job marks it Completed (the API already accepted it).
+- GEN-02: the reserve page shows the API's reasons instead of
+  "Validation failed", and the reservation form shows date errors in
+  its alert with a link back to choose new dates.
+- GEN-17: raw amber/emerald colours replaced by theme tokens, with one
+  shared Stars component instead of three copies.
+- Tests: backend unit 1596/1596 and e2e 1398/1398; frontend typecheck,
+  lint and build clean; every fix checked live on the test database.
+- I reviewed the changes and made the commit myself.
+================================================

@@ -1,34 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, Star } from "lucide-react";
+import { MessageSquare } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { ReportButton } from "@/components/blog/report-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { Pagination } from "@/components/shared/pagination";
 import { apiFetch } from "@/lib/api/client";
+import { Role } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
 import type { HotelReview, HotelReviewsPage } from "@/lib/hotels/booking";
-import { RatingSummary } from "./rating";
-
-/** A 1-5 rating as stars, read out as "4 out of 5". */
-function ReviewStars({ rating }: { rating: number }) {
-  return (
-    <span role="img" aria-label={`${rating} out of 5`} className="inline-flex text-amber-500">
-      {Array.from({ length: 5 }, (_, i) => (
-        <Star key={i} aria-hidden className={`size-3.5 ${i < rating ? "fill-current" : "opacity-30"}`} />
-      ))}
-    </span>
-  );
-}
+import { RatingSummary, Stars } from "./rating";
 
 function ReviewItem({ review }: { review: HotelReview }) {
+  const { user } = useAuth();
+  // GEN-09: travellers report other people's reviews (only USER may report,
+  // so admins and moderators see no button); a guest is sent to login first.
+  const canReport = (!user || user.role === Role.USER) && review.author.id !== user?.id;
   return (
     <li className="grid gap-2 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{review.author.name}</span>
-        <span className="text-sm text-muted-foreground">{formatDate(review.createdAt)}</span>
+        <span className="flex items-center gap-1 text-sm text-muted-foreground">
+          {formatDate(review.createdAt)}
+          {/* Member 8's shared report dialog, unchanged. */}
+          {canReport && <ReportButton type="review" id={review.id} />}
+        </span>
       </div>
-      <ReviewStars rating={review.rating} />
+      <Stars rating={review.rating} />
       {review.hidden && (
         <p className="text-xs text-muted-foreground">Hidden by an admin: only its author and admins can see it.</p>
       )}

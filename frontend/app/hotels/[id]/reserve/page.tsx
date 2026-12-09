@@ -88,9 +88,12 @@ export default async function ReservePage({ params, searchParams }: { params: Pr
   try {
     free = await findFreeRooms(id, checkIn, checkOut, roomIds);
   } catch (err) {
-    // For example dates in the past: the API's message explains it.
+    // For example dates in the past. The reasons are in the API's details
+    // ("checkIn cannot be in the past"), not in its general message
+    // ("Validation failed"), as on the hotel page.
     if (err instanceof ApiError && err.status === 400) {
-      return <Shell back={back} title={hotel.name}><EmptyState icon={BedDouble} title="These dates cannot be booked" description={err.message} action={backLink} /></Shell>;
+      const reasons = err.details.flatMap((d) => d.messages).join(" ") || err.message;
+      return <Shell back={back} title={hotel.name}><EmptyState icon={BedDouble} title="These dates cannot be booked" description={reasons} action={backLink} /></Shell>;
     }
     throw err;
   }

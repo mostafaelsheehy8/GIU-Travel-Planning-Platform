@@ -112,7 +112,7 @@ export default async function HotelPage({ params, searchParams }: { params: Prom
       </header>
 
       {!hotel.isActive && (
-        <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+        <p role="status" className="rounded-md border bg-muted p-3 text-sm">
           This hotel is not taking reservations at the moment.
         </p>
       )}
@@ -146,7 +146,7 @@ export default async function HotelPage({ params, searchParams }: { params: Prom
               <ul className="grid grid-cols-2 gap-1 text-sm sm:grid-cols-3">
                 {hotel.amenities.map((amenity) => (
                   <li key={amenity} className="flex items-center gap-1">
-                    <Check aria-hidden className="size-4 text-emerald-600" /> {amenity}
+                    <Check aria-hidden className="size-4 text-muted-foreground" /> {amenity}
                   </li>
                 ))}
               </ul>

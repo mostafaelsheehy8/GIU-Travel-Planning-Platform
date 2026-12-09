@@ -409,8 +409,35 @@ describe('HotelCancellationsService (HTL-21)', () => {
     it('does not ask for a refund while the reservation is Confirmed', async () => {
       const id = await confirmedStay();
 
-      expect((await holds.getOwned(owner.id, id, NOW)).refund).toBeNull();
+      const details = await holds.getOwned(owner.id, id, NOW);
+
+      expect(details.refund).toBeNull();
+      expect(details.refundAmount).toBeNull();
       expect(refunds.findForBooking).not.toHaveBeenCalled();
+    });
+
+    // The page offers "Retry refund" from this: owed money but no refund yet.
+    it('shows the amount owed when the refund failed, so the page can offer a retry', async () => {
+      const id = await confirmedStay();
+      refunds.issueRefund.mockRejectedValueOnce(new Error('Stripe is down'));
+      await expect(cancellations.cancel(owner.id, id, NOW)).rejects.toThrow();
+      refunds.findForBooking.mockResolvedValueOnce(null);
+
+      const details = await holds.getOwned(owner.id, id, NOW);
+
+      expect(details).toMatchObject({
+        status: 'Cancelled',
+        refund: null,
+        refundAmount: 15000,
+      });
+    });
+
+    it('shows 0 owed for a 0% cancellation, so no retry is offered', async () => {
+      tiers = [];
+      const id = await confirmedStay();
+      await cancellations.cancel(owner.id, id, NOW);
+
+      expect((await holds.getOwned(owner.id, id, NOW)).refundAmount).toBe(0);
     });
   });
 });

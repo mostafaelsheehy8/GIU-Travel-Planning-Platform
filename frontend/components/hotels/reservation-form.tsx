@@ -118,12 +118,17 @@ export function ReservationForm({
 
   const status = error instanceof ApiError ? error.status : null;
   const notVerified = status === 403 && /verif/i.test(errorMessage(error));
+  // Errors that are not about one room (dates, hotel): they have no field on
+  // this form, so the API's own words go in the alert (GEN-02).
+  const stayErrors = Object.entries(fieldErrors)
+    .filter(([field]) => field !== "rooms" && !field.startsWith("rooms."))
+    .flatMap(([, messages]) => messages);
   const roomsPage = `/hotels/${hotelId}?${new URLSearchParams({ checkIn, checkOut })}#rooms`;
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-4">
       {!emailVerified && (
-        <div role="status" className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm sm:flex sm:items-center sm:justify-between">
+        <div role="status" className="grid gap-2 rounded-md border bg-muted p-3 text-sm sm:flex sm:items-center sm:justify-between">
           <span>Verify your email address before booking (ACC-02). Check your inbox for the link.</span>
           <ResendVerificationButton size="sm" />
         </div>
@@ -132,15 +137,17 @@ export function ReservationForm({
       {error !== null && (
         <div className="grid gap-2">
           <FormAlert>
-            {status === 409
-              ? `${errorMessage(error)} Please choose other rooms.`
-              : notVerified
-                ? "Verify your email address before booking."
-                : errorMessage(error)}
+            {stayErrors.length > 0
+              ? `${stayErrors.join(" ")} Please choose new dates.`
+              : status === 409
+                ? `${errorMessage(error)} Please choose other rooms.`
+                : notVerified
+                  ? "Verify your email address before booking."
+                  : errorMessage(error)}
           </FormAlert>
-          {status === 409 && (
+          {(status === 409 || stayErrors.length > 0) && (
             <Link href={roomsPage} className={buttonVariants({ variant: "outline", className: "w-fit" })}>
-              Back to the free rooms
+              {stayErrors.length > 0 ? "Back to the hotel to choose dates" : "Back to the free rooms"}
             </Link>
           )}
           {notVerified && <ResendVerificationButton size="sm" />}
