@@ -43,7 +43,7 @@ export function HoldCountdown({
         expired
           ? "border-destructive/40 bg-destructive/5 text-destructive"
           : urgent
-            ? "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+            ? "border-destructive/40 text-destructive"
             : "bg-muted/50",
         className,
       )}

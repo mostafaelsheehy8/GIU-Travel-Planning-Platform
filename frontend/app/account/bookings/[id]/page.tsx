@@ -116,7 +116,7 @@ function LegCard({
             </p>
           )}
           {pendingChange?.holdExpiresAt && (
-            <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <div className="grid gap-2 rounded-lg border bg-muted p-3 text-sm">
               <p>
                 Your change to another flight is waiting for payment of{" "}
                 <strong>
