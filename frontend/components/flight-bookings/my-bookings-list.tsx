@@ -9,6 +9,7 @@ import type {
   FlightBookingsPage,
 } from "@/lib/flight-bookings/types";
 import {
+  bookingFlights,
   bookingRoute,
   formatFlightMoney,
   formatFlightTime,
@@ -78,6 +79,7 @@ export function MyBookingsList({
           {bookings.data.map((booking) => {
             const outbound = booking.legs[0]?.segments[0];
             const returning = booking.legs[1]?.segments[0];
+            const flights = bookingFlights(booking);
             return (
               <li key={booking._id}>
                 <article className="grid gap-4 rounded-xl border p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
@@ -114,6 +116,7 @@ export function MyBookingsList({
                         ? `Reference ${booking.reference}`
                         : "Reference will be issued after payment"}
                       {" · "}
+                      {flights && `${flights} · `}
                       {booking.passengers.length}{" "}
                       {booking.passengers.length === 1 ? "passenger" : "passengers"}
                     </p>

@@ -7,6 +7,7 @@ import { ChangeFlight } from "@/components/flight-bookings/change-flight";
 import { ChangeSeats } from "@/components/flight-bookings/change-seats";
 import { PendingHold } from "@/components/flight-bookings/pending-hold";
 import { EmptyState } from "@/components/shared/empty-state";
+import { RefundStatus } from "@/components/shared/refund-status";
 import { SuccessMessage } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -115,7 +116,7 @@ function LegCard({
             </p>
           )}
           {pendingChange?.holdExpiresAt && (
-            <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <div className="grid gap-2 rounded-lg border bg-muted p-3 text-sm">
               <p>
                 Your change to another flight is waiting for payment of{" "}
                 <strong>
@@ -325,13 +326,15 @@ export default async function FlightBookingDetailsPage({
         </dl>
       </section>
 
-      {booking.refund && (
-        <section className="grid gap-2 rounded-xl border p-4 sm:p-5">
+      {/* PAY-03 / FLT-26: Member 6's shared refund status. */}
+      {(booking.refund || booking.status === "Cancelled") && (
+        <section className="grid gap-2">
           <h2 className="font-semibold">Refund</h2>
-          <p className="text-sm">
-            {formatFlightMoney(booking.refund.amount, booking.refund.currency)} ·{" "}
-            {booking.refund.status}
-          </p>
+          {booking.refund ? (
+            <RefundStatus refund={booking.refund} />
+          ) : (
+            <p className="text-sm text-muted-foreground">No refund has been issued.</p>
+          )}
         </section>
       )}
 

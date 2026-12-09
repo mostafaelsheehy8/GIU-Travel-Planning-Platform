@@ -2,31 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
+import { formatCountdown, useCountdown } from "@/components/payments/use-countdown";
 import { cn } from "@/lib/utils";
-
-/**
- * Milliseconds left until `until`, updated every second; null before the
- * first browser tick, so the server and the browser render the same HTML.
- * TODO: switch to Member 6's useCountdown (components/payments) once
- * feature/PAY-01-payment-page is merged; it has the same behaviour.
- */
-export function useHoldCountdown(until: string): number | null {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  if (now === null) return null;
-  const end = Date.parse(until);
-  return Number.isNaN(end) ? null : Math.max(0, end - now);
-}
-
-/** 547000 -> "9:07". */
-export function formatHold(ms: number): string {
-  const total = Math.ceil(ms / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-}
 
 /**
  * FLT-22: the 10-minute hold on a Pending Payment booking. Calls `onExpire`
@@ -42,7 +19,14 @@ export function HoldCountdown({
   onExpire?: () => void;
   className?: string;
 }) {
-  const left = useHoldCountdown(until);
+  // Member 6's shared timer. It already counts during the server render, which
+  // would differ from the browser's first render by the time the page took to
+  // arrive (a hydration mismatch), so nothing is shown until the page runs in
+  // the browser. An ended hold is still reported on that first browser render.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const remaining = useCountdown(until);
+  const left = mounted ? remaining : null;
   const expired = left === 0;
   useEffect(() => {
     if (expired) onExpire?.();
@@ -59,13 +43,13 @@ export function HoldCountdown({
         expired
           ? "border-destructive/40 bg-destructive/5 text-destructive"
           : urgent
-            ? "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+            ? "border-destructive/40 text-destructive"
             : "bg-muted/50",
         className,
       )}
     >
       <Clock aria-hidden className="size-4" />
-      {expired ? "Your hold has expired" : <>Seats held for {formatHold(left)}</>}
+      {expired ? "Your hold has expired" : <>Seats held for {formatCountdown(left)}</>}
     </p>
   );
 }
