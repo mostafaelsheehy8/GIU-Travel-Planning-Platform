@@ -3073,3 +3073,32 @@ How the output was used:
   failed refund was not reproduced.
 - I ran typecheck, lint and build.
 ================================================
+Date: 2026-12-10
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01, PAY-03, FLT-27
+
+Prompt:
+Audit item #2: a flight-change refund notification opens a 404. Find where
+the FLIGHT_CHANGE refund creates its REFUND_UPDATED notification and how
+describe.ts builds the link, show the cause, then fix it in my refunds module
+so the link opens a booking that exists, with a test. STOP if the fix needs
+another member's page.
+
+How the output was used:
+- Cause: a change refund is stored under the change id, and notify() sent
+  that id as bookingId, so the link was /account/bookings/<changeId>, which
+  GET /api/flight-bookings/:id cannot find (a change is not a booking).
+- refunds.service.ts notify(): bookingId is now the refund's payment's
+  changeOf, else the payment's own bookingId (the trip's payment anchor, a
+  real flight booking id); the change id is sent as changeId only when it
+  differs. This also covers an expired change payment and the extra parts
+  of a split cancellation. No schema change and no Member 3 file changed.
+- describe.ts: comment that links always use bookingId, never changeId.
+- payments.e2e-spec.ts: two tests (FLIGHT_CHANGE refund, split
+  cancellation); both fail without the fix. API-CONTRACTS.md row added.
+- Limitation: notifications created before this fix keep the change id and
+  still open a 404.
+- I ran the backend build, unit and e2e tests in band, frontend typecheck,
+  lint and build, and a 4-case check of describeNotification links.
+================================================
