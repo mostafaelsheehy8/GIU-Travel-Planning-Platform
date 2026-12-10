@@ -3168,6 +3168,46 @@ How the output was used:
   and the hotel page in the browser.
 ================================================
 Date: 2026-12-10
+Student: Kareem Hany (Member 2)
+Tool: Claude (Cowork)
+Related Requirement: GEN-14, GEN-17 (clean headings on the airline pages, Mostafa's review)
+
+Prompt:
+Mostafa asked to remove the requirement IDs such as "(FLT-06)" from the
+headings in airline/flights/[id]/page.tsx and airline/policies/page.tsx.
+
+How the output was used:
+- Removed "(FLT-04)", "(FLT-05)", "(FLT-06)", "(FLT-08)" and "(FLT-09)"
+  from the six card titles on those two pages. Code comments keep the IDs.
+- I reviewed the diff (only those six lines changed).
+================================================
+Date: 2026-12-10
+Student: Ali Issa (Member 3)
+Tool: Claude Code
+Related Requirement: FLT-28 (bonus), FLT-25, FLT-26 (review fixes)
+
+Prompt:
+Gave Claude Code three review comments on the trip page: changing seats
+on a round trip's return flight fails with "There is no passenger ... in
+this booking", /account/bookings shows a server error to moderators
+instead of the forbidden page, and a cancelled trip still says an
+e-ticket will be available after payment.
+
+How the output was used:
+- Claude Code confirmed each one first: the two legs of a round trip are
+  two bookings with their own passenger ids, so the return leg sent the
+  outbound leg's ids. The leg card now uses leg.passengers for the seat
+  names, the passenger counts and ChangeSeats.
+- /account/bookings and /account/bookings/[id] call requireUser with
+  Role.USER, like Member 5's reservation pages, so other roles get the
+  forbidden page.
+- The e-ticket note now shows only while payment is pending (it showed
+  for Cancelled and Expired trips).
+- I ran frontend typecheck, lint and build, and the browser tests
+  (18/18), including new tests for return-leg seats, the moderator
+  redirect and the cancelled-trip note.
+================================================
+Date: 2026-12-10
 Student: Mostafa Ayman (Member 4)
 Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: HTL-08, HTL-09, HTL-10 (review fixes from Member 1)

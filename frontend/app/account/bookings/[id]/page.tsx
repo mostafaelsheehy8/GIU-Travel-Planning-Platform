@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/errors";
 import { serverFetch } from "@/lib/api/server";
+import { Role } from "@/lib/api/types";
+import { requireUser } from "@/lib/auth/require";
 import type {
   BookingLeg,
   FlightBookingTrip,
@@ -57,9 +59,10 @@ function LegCard({
     flight.status === "Scheduled" &&
     Date.parse(flight.departure.utc) > now &&
     !pendingChange;
-  const names = new Map(booking.passengers.map((p) => [p._id, p.fullName]));
+  // Each leg of a round trip is its own booking with its own passenger ids.
+  const names = new Map(leg.passengers.map((p) => [p._id, p.fullName]));
   const count = (type: string) =>
-    booking.passengers.filter((p) => p.type === type).length;
+    leg.passengers.filter((p) => p.type === type).length;
   return (
     <section className="grid gap-3 rounded-xl border p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -138,7 +141,7 @@ function LegCard({
                 legId={leg._id}
                 flightId={segment.flightId}
                 cabinId={segment.cabinId}
-                passengers={booking.passengers}
+                passengers={leg.passengers}
                 assignments={segment.seatAssignments ?? []}
               />
               <ChangeFlight
@@ -203,6 +206,8 @@ export default async function FlightBookingDetailsPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ confirmed?: string; changed?: string }>;
 }) {
+  // Only travellers have bookings: other roles get the forbidden page, not an error.
+  await requireUser([Role.USER]);
   const [{ id }, query] = await Promise.all([params, searchParams]);
   // FLT-23: the payment page returns here with ?confirmed=1.
   const justPaid = query.confirmed === "1";
@@ -353,7 +358,7 @@ export default async function FlightBookingDetailsPage({
         </section>
       )}
 
-      {!canDownloadTicket && booking.status !== "Pending Payment" && (
+      {booking.status === "Pending Payment" && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Ticket aria-hidden className="size-4" />
           An e-ticket is available after payment is confirmed.

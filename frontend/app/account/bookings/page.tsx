@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { MyBookingsList } from "@/components/flight-bookings/my-bookings-list";
 import { serverFetch } from "@/lib/api/server";
+import { Role } from "@/lib/api/types";
+import { requireUser } from "@/lib/auth/require";
 import type {
   BookingGroup,
   FlightBookingsPage,
@@ -21,6 +23,8 @@ export default async function MyBookingsPage({
 }: {
   searchParams: Promise<{ group?: string; page?: string }>;
 }) {
+  // Only travellers have bookings: other roles get the forbidden page, not an error.
+  await requireUser([Role.USER]);
   const params = await searchParams;
   const group = GROUPS.includes(params.group as BookingGroup)
     ? (params.group as BookingGroup)

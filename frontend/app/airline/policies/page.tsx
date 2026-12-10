@@ -35,7 +35,7 @@ export default async function AirlinePoliciesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Extra bags (FLT-08)</CardTitle>
+              <CardTitle>Extra bags</CardTitle>
               <CardDescription>The price of each extra bag and how many a passenger can buy.</CardDescription>
             </CardHeader>
             <CardContent>
@@ -45,7 +45,7 @@ export default async function AirlinePoliciesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Cancellation tiers (FLT-09)</CardTitle>
+              <CardTitle>Cancellation tiers</CardTitle>
               <CardDescription>How much of the price is refunded when a booking is cancelled.</CardDescription>
             </CardHeader>
             <CardContent>
