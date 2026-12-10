@@ -12,6 +12,11 @@ import { loginHref } from "@/lib/auth/roles";
  *   const requireAuth = useRequireAuth();
  *   <Button onClick={() => requireAuth(() => setBookingOpen(true))}>Book</Button>
  *
+ * When the action opens another page, pass that page as `next`, so the guest
+ * lands there after login instead of having to click again:
+ *
+ *   requireAuth(() => router.push(href), href)
+ *
  * Returns true when the action ran. The backend still refuses guests (401).
  */
 export function useRequireAuth() {
@@ -21,7 +26,7 @@ export function useRequireAuth() {
   const search = useSearchParams();
 
   return useCallback(
-    (action?: () => void): boolean => {
+    (action?: () => void, next?: string): boolean => {
       // Still checking the session: do nothing rather than send a signed-in user to login.
       if (loading) return false;
       if (user) {
@@ -29,7 +34,7 @@ export function useRequireAuth() {
         return true;
       }
       const query = search.toString();
-      router.push(loginHref(query ? `${pathname}?${query}` : pathname));
+      router.push(loginHref(next ?? (query ? `${pathname}?${query}` : pathname)));
       return false;
     },
     [user, loading, router, pathname, search],

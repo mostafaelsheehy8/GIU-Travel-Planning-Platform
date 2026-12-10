@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { buttonVariants } from "@/components/ui/button";
+import { Role } from "@/lib/api/types";
 
 export function UserMenu() {
   const { user, logout } = useAuth();
@@ -31,6 +32,10 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link href="/account/profile" />}>Profile</DropdownMenuItem>
+        {/* BON-02: only travellers have favourites. */}
+        {user.role === Role.USER && (
+          <DropdownMenuItem render={<Link href="/account/favourites" />}>Favourites</DropdownMenuItem>
+        )}
         <DropdownMenuItem render={<Link href="/account/notifications" />}>Notifications</DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/account/password" />}>Change password</DropdownMenuItem>
         <DropdownMenuSeparator />
