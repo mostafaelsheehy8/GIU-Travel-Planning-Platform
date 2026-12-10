@@ -6,7 +6,8 @@ import { useRequireAuth } from "@/hooks/use-require-auth";
 
 /**
  * Opens Member 3's booking page. `/flights/[id]/book` is not a protected
- * area, so a guest is sent to login first and comes back here (ACC-10).
+ * area, so a guest is sent to login first and then lands on the booking
+ * page itself, without a second click (ACC-10).
  * The backend still refuses guests and unbookable flights.
  */
 export function BookButton({
@@ -31,7 +32,7 @@ export function BookButton({
       disabled={disabled}
       aria-label={label}
       className={className}
-      onClick={() => requireAuth(() => router.push(href))}
+      onClick={() => requireAuth(() => router.push(href), href)}
     >
       {children}
     </Button>
