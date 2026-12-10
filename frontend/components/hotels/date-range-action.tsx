@@ -26,12 +26,15 @@ export interface NightRange {
 export function DateRangeAction({
   idPrefix,
   submitLabel,
+  maxNights,
   confirm,
   onSubmit,
 }: {
   /** Makes the input ids unique when several forms are on one page. */
   idPrefix: string;
   submitLabel: string;
+  /** The most nights the API accepts for this action, e.g. 365 for a block (audit #13). */
+  maxNights?: number;
   confirm?: {
     title: string;
     description: (range: NightRange) => React.ReactNode;
@@ -68,9 +71,13 @@ export function DateRangeAction({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // A quick check before the confirmation; the API checks the same rules.
+    const tooLong =
+      maxNights !== undefined && startDate && endDate > startDate && nightCount(startDate, endDate) > maxNights;
     const empty = {
       ...(startDate ? {} : { startDate: ["Choose the first night."] }),
       ...(endDate ? {} : { endDate: ["Choose the check-out day."] }),
+      ...(tooLong ? { endDate: [`At most ${maxNights} nights. Add several for a longer period.`] } : {}),
     };
     setMissing(empty);
     setError(null);
@@ -121,6 +128,7 @@ export function DateRangeAction({
             id={`${idPrefix}-end`}
             type="date"
             min={startDate ? addDays(startDate, 1) : addDays(today, 1)}
+            max={maxNights !== undefined && startDate ? addDays(startDate, maxNights) : undefined}
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
             aria-invalid={!!messages("endDate") || undefined}
@@ -129,6 +137,7 @@ export function DateRangeAction({
           />
           <p id={`${idPrefix}-end-help`} className="text-xs text-muted-foreground">
             Not included: the last night is the day before.
+            {maxNights !== undefined && ` At most ${maxNights} nights.`}
           </p>
           <FieldErrors id={`${idPrefix}-end-error`} messages={messages("endDate")} />
         </div>

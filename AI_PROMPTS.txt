@@ -3125,3 +3125,28 @@ How the output was used:
   without a guest login in a browser and a real failed Stripe refund.
 - I reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-12-10
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-06 (audit #13, maximum length for blocked dates)
+
+Prompt:
+Gave Claude Code the team audit item #13 (maximum length for blocked
+dates) and asked for a bug-fix pull request before the deadline.
+
+How the output was used:
+- Claude Code found the reason for the limit: a block writes one
+  room-night lock per night, so with no maximum one request could write
+  tens of thousands of documents. The workbook sets no maximum, so I
+  chose 365 nights (a longer closure uses several blocks) and to limit
+  blocks only, as the audit item says.
+- Backend: action "block" with more than 365 nights is refused with 400
+  on endDate before any lock is written. Swagger, API-CONTRACTS.md and
+  HOTELS-DESIGN.md updated. 3 e2e tests: exactly 365 accepted, 366
+  refused with nothing locked, removeRange not limited.
+- Frontend: the Block dates form says "At most 365 nights", limits the
+  date picker, and shows the message before the confirmation dialog.
+- I ran the hotels e2e tests (126 passed), backend typecheck and lint,
+  frontend typecheck, lint and build, and tested the form myself before
+  the pull request.
+================================================

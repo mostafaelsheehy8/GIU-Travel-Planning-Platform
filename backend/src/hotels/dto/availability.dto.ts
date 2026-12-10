@@ -199,6 +199,38 @@ const usesDates = (dto: UpdateAvailabilityDto) => dto.action !== 'unblock';
 const isUnblock = (dto: UpdateAvailabilityDto) => dto.action === 'unblock';
 
 /**
+ * HTL-06, audit #13: the longest block, in nights (team decision; the
+ * workbook sets no maximum). A block writes one room-night lock per night,
+ * so without a limit one request could write tens of thousands of documents.
+ * A longer closure is covered by several blocks back to back.
+ */
+export const MAX_BLOCK_NIGHTS = 365;
+
+/** For action "block": endDate is at most MAX_BLOCK_NIGHTS nights after startDate. */
+function IsWithinBlockLimit(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isWithinBlockLimit',
+      validator: {
+        validate: (value, args) => {
+          const { action, startDate } = args?.object as {
+            action?: unknown;
+            startDate?: unknown;
+          };
+          if (action !== 'block') return true;
+          // Malformed dates are reported by the other validators.
+          if (!isCalendarDate(value) || !isCalendarDate(startDate)) return true;
+          return nightCount(startDate, value) <= MAX_BLOCK_NIGHTS;
+        },
+        defaultMessage: () =>
+          `A block can be at most ${MAX_BLOCK_NIGHTS} nights; add several blocks for a longer closure`,
+      },
+    },
+    options,
+  );
+}
+
+/**
  * HTL-05 and HTL-06.
  * - removeRange (startDate, endDate): those nights stop being bookable.
  *   Refused (409) if a Confirmed reservation or an unexpired hold has any.
@@ -216,10 +248,14 @@ export class UpdateAvailabilityDto {
   @IsNotBeforeToday()
   startDate?: string;
 
-  /** removeRange and block: first night NOT included, after startDate. */
+  /**
+   * removeRange and block: first night NOT included, after startDate. For
+   * block, at most 365 nights after startDate (audit #13).
+   */
   @ValidateIf(usesDates)
   @IsCalendarDate()
   @IsAfterStartDate()
+  @IsWithinBlockLimit()
   endDate?: string;
 
   /** unblock: the block's id, from the room's `blocks` list. */
