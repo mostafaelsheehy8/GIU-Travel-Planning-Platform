@@ -105,6 +105,9 @@ export default async function ManageFlightPage({
   ]);
   const created = sp.created === "1";
   const cancelledCount = readCount(sp.cancelled);
+  // After "Finish cancelling bookings". The count is not shown: it can be 0.
+  const retried = sp.retried !== undefined;
+  const isCancelled = flight.status === "Cancelled";
 
   return (
     <div className="grid gap-6">
@@ -136,11 +139,14 @@ export default async function ManageFlightPage({
           Flight {flight.flightNumber} created.{flight.cabins.length === 0 ? " Add a cabin below so it can be booked." : ""}
         </SuccessMessage>
       )}
-      {cancelledCount !== null && flight.status === "Cancelled" && (
+      {cancelledCount !== null && isCancelled && (
         <SuccessMessage>
           Flight cancelled. {cancelledCount} {cancelledCount === 1 ? "booking was" : "bookings were"} cancelled
           with a full refund, and the passengers were notified.
         </SuccessMessage>
+      )}
+      {retried && isCancelled && (
+        <SuccessMessage>Remaining bookings and refunds were processed again.</SuccessMessage>
       )}
       {reason && <ErrorState title="Read only" message={reason} />}
 
@@ -235,6 +241,36 @@ export default async function ManageFlightPage({
             </CardContent>
           </Card>
         </>
+      )}
+
+      {/*
+        FLT-06 retry: the flight is set to Cancelled before its bookings are
+        cancelled and refunded, so a failure there leaves work behind. Always
+        offered on a Cancelled flight, not only when hasBookings() says so,
+        because the seats may already be released. The API only does what is left.
+      */}
+      {isCancelled && (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Finish cancelling bookings (FLT-06)</CardTitle>
+            <CardDescription>
+              Any bookings or refunds that didn&apos;t finish will be completed. Nobody is refunded twice.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CancelFlightButton
+              flightId={flight.id}
+              flightNumber={flight.flightNumber}
+              trigger="Finish cancelling bookings"
+              title={`Finish cancelling flight ${flight.flightNumber}?`}
+              description="Any bookings or refunds that didn't finish will be completed. Nobody is refunded twice."
+              confirmLabel="Finish cancelling"
+              pendingLabel="Processing…"
+              cancelLabel="Not now"
+              resultParam="retried"
+            />
+          </CardContent>
+        </Card>
       )}
     </div>
   );
