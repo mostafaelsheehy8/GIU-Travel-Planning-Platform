@@ -172,7 +172,7 @@ export default async function ManageFlightPage({
       {!reason && (
         <Card>
           <CardHeader>
-            <CardTitle>Times and airports (FLT-05)</CardTitle>
+            <CardTitle>Times and airports</CardTitle>
             <CardDescription>
               Passengers with confirmed bookings are notified when a time changes.
             </CardDescription>
@@ -190,7 +190,7 @@ export default async function ManageFlightPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Cabins (FLT-04)</CardTitle>
+          <CardTitle>Cabins</CardTitle>
           <CardDescription>
             {reason ? "The cabins of this flight." : "Change a cabin's price or seats. Existing bookings keep their price."}
           </CardDescription>
@@ -231,7 +231,7 @@ export default async function ManageFlightPage({
 
           <Card className="border-destructive/40">
             <CardHeader>
-              <CardTitle>Cancel this flight (FLT-06)</CardTitle>
+              <CardTitle>Cancel this flight</CardTitle>
               <CardDescription>
                 Confirmed bookings are cancelled with a full refund and the passengers are notified.
               </CardDescription>
@@ -252,7 +252,7 @@ export default async function ManageFlightPage({
       {isCancelled && (
         <Card size="sm">
           <CardHeader>
-            <CardTitle>Finish cancelling bookings (FLT-06)</CardTitle>
+            <CardTitle>Finish cancelling bookings</CardTitle>
             <CardDescription>
               Any bookings or refunds that didn&apos;t finish will be completed. Nobody is refunded twice.
             </CardDescription>
