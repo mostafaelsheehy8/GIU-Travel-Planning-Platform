@@ -43,7 +43,10 @@ function initialGuests(rooms: FreeRoom[], guests: number): RoomGuests[] {
 function roomProblem(room: FreeRoom, guests: RoomGuests): string | null {
   const count = guests.adults + guests.childAges.length;
   if (count === 0) return "Each room needs at least one guest.";
-  if (count > room.maxOccupancy) return `This room holds at most ${room.maxOccupancy} guests (children count too).`;
+  if (count > room.maxOccupancy) {
+    const guests = room.maxOccupancy === 1 ? "guest" : "guests";
+    return `This room holds at most ${room.maxOccupancy} ${guests} (children count too).`;
+  }
   return null;
 }
 
@@ -129,7 +132,7 @@ export function ReservationForm({
     <form onSubmit={submit} noValidate className="grid gap-4">
       {!emailVerified && (
         <div role="status" className="grid gap-2 rounded-md border bg-muted p-3 text-sm sm:flex sm:items-center sm:justify-between">
-          <span>Verify your email address before booking (ACC-02). Check your inbox for the link.</span>
+          <span>Verify your email address before booking. Check your inbox for the link.</span>
           <ResendVerificationButton size="sm" />
         </div>
       )}
@@ -167,7 +170,8 @@ export function ReservationForm({
                   {room.type} · Room {room.name}
                 </h3>
                 <span className="text-sm text-muted-foreground">
-                  Up to {room.maxOccupancy} guests · {formatMoney(room.totalStayPrice, room.currency)}
+                  Up to {room.maxOccupancy} {room.maxOccupancy === 1 ? "guest" : "guests"} ·{" "}
+                  {formatMoney(room.totalStayPrice, room.currency)}
                 </span>
               </div>
 

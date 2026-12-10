@@ -3151,6 +3151,37 @@ How the output was used:
   the pull request.
 ================================================
 Date: 2026-12-10
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-02 (clear field errors)
+
+Prompt:
+Asked Claude Code to test the whole site as each role, then to fix the
+technical API messages shown in the forms.
+
+How the output was used:
+- lib/api/field-messages.ts rewrites the API's field messages as normal
+  sentences. ApiError calls it once, so every form uses it.
+- Only the wording changes; the backend validation is the same.
+- Claude Code ran 23 checks (field-messages.check.ts), typecheck, lint
+  and build, and checked the register, new flight and new room forms
+  and the hotel page in the browser.
+================================================
+Date: 2026-12-10
+Student: Kareem Hany (Member 2)
+Tool: Claude (Cowork)
+Related Requirement: GEN-14, GEN-17 (clean headings on the airline pages, Mostafa's review)
+
+Prompt:
+Mostafa asked to remove the requirement IDs such as "(FLT-06)" from the
+headings in airline/flights/[id]/page.tsx and airline/policies/page.tsx.
+
+How the output was used:
+- Removed "(FLT-04)", "(FLT-05)", "(FLT-06)", "(FLT-08)" and "(FLT-09)"
+  from the six card titles on those two pages. Code comments keep the IDs.
+- I reviewed the diff (only those six lines changed).
+================================================
+Date: 2026-12-10
 Student: Ali Issa (Member 3)
 Tool: Claude Code
 Related Requirement: FLT-28 (bonus), FLT-25, FLT-26 (review fixes)
