@@ -129,6 +129,11 @@ export interface HotelReservationDetails extends HotelReservation {
   confirmedAt: string | null;
   cancelledAt: string | null;
   refund: ReservationRefund | null;
+  /**
+   * Cancelled only: the refund it is owed, in cents (null before then). Above
+   * 0 with no refund, or a Failed one, means the refund can be retried.
+   */
+  refundAmount: number | null;
   createdAt: string;
 }
 

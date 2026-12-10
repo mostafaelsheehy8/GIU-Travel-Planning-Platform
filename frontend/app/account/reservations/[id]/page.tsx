@@ -6,6 +6,7 @@ import { CancelReservation } from "@/components/hotels/cancel-reservation";
 import { CancellationPolicy } from "@/components/hotels/cancellation-policy";
 import { RefreshButton } from "@/components/hotels/refresh-button";
 import { guestsText, ReservationStatusBadge } from "@/components/hotels/reservation-status";
+import { RetryRefund } from "@/components/hotels/retry-refund";
 import { ReviewSection } from "@/components/hotels/review-form";
 import { SuccessMessage } from "@/components/shared/feedback";
 import { RefundStatus } from "@/components/shared/refund-status";
@@ -16,7 +17,7 @@ import { Role } from "@/lib/api/types";
 import { requireUser } from "@/lib/auth/require";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import type { CancellationQuote, HotelReservationDetails, MyHotelReview } from "@/lib/hotels/booking";
-import { formatDay } from "@/lib/hotels/dates";
+import { formatDay, todayInCairo } from "@/lib/hotels/dates";
 
 export const metadata: Metadata = { title: "Reservation" };
 
@@ -50,12 +51,21 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     throw err;
   }
 
+  // HTL-23: a stay can be reviewed once its check-out date has passed. The
+  // daily job marks it Completed at 00:05 Cairo time; until then it is still
+  // Confirmed, but the API already accepts the review (and completes it).
+  const ended = r.status === "Completed" || (r.status === "Confirmed" && r.checkOut < todayInCairo());
   const [quote, review] = await Promise.all([
     // Only a Confirmed stay before its check-in date can be cancelled (409 otherwise).
-    r.status === "Confirmed" ? optional<CancellationQuote>(`/api/hotel-bookings/${id}/cancellation-quote`, [409]) : null,
-    r.status === "Completed" ? optional<MyHotelReview>(`/api/hotel-bookings/${id}/review`, [404]) : null,
+    r.status === "Confirmed" && !ended
+      ? optional<CancellationQuote>(`/api/hotel-bookings/${id}/cancellation-quote`, [409])
+      : null,
+    ended ? optional<MyHotelReview>(`/api/hotel-bookings/${id}/review`, [404]) : null,
   ]);
   const payHref = `/pay/hotel/${r.id}?returnTo=${encodeURIComponent(`/account/reservations/${r.id}`)}`;
+  // HTL-21: owed money, but the refund is missing or failed, so offer a retry.
+  const canRetryRefund =
+    r.status === "Cancelled" && (r.refundAmount ?? 0) > 0 && (r.refund === null || r.refund.status === "Failed");
 
   return (
     <div className="mx-auto grid max-w-3xl gap-4 py-6">
@@ -77,7 +87,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         </SuccessMessage>
       )}
       {r.status === "Pending Payment" && (
-        <div role="status" className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm sm:flex sm:items-center sm:justify-between">
+        <div role="status" className="grid gap-2 rounded-xl border bg-muted p-4 text-sm sm:flex sm:items-center sm:justify-between">
           <span>
             Your rooms are held until <strong>{r.holdExpiresAt ? formatDateTime(r.holdExpiresAt) : "the hold ends"}</strong>.
             If you have just paid, the confirmation can take a moment.
@@ -93,6 +103,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           <p>Cancelled{r.cancelledAt ? ` on ${formatDateTime(r.cancelledAt)}` : ""}.</p>
           {/* PAY-03: Member 6's shared refund status (Pending, Refunded, Failed). */}
           {r.refund ? <RefundStatus refund={r.refund} /> : <p className="text-muted-foreground">No refund has been issued.</p>}
+          {canRetryRefund && (
+            <>
+              <p>
+                You are owed <strong>{formatMoney(r.refundAmount ?? 0, r.currency)}</strong>, but the refund did not go
+                through.
+              </p>
+              <RetryRefund reservationId={r.id} amount={r.refundAmount ?? 0} currency={r.currency} />
+            </>
+          )}
         </section>
       )}
 
@@ -125,7 +144,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         <p className="text-right text-lg font-semibold">Total {formatMoney(r.totalAmount, r.currency)}</p>
       </section>
 
-      {r.status === "Confirmed" && (
+      {r.status === "Confirmed" && !ended && (
         <>
           <section aria-labelledby="policy-title" className="grid gap-2 rounded-xl border p-4">
             <h2 id="policy-title" className="font-medium">Cancellation policy (as when you booked)</h2>
@@ -139,7 +158,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         </>
       )}
 
-      {r.status === "Completed" && (
+      {ended && (
         <section aria-labelledby="review-title" className="grid gap-3 rounded-xl border p-4">
           <h2 id="review-title" className="font-medium">{review ? "Your review" : "How was your stay?"}</h2>
           {/* Remounts with fresh state after the review is saved or deleted. */}

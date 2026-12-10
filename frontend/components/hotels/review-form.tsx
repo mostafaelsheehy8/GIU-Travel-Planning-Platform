@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Star } from "lucide-react";
 import { toast } from "sonner";
 import { FormAlert } from "@/components/forms/form-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -15,7 +14,7 @@ import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format";
 import { MAX_REVIEW_LENGTH, type MyHotelReview } from "@/lib/hotels/booking";
-import { cn } from "@/lib/utils";
+import { StarIcon, Stars } from "./rating";
 
 /** A 1-5 rating as five radio buttons shown as stars. */
 function RatingInput({ value, onChange, invalid }: { value: number; onChange: (v: number) => void; invalid?: boolean }) {
@@ -29,9 +28,9 @@ function RatingInput({ value, onChange, invalid }: { value: number; onChange: (v
           aria-checked={value === n}
           aria-label={`${n} out of 5`}
           onClick={() => onChange(n)}
-          className="rounded p-0.5 text-amber-500 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Star aria-hidden className={cn("size-6", n <= value ? "fill-current" : "opacity-30")} />
+          <StarIcon filled={n <= value} size="lg" />
         </button>
       ))}
     </div>
@@ -75,15 +74,11 @@ export function ReviewSection({ reservationId, review }: { reservationId: string
   if (review && !editing) {
     return (
       <div className="grid gap-2">
-        <div className="flex gap-1 text-amber-500" role="img" aria-label={`${review.rating} out of 5`}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Star key={n} aria-hidden className={cn("size-5", n <= review.rating ? "fill-current" : "opacity-30")} />
-          ))}
-        </div>
+        <Stars rating={review.rating} size="md" />
         {review.text ? <p className="whitespace-pre-line text-sm">{review.text}</p> : <p className="text-sm text-muted-foreground">No written review.</p>}
         <p className="text-xs text-muted-foreground">Posted {formatDate(review.createdAt)}</p>
         {review.hidden && (
-          <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
+          <p role="status" className="rounded-md border bg-muted p-2 text-sm">
             An admin has hidden this review: only you and admins can see it, and it cannot be edited. You can still delete it.
           </p>
         )}
