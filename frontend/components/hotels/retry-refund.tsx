@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CONFIRM_BODY, ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { apiFetch } from "@/lib/api/client";
 import { formatMoney } from "@/lib/format";
+import type { HotelReservationDetails } from "@/lib/hotels/booking";
 
 /**
  * HTL-21, PAY-03: a Cancelled reservation was owed a refund, but none was
@@ -24,11 +25,24 @@ export function RetryRefund({ reservationId, amount, currency }: { reservationId
       cancelLabel="Not now"
       destructive={false}
       onConfirm={async () => {
+        let result: HotelReservationDetails;
         try {
-          await apiFetch(`/api/hotel-bookings/${reservationId}/cancel`, { method: "POST", json: CONFIRM_BODY });
+          result = await apiFetch<HotelReservationDetails>(`/api/hotel-bookings/${reservationId}/cancel`, {
+            method: "POST",
+            json: CONFIRM_BODY,
+          });
         } finally {
           // Show the refund's new status either way.
           router.refresh();
+        }
+        // The backend only retries a refund Stripe never accepted. One that
+        // Stripe accepted and then failed comes back unchanged, still Failed:
+        // retrying again will not help, so the dialog says so (it stays open
+        // and shows this message, like any API error).
+        if (result.refund?.status === "Failed") {
+          throw new Error(
+            "The refund could not be completed. Please contact support with your booking reference so they can return your money.",
+          );
         }
         toast.success("The refund was requested again.");
       }}

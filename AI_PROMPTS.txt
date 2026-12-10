@@ -3074,6 +3074,58 @@ How the output was used:
 - I ran typecheck, lint and build.
 ================================================
 Date: 2026-12-10
+Student: Ahmed Ouf (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-01, PAY-03, FLT-27
+
+Prompt:
+Audit item #2: a flight-change refund notification opens a 404. Find where
+the FLIGHT_CHANGE refund creates its REFUND_UPDATED notification and how
+describe.ts builds the link, show the cause, then fix it in my refunds module
+so the link opens a booking that exists, with a test. STOP if the fix needs
+another member's page.
+
+How the output was used:
+- Cause: a change refund is stored under the change id, and notify() sent
+  that id as bookingId, so the link was /account/bookings/<changeId>, which
+  GET /api/flight-bookings/:id cannot find (a change is not a booking).
+- refunds.service.ts notify(): bookingId is now the refund's payment's
+  changeOf, else the payment's own bookingId (the trip's payment anchor, a
+  real flight booking id); the change id is sent as changeId only when it
+  differs. This also covers an expired change payment and the extra parts
+  of a split cancellation. No schema change and no Member 3 file changed.
+- describe.ts: comment that links always use bookingId, never changeId.
+- payments.e2e-spec.ts: two tests (FLIGHT_CHANGE refund, split
+  cancellation); both fail without the fix. API-CONTRACTS.md row added.
+- Limitation: notifications created before this fix keep the change id and
+  still open a 404.
+- I ran the backend build, unit and e2e tests in band, frontend typecheck,
+  lint and build, and a 4-case check of describeNotification links.
+================================================
+Date: 2026-12-10
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-10, HTL-16 (audit #17), HTL-21, PAY-03 (audit #12 follow-up)
+
+Prompt:
+After Member 1 merged the optional `next` in useRequireAuth and reviewed
+my audit PR, asked Claude Code to make the two changes he asked for: the
+reserve link for #17 and a clear message when a retried refund is still
+Failed.
+
+How the output was used:
+- free-rooms.tsx builds the reserve URL once and calls
+  requireAuth(() => router.push(href), href), so a guest who clicks
+  Reserve logs in and comes back to the reserve page with the same rooms.
+- retry-refund.tsx reads the reservation the cancel call returns. The
+  backend only retries a refund Stripe never accepted; if the refund is
+  still Failed, the dialog stays open with "contact support" instead of
+  the success message.
+- Typecheck, lint and build clean. Neither change could be run live
+  without a guest login in a browser and a real failed Stripe refund.
+- I reviewed the changes and made the commit myself.
+================================================
+Date: 2026-12-10
 Student: Mostafa Ayman (Member 4)
 Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: HTL-06 (audit #13, maximum length for blocked dates)
