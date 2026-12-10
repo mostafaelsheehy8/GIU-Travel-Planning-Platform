@@ -13,7 +13,7 @@ export function FormAlert({
       className={
         tone === "error"
           ? "rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-          : "rounded-md border border-emerald-600/30 bg-emerald-600/10 p-3 text-sm text-emerald-800 dark:text-emerald-300"
+          : "rounded-md border bg-muted p-3 text-sm text-foreground"
       }
     >
       {children}

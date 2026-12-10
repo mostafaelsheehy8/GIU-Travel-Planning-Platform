@@ -33,7 +33,7 @@ The browser only calls this Next.js server. `next.config.ts` forwards `/api/*` a
 ## Protecting pages
 
 - Areas `/account`, `/admin`, `/airline` and `/hotel-manage` already have a layout with `requireUser(...)`: a guest goes to login and returns afterwards (ACC-10), a temporary password must be changed first (ACC-07a, ACC-13), a wrong role sees `/forbidden`. Add your pages inside them and you get this for free.
-- On public pages, gate actions with `useRequireAuth()`: `requireAuth(() => openBookingForm())` sends a guest to login and back.
+- On public pages, gate actions with `useRequireAuth()`: `requireAuth(() => openBookingForm())` sends a guest to login and back. If the action opens another page, pass it too, so the guest lands there: `requireAuth(() => router.push(href), href)`.
 - This only shapes the UI. The backend authorizes every request.
 
 ## Where your pages go

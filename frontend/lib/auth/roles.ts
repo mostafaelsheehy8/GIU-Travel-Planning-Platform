@@ -42,10 +42,14 @@ export function homeFor(role: Role): string {
 
 /**
  * ACC-10: only same-site paths are followed after login, so `?next=` cannot
- * send someone to another website.
+ * send someone to another website. Browsers read a backslash as "/" and drop
+ * tabs and newlines, so those are refused, and so is a path that resolves to
+ * "//host" ("/.//host"). Checked by roles.check.ts.
  */
 export function safeNext(next: string | null | undefined): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//")) return null;
+  if (/[\\\x00-\x1f]/.test(next)) return null;
+  if (new URL(next, "http://localhost").pathname.startsWith("//")) return null;
   if (next.startsWith("/login") || next.startsWith("/auth/refresh")) return null;
   return next;
 }

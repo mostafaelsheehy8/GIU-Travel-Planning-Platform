@@ -3003,3 +3003,28 @@ How the output was used:
   lint and build clean; every fix checked live on the test database.
 - I reviewed the changes and made the commit myself.
 ================================================
+Date: 2026-12-10
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-06, ACC-10, BON-02, GEN-05, GEN-14, GEN-17
+
+Prompt:
+Fix the Member 1 items of the 9 December audit: the open redirect through
+?next= (#15), live sessions sent to login after 15 minutes (#16), guests
+returned to the page instead of the action (#17), the missing Favourites
+link (#14), the second pager (#32) and raw colours (#33).
+
+How the output was used:
+- lib/auth/roles.ts: safeNext refuses backslashes, control characters and
+  paths that resolve to "//host"; lib/auth/roles.check.ts covers 16 cases.
+- lib/auth/require.ts: requireUser goes through /auth/refresh before login.
+- hooks/use-require-auth.ts: an optional `next` page. The Book and Reserve
+  buttons belong to Members 2 and 5, who pass it themselves.
+- The user menu links to Favourites for travellers, components/admin/pager
+  wraps the shared Pagination, and form-alert and verify-email-banner use
+  theme tokens.
+- I ran typecheck, lint, build and the 16 checks, and tested in the
+  browser with a 45-second access token: Book and /blog/new continue the
+  session, a guest goes to login, and ?next=/%5Cexample.com stays on the
+  site. The optional `next` has no caller yet, so it was not tested there.
+================================================
