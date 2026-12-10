@@ -80,7 +80,7 @@ export function HotelPolicyForm({ hotelId, policy }: { hotelId: string; policy: 
       <FormAlert>{error ? errorMessage(error) : null}</FormAlert>
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 text-base font-medium">Check-in and check-out (HTL-09)</legend>
+        <legend className="mb-3 text-base font-medium">Check-in and check-out</legend>
         <div className="grid gap-2">
           <Label htmlFor="checkInTime">Check-in from</Label>
           <Input
@@ -111,7 +111,7 @@ export function HotelPolicyForm({ hotelId, policy }: { hotelId: string; policy: 
       </fieldset>
 
       <fieldset className="grid gap-3">
-        <legend className="mb-1 text-base font-medium">Cancellation tiers (HTL-10)</legend>
+        <legend className="mb-1 text-base font-medium">Cancellation tiers</legend>
         <p className="text-sm text-muted-foreground">
           A guest who cancels gets the refund of the tier with the highest number of days that is not more
           than the days left before check-in. If no tier applies, there is no refund. Each number of days
