@@ -68,17 +68,17 @@ export function FreeRooms({
   const currency = chosen[0]?.currency ?? "USD";
   const canBook = !user || user.role === Role.USER;
 
-  const reserve = () =>
-    requireAuth(() =>
-      router.push(
-        `/hotels/${hotelId}/reserve?${stayQuery({
-          checkIn: initial.checkIn,
-          checkOut: initial.checkOut,
-          guests: guests ? String(guests) : undefined,
-          roomIds: chosen.map((r) => r.id),
-        })}`,
-      ),
-    );
+  const reserve = () => {
+    const href = `/hotels/${hotelId}/reserve?${stayQuery({
+      checkIn: initial.checkIn,
+      checkOut: initial.checkOut,
+      guests: guests ? String(guests) : undefined,
+      roomIds: chosen.map((r) => r.id),
+    })}`;
+    // ACC-10: a guest logs in and comes back to the reserve page with the
+    // same rooms, not to this hotel page (Member 1's useRequireAuth `next`).
+    requireAuth(() => router.push(href), href);
+  };
 
   if (initial.total === 0) {
     return (

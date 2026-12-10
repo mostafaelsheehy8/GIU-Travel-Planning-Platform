@@ -3073,3 +3073,26 @@ How the output was used:
   failed refund was not reproduced.
 - I ran typecheck, lint and build.
 ================================================
+Date: 2026-12-10
+Student: Mohamed Nazmy (Member 5)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-10, HTL-16 (audit #17), HTL-21, PAY-03 (audit #12 follow-up)
+
+Prompt:
+After Member 1 merged the optional `next` in useRequireAuth and reviewed
+my audit PR, asked Claude Code to make the two changes he asked for: the
+reserve link for #17 and a clear message when a retried refund is still
+Failed.
+
+How the output was used:
+- free-rooms.tsx builds the reserve URL once and calls
+  requireAuth(() => router.push(href), href), so a guest who clicks
+  Reserve logs in and comes back to the reserve page with the same rooms.
+- retry-refund.tsx reads the reservation the cancel call returns. The
+  backend only retries a refund Stripe never accepted; if the refund is
+  still Failed, the dialog stays open with "contact support" instead of
+  the success message.
+- Typecheck, lint and build clean. Neither change could be run live
+  without a guest login in a browser and a real failed Stripe refund.
+- I reviewed the changes and made the commit myself.
+================================================
