@@ -3228,3 +3228,24 @@ How the output was used:
 - I ran typecheck, lint and build, and checked both pages on a phone
   width myself before the pull request.
 ================================================
+Date: 2026-12-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-18, ACC-09 (audit item #25: public budget currency)
+
+Prompt:
+The audit found that the public itinerary's budget always opens in USD,
+even for a signed-in viewer who chose a preferred currency. Asked Claude
+Code to open it in that currency without changing the page's ISR
+rendering.
+
+How the output was used:
+- public-budget.tsx: once sign-in has loaded, a viewer with a preferred
+  currency gets the budget converted to it once, through the same call
+  the "Show in" picker uses. Skipped when there are no costs, when it is
+  already that currency, or when the viewer already picked one. Guests
+  still see USD and the cached page is the same for everyone.
+- I tested it in the browser as a guest (USD), as a viewer with EUR
+  preferred (opens in EUR) and by picking GBP by hand, and ran
+  typecheck, lint and build.
+================================================
