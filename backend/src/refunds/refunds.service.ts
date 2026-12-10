@@ -259,11 +259,28 @@ export class RefundsService implements Refunds {
     await this.notify(refund);
   }
 
-  private notify(refund: RefundDocument): Promise<void> {
-    return this.notifier.notify([refund.userId.toString()], 'REFUND_UPDATED', {
+  /**
+   * GEN-01: `bookingId` is the booking the user can open. A refund recorded
+   * under a change id (FLT-27: a cheaper flight, an expired change payment,
+   * or an extra part of a split cancellation) names the trip through its
+   * payment: a change payment's `changeOf`, else the payment's own booking.
+   * The change id is sent as `changeId`, only when it differs.
+   */
+  private async notify(refund: RefundDocument): Promise<void> {
+    const recordId = refund.bookingId.toString();
+    const payment = await this.payments
+      .findById(refund.paymentId, { bookingId: 1, changeOf: 1 })
+      .lean();
+    const bookingId = (
+      payment?.changeOf ??
+      payment?.bookingId ??
+      recordId
+    ).toString();
+    await this.notifier.notify([refund.userId.toString()], 'REFUND_UPDATED', {
       refundId: refund.id,
       bookingType: refund.bookingType,
-      bookingId: refund.bookingId.toString(),
+      bookingId,
+      ...(bookingId !== recordId && { changeId: recordId }),
       amount: refund.amount,
       currency: refund.currency,
       status: refund.status,

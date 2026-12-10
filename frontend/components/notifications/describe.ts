@@ -16,6 +16,9 @@ const num = (v: unknown): number | undefined => (typeof v === "number" && Number
  * The booking page for a notification: hotel reservations are Member 5's
  * /account/reservations/:id, flight bookings Member 3's /account/bookings/:id
  * (README route map). Ids are checked so a bad payload cannot build a link.
+ * Always `bookingId`, never `changeId`: a FLT-27 change is not a booking of
+ * its own, so /account/bookings/<changeId> would 404. The refunds module
+ * sends the trip's booking id as `bookingId` and the change id separately.
  */
 function bookingHref(data: Record<string, unknown>): string | undefined {
   const type = str(data.bookingType);

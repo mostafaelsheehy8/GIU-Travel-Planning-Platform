@@ -1283,6 +1283,53 @@ describe('Payments and policies (e2e)', () => {
       ).resolves.toMatchObject({ amount: 22_000 });
     });
 
+    it('notifies a change refund with the trip booking id, not the change id (GEN-01)', async () => {
+      const { user, bookingId } = await bookingWithChange();
+      const cheaperChange = new Types.ObjectId().toString();
+
+      await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        changeId: cheaperChange,
+        amount: 3_000,
+        reason: 'FLIGHT_CHANGE',
+      });
+
+      // The link is built from bookingId, so it must open the real booking.
+      const [sent] = await notificationsOf(user.id, 'REFUND_UPDATED');
+      expect(sent.data).toMatchObject({
+        bookingType: 'flight',
+        bookingId,
+        changeId: cheaperChange,
+        amount: 3_000,
+      });
+      expect(sent.data.bookingId).not.toBe(cheaperChange);
+    });
+
+    it('notifies a split cancellation part with the trip booking id (GEN-01)', async () => {
+      const { user, bookingId, changeId } = await bookingWithChange();
+      const res = await payChange(user.cookie, bookingId, changeId).expect(201);
+      const changePayment = await ctx.connection
+        .collection('payments')
+        .findOne({ _id: new Types.ObjectId(res.body.id) });
+      flights.confirmChangePaid.mockResolvedValue('confirmed');
+      await sendEvent('payment_intent.succeeded', {
+        id: changePayment!.stripePaymentIntentId,
+      }).expect(200);
+
+      await refunds().issueRefund({
+        bookingType: 'flight',
+        bookingId,
+        amount: 30_000,
+        reason: 'PROVIDER_CANCELLATION',
+      });
+
+      const sent = await notificationsOf(user.id, 'REFUND_UPDATED');
+      expect(sent.map((n) => n.data.bookingId)).toEqual([bookingId, bookingId]);
+      // Only the part recorded under the change id carries changeId.
+      expect(sent.map((n) => n.data.changeId)).toEqual([undefined, changeId]);
+    });
+
     describe('GET /api/bookings/flight/:id/payment?changeId= (resume a change)', () => {
       const changePaymentOf = (
         cookie: string,
