@@ -532,13 +532,13 @@ export class HotelsController {
     summary:
       'Remove bookable dates, block dates or remove a block (HTL-05, HTL-06)',
     description:
-      'action "removeRange" with startDate and endDate: those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block" with startDate and endDate: those nights cannot be booked; refused if a Confirmed reservation, an unexpired hold or another block has any of them. action "unblock" with blockId: removes that block. Dates are nights [startDate, endDate), not starting in the past.',
+      'action "removeRange" with startDate and endDate: those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block" with startDate and endDate: those nights cannot be booked; at most 365 nights per block; refused if a Confirmed reservation, an unexpired hold or another block has any of them. action "unblock" with blockId: removes that block. Dates are nights [startDate, endDate), not starting in the past.',
   })
   @ApiParam({ name: 'id', description: 'Hotel id' })
   @ApiParam({ name: 'roomId', description: 'Room id' })
   @ApiOkResponse({ type: RoomResponseDto })
   @ApiErrors({
-    400: 'Invalid id or action, a date not in YYYY-MM-DD, a start in the past, or endDate not after startDate',
+    400: 'Invalid id or action, a date not in YYYY-MM-DD, a start in the past, endDate not after startDate, or a block longer than 365 nights',
     401: NOT_LOGGED_IN,
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found, the room is not in this hotel, or the block is not in this room',

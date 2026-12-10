@@ -11,6 +11,9 @@ import { addDays, formatDay, nightCount, todayInCairo } from "@/lib/hotels/dates
 import type { DateRange, Room } from "@/lib/hotels/types";
 import { DateRangeAction, type NightRange } from "./date-range-action";
 
+/** The longest block the API accepts (backend MAX_BLOCK_NIGHTS, audit #13). */
+const MAX_BLOCK_NIGHTS = 365;
+
 const describe = ({ startDate, endDate }: NightRange) => {
   const nights = nightCount(startDate, endDate);
   return `${formatDay(startDate)} to ${formatDay(addDays(endDate, -1))} (${nights} night${nights === 1 ? "" : "s"})`;
@@ -162,6 +165,7 @@ export function RoomAvailability({ hotelId, room }: { hotelId: string; room: Roo
           <DateRangeAction
             idPrefix="block"
             submitLabel="Block dates"
+            maxNights={MAX_BLOCK_NIGHTS}
             confirm={{
               title: "Block these dates?",
               description: (range) =>

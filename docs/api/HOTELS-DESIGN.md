@@ -196,6 +196,7 @@ The photo routes, `GET /hotels/:id/rooms` and `GET /hotels/:id/rooms/:roomId` ar
   - Unblocking (`action: 'unblock'` with `blockId`) and reactivating (`isActive: true`) are allowed (section 9) and need no reservation check: they only make nights or a room bookable again.
   - A block may cover nights outside the bookable ranges.
   - Two blocks cannot share a night: the second one's locks fail (409).
+  - A block is at most 365 nights (400 on `endDate`, before any lock is written). A block writes one lock per night, so this bounds one request; a longer closure uses several blocks. Team decision, audit #13 (2026-12-10); the workbook sets no maximum.
 - **HTL-04 and HTL-05 details:**
   - Ranges in `removeRange` cannot start in the past, the same as new ranges and blocks.
   - `removeRange` locks only the nights that were bookable. If none of the nights were bookable, nothing changes (200).

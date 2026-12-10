@@ -642,6 +642,7 @@ The photo routes use Member 6's upload service (field `images`, at most 5 per ho
 |---|---|---|
 | Removing bookable nights is refused over a Confirmed reservation or an unexpired hold. HTL-05 only names Confirmed; this matches HTL-06. | Members 4, 5 | |
 | Unblocking dates and reactivating rooms are allowed. | Member 4 | |
+| A block is at most 365 nights (400 on `endDate`); a longer closure uses several blocks. Each blocked night writes one room-night lock, so this bounds one request. Audit #13; the workbook sets no maximum. | Member 4 | |
 | Deactivating a room checks reservations from today on, with no end date. | Member 4 | Member 5 |
 | New bookable ranges, blocks and removals cannot start before today. | Member 4 | |
 | HTL-08 shows at most 92 nights per request (400 above that). Besides Available, Booked and Blocked, it shows `Not bookable`, and `Booked` with `reservationStatus: 'Pending Payment'` and `reference: null` for an unexpired hold. | Members 4, 5 | |

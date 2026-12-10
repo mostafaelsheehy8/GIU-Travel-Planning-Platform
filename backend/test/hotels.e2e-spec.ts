@@ -999,6 +999,49 @@ describe('Hotels (HTL-01, ACC-15 provider methods)', () => {
         expect(res.body.message).toContain('already blocked');
       });
 
+      it('accepts a block of exactly 365 nights (audit #13)', async () => {
+        const r = await newRoom();
+
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(5 + 365),
+        }).expect(200);
+
+        expect(res.body.blocks).toHaveLength(1);
+      });
+
+      it('rejects a block longer than 365 nights on endDate, and locks nothing (audit #13)', async () => {
+        const r = await newRoom();
+
+        const res = await changeRange(r, {
+          action: 'block',
+          startDate: day(5),
+          endDate: day(5 + 366),
+        }).expect(400);
+
+        expect(res.body.details).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              field: 'endDate',
+              messages: [expect.stringContaining('at most 365 nights')],
+            }),
+          ]),
+        );
+        expect(inventory().lockNights).not.toHaveBeenCalled();
+        expect(inventory().lockedNights(r.roomId)).toEqual([]);
+      });
+
+      it('does not limit removeRange (the limit is for blocks only)', async () => {
+        const r = await newRoom();
+
+        await changeRange(r, {
+          action: 'removeRange',
+          startDate: day(5),
+          endDate: day(5 + 366),
+        }).expect(200);
+      });
+
       it('returns 501 while reservation checks are not integrated (Member 5)', async () => {
         const r = await newRoom();
         inventory().lockNights.mockImplementationOnce(notIntegrated);
