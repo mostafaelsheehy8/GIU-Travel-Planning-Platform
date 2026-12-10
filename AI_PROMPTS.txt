@@ -3167,3 +3167,24 @@ How the output was used:
   and build, and checked the register, new flight and new room forms
   and the hotel page in the browser.
 ================================================
+Date: 2026-12-10
+Student: Mostafa Ayman (Member 4)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-08, HTL-09, HTL-10 (review fixes from Member 1)
+
+Prompt:
+Mostafa Elsheehy reported that the Availability page scrolls sideways on
+a phone (fix: add relative to the grid's scroll box) and asked to remove
+"(HTL-09)" and "(HTL-10)" from the policy headings. Asked Claude Code to
+make both changes.
+
+How the output was used:
+- room-status-grid.tsx: the grid's scroll box is now relative. Each
+  cell's screen-reader text is absolutely positioned; without a
+  positioned ancestor it escaped the scroll box and widened the page.
+- hotel-policy-form.tsx: the headings are "Check-in and check-out" and
+  "Cancellation tiers". Requirement IDs stay in code comments only. No
+  other visible requirement IDs on my pages.
+- I ran typecheck, lint and build, and checked both pages on a phone
+  width myself before the pull request.
+================================================

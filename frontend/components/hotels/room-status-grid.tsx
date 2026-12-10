@@ -47,7 +47,9 @@ export function StatusLegend() {
  */
 export function RoomStatusGrid({ rooms, nights }: { rooms: RoomStatusRow[]; nights: string[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    // relative: the cells' sr-only text is absolutely positioned; without a
+    // positioned ancestor it escapes this scroll box and widens the page on phones.
+    <div className="relative overflow-x-auto rounded-xl border">
       <table className="border-collapse text-xs">
         <caption className="sr-only">Status of each room for each night</caption>
         <thead>
