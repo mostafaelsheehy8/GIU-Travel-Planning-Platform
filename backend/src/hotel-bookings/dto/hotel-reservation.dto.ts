@@ -150,6 +150,17 @@ export class HotelReservationDto {
   })
   refund!: RefundDto | null;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'For a Cancelled reservation: the refund it is owed, in USD cents, from ' +
+      'the tier that applied when it was cancelled (HTL-21). Null until ' +
+      'cancelled. When this is above 0 and refund is null or Failed, calling ' +
+      'cancel again retries the refund.',
+  })
+  refundAmount!: number | null;
+
   @ApiProperty()
   createdAt!: Date;
 }
@@ -279,6 +290,7 @@ export function toHotelReservationDto(
     confirmedAt: doc.confirmedAt ?? null,
     cancelledAt: doc.cancelledAt ?? null,
     refund: toRefundDto(refund),
+    refundAmount: doc.refundAmount ?? null,
     createdAt: doc.createdAt,
   };
 }
