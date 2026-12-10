@@ -3228,3 +3228,26 @@ How the output was used:
 - I ran typecheck, lint and build, and checked both pages on a phone
   width myself before the pull request.
 ================================================
+Date: 2026-12-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-10 (audit item #10: hidden itinerary view)
+
+Prompt:
+The audit found that an itinerary hidden by an admin answers 404 on
+/itineraries/[id] even for its author and admins, although the backend
+lets them read it. Asked Claude Code to make the page show it to them
+without changing the page's ISR rendering.
+
+How the output was used:
+- public-itinerary-view.tsx: the read-only view moved out of the page
+  so the page and the fallback share it. A hidden itinerary shows a
+  "Hidden by an admin" badge.
+- hidden-itinerary-fallback.tsx: when the cached (public) fetch finds
+  nothing, this Client Component asks the API again with the viewer's
+  cookies. The author and admins see the itinerary; anyone else sees
+  "Itinerary not found". The page stays ISR and never reads cookies.
+- page.tsx: an id that is not a valid ObjectId still answers a real 404.
+- I tested it in the browser as admin, author and guest, and ran
+  typecheck, lint and build.
+================================================

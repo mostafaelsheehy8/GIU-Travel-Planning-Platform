@@ -1,13 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { AuthorLink } from "@/components/blog/post-card";
-import { FavouriteButton } from "@/components/favourites/favourite-button";
-import { PublicBudget } from "@/components/itineraries/public-budget";
-import { PublicDays } from "@/components/itineraries/public-days";
-import { PublicItineraryActions } from "@/components/itineraries/public-itinerary-actions";
+import { HiddenItineraryFallback } from "@/components/itineraries/hidden-itinerary-fallback";
+import { PublicItineraryView } from "@/components/itineraries/public-itinerary-view";
 import { publicFetch } from "@/lib/api/public";
-import { dayCountLabel, formatCalendarDate } from "@/lib/itineraries/format";
+import { dayCountLabel } from "@/lib/itineraries/format";
 import type { City, PublicItineraryDetail } from "@/lib/itineraries/types";
 
 /**
@@ -17,7 +13,8 @@ import type { City, PublicItineraryDetail } from "@/lib/itineraries/types";
  * deleting it refreshes it at once (ITN-20, lib/itineraries/revalidate.ts).
  * It sends no cookies (publicFetch), so its budget is in the guest default,
  * USD; anything that depends on the visitor (Clone or Edit, another
- * currency) is a Client Component.
+ * currency) is a Client Component. A hidden itinerary is not in the cache;
+ * HiddenItineraryFallback shows it to its author and admins (GEN-10).
  */
 export const revalidate = 60;
 
@@ -27,6 +24,8 @@ export async function generateStaticParams() {
 }
 
 type Props = { params: Promise<{ id: string }> };
+
+const ITINERARY_ID = /^[a-f0-9]{24}$/i;
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
 
@@ -38,7 +37,7 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
  * the page stays the same for every visitor.
  */
 async function load(id: string): Promise<PublicItineraryDetail | null> {
-  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+  if (!ITINERARY_ID.test(id)) return null;
   const res = await fetch(`${BACKEND_URL}/api/itineraries/public/${id}`, {
     headers: { Accept: "application/json" },
     next: { revalidate },
@@ -50,7 +49,8 @@ async function load(id: string): Promise<PublicItineraryDetail | null> {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const itinerary = await load((await params).id);
-  if (!itinerary) return { title: "Itinerary not found" };
+  // A hidden one is shown to its author and admins by the client fallback.
+  if (!itinerary) return { title: "Itinerary" };
   const description = `${dayCountLabel(itinerary.dayCount)} in ${itinerary.countries.map((c) => c.name).join(", ")}, by ${itinerary.author.name}.`;
   return {
     title: itinerary.title,
@@ -61,65 +61,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PublicItineraryPage({ params }: Props) {
   const { id } = await params;
+  if (!ITINERARY_ID.test(id)) notFound();
   const [itinerary, cityList] = await Promise.all([
     load(id),
     // Reference data rarely changes, so it is cached for an hour.
     publicFetch<City[]>("/api/cities", 3600),
   ]);
-  if (!itinerary) notFound();
-  const cities = cityList ?? [];
-
-  return (
-    <article className="mx-auto grid max-w-3xl gap-8">
-      <header className="grid gap-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight break-words">
-            {itinerary.title}
-          </h1>
-          {/* useRequireAuth reads the URL, which needs a Suspense boundary on a cached page. */}
-          <Suspense fallback={null}>
-            <div className="flex items-center gap-2">
-              {/* BON-02 (Member 4): save it to My favourites; checks the visitor in the browser. */}
-              <FavouriteButton type="itineraries" id={itinerary.id} />
-              <PublicItineraryActions
-                itineraryId={itinerary.id}
-                authorId={itinerary.author.id}
-              />
-            </div>
-          </Suspense>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          By <AuthorLink author={itinerary.author} />
-          {itinerary.clonedFrom && (
-            <> · based on an itinerary by {itinerary.clonedFrom.author.name}</>
-          )}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {itinerary.countries.map((c) => c.name).join(", ")}
-          {" · "}
-          {itinerary.endDate
-            ? `${formatCalendarDate(itinerary.startDate)} – ${formatCalendarDate(itinerary.endDate)}`
-            : `Starts ${formatCalendarDate(itinerary.startDate)}`}
-          {" · "}
-          {dayCountLabel(itinerary.dayCount)}
-        </p>
-      </header>
-
-      <section aria-labelledby="public-days-heading" className="grid gap-4">
-        <h2
-          id="public-days-heading"
-          className="text-lg font-semibold tracking-tight"
-        >
-          Days
-        </h2>
-        <PublicDays itinerary={itinerary} cities={cities} />
-      </section>
-
-      <PublicBudget
-        itineraryId={itinerary.id}
-        initial={itinerary.budget}
-        cities={cities}
-      />
-    </article>
-  );
+  // Not public: a hidden one may still be readable by its author or an admin (GEN-10).
+  if (!itinerary) return <HiddenItineraryFallback id={id} />;
+  return <PublicItineraryView itinerary={itinerary} cities={cityList ?? []} />;
 }
