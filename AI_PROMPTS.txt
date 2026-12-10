@@ -3150,3 +3150,20 @@ How the output was used:
   frontend typecheck, lint and build, and tested the form myself before
   the pull request.
 ================================================
+Date: 2026-12-10
+Student: Mostafa Elsheehy (Member 1)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-02 (clear field errors)
+
+Prompt:
+Asked Claude Code to test the whole site as each role, then to fix the
+technical API messages shown in the forms.
+
+How the output was used:
+- lib/api/field-messages.ts rewrites the API's field messages as normal
+  sentences. ApiError calls it once, so every form uses it.
+- Only the wording changes; the backend validation is the same.
+- Claude Code ran 23 checks (field-messages.check.ts), typecheck, lint
+  and build, and checked the register, new flight and new room forms
+  and the hotel page in the browser.
+================================================

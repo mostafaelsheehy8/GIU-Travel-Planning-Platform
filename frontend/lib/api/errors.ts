@@ -1,3 +1,4 @@
+import { friendlyMessages } from "./field-messages";
 import type { ErrorBody, FieldErrorDetail } from "./types";
 
 /**
@@ -12,7 +13,8 @@ export class ApiError extends Error {
     super(body?.message ?? `Request failed (${status})`);
     this.name = "ApiError";
     this.status = status;
-    this.details = body?.details ?? [];
+    // Worded for users here, once, so every form shows the same sentences (GEN-02).
+    this.details = (body?.details ?? []).map((d) => ({ ...d, messages: friendlyMessages(d.field, d.messages) }));
   }
 
   get fieldErrors(): Record<string, string[]> {
