@@ -3028,3 +3028,48 @@ How the output was used:
   session, a guest goes to login, and ?next=/%5Cexample.com stays on the
   site. The optional `next` has no caller yet, so it was not tested there.
 ================================================
+Date: 2026-12-10
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-10 (audit #17, guest returned to the flight page instead of the booking page)
+
+Prompt:
+In components/flights/book-button.tsx, wrap the Book click with
+requireAuth(() => router.push(href), href), importing requireAuth from
+Mostafa's merged fix/ACC-audit-items PR. Change only book-button.tsx.
+Don't commit or push.
+
+How the output was used:
+- book-button.tsx passes href as the optional `next` argument of
+  useRequireAuth, so a guest lands on the booking page after login.
+- Tested in the browser on my local database: as a guest I clicked Book
+  on flight TS101, the login URL had next=/flights/.../book, and after
+  login the app went to the booking page (my moderator account was then
+  shown "You can't open this page", as expected for a non-traveller).
+- I ran typecheck, lint and build.
+================================================
+Date: 2026-12-10
+Student: Kareem Hany (Member 2)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-06 (audit #11, retry a cancellation that stopped halfway)
+
+Prompt:
+On app/airline/flights/[id]/page.tsx, always show a "Finish cancelling
+bookings" card for a Cancelled flight (no hasBookings() check). Reuse
+CancelFlightButton with optional text props (current texts as defaults)
+so it calls the same POST /api/flights/:id/cancel with { confirm: true },
+and show a neutral success message that never shows "0 bookings
+cancelled". Frontend only, no shared files. Don't commit or push.
+
+How the output was used:
+- cancel-flight-button.tsx: optional trigger, title, description,
+  confirmLabel, pendingLabel, cancelLabel and resultParam props; the
+  existing "Cancel this flight" card is unchanged.
+- page.tsx: the retry card on every cancelled flight, and the message
+  "Remaining bookings and refunds were processed again." after ?retried=.
+- Tested in the browser on my local database: on cancelled flight TS100
+  the card showed, the confirm dialog opened, the retry called the cancel
+  endpoint successfully and showed the "processed again" message. A real
+  failed refund was not reproduced.
+- I ran typecheck, lint and build.
+================================================
