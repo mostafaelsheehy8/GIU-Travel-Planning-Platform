@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Route } from "lucide-react";
 import { notFound } from "next/navigation";
 import { AuthorLink, TagList } from "@/components/blog/post-card";
+import { LinkCard } from "@/components/layout/link-card";
 import { formatDate } from "@/lib/format";
 import { publicFetch } from "@/lib/blog/public";
 import type { PostDetail } from "@/lib/blog/types";
@@ -63,6 +65,16 @@ export default async function PostPage({ params }: Props) {
       )}
 
       <div className="whitespace-pre-wrap leading-relaxed">{post.body}</div>
+
+      {/* BLG-13: the attached public itinerary; nothing when there is none. */}
+      {post.itinerary && (
+        <LinkCard
+          href={`/itineraries/${post.itinerary.id}`}
+          title={post.itinerary.title}
+          text={`${(post.itinerary.cities.length ? post.itinerary.cities : post.itinerary.countries).map((c) => c.name).join(", ")} · ${post.itinerary.dayCount} ${post.itinerary.dayCount === 1 ? "day" : "days"}`}
+          icon={Route}
+        />
+      )}
 
       <PostInteractions postId={post.id} likeCount={post.likeCount} authorId={post.author.id} />
     </article>

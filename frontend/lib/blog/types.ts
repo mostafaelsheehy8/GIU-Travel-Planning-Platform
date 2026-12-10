@@ -1,4 +1,5 @@
 import type { Page } from "@/lib/api/types";
+import type { PublicItinerarySummary } from "@/lib/itineraries/types";
 
 /** Shapes of the blog and moderation API (Member 8). */
 export interface Author { id: string | null; name: string }
@@ -18,6 +19,8 @@ export interface PostDetail {
   tags: string[]; images: PostImage[]; likeCount: number; commentCount: number;
   publishedAt: string | null; createdAt: string; updatedAt: string; hidden: boolean;
   comments: Page<BlogComment>;
+  /** BLG-13: the attached public itinerary, or null. Not on post cards. */
+  itinerary: PublicItinerarySummary | null;
 }
 export interface PostSummary {
   id: string; title: string; status: PostStatus; createdAt: string;
