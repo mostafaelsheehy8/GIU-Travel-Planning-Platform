@@ -55,6 +55,8 @@ export default async function AuthorPageView({ params, searchParams }: Props) {
             </p>
           </div>
         ))}
+        {/* BLG-12, GEN-05: its own ?ipage=, so the posts keep their page. */}
+        <Pager page={itineraries.page} totalPages={itineraries.totalPages} total={itineraries.total} params={{ page }} pageKey="ipage" />
       </section>
     </div>
   );

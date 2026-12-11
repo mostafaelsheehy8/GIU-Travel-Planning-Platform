@@ -3327,3 +3327,10 @@ How the output was used:
   PublicItineraryActions) needs agreement with Member 7.
 - I ran the tests, reviewed the changes and made the commit myself.
 ================================================
+
+Date: 2026-12-11
+Student: Mostafa Elsheehy (Member 1, team lead, for Ali Sherif, Member 8, with his agreement)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-04, BLG-06, BLG-10, BLG-12, BLG-13, GEN-03, GEN-05, GEN-10
+Prompt: Fix the open Member 8 audit items before the submission: show whether the user already likes a post, confirm before removing a post image, page the author page's itineraries, refresh the cached post, blog and author pages after an edit, delete or admin hide, show a hidden post to its author and admins, link each report in the admin queue to the content, and finish PR #139 (attach an itinerary to a post) so an edit never detaches an itinerary that became private.
+How the output was used: Added GET /api/posts/:id/like and contentPath on the admin report rows, with e2e tests; on the frontend, the like state, an image ConfirmDialog, a second pager (pageKey), lib/blog/revalidate.ts, PostView and HiddenPostFallback, report links, and itineraryId sent only when changed. Reviewed the code, ran all backend tests, typecheck, lint and build, and tested each flow in the browser as a guest, traveller, author and admin.

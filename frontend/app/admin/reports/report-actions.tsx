@@ -7,6 +7,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
+import { refreshBlogPost } from "@/lib/blog/revalidate";
+import type { ContentType } from "@/lib/blog/types";
+import { refreshPublicItinerary } from "@/lib/itineraries/revalidate";
 
 type Action = "dismiss" | "hide" | "delete";
 const COPY: Record<Action, { title: string; text: string; done: string; button: string }> = {
@@ -16,7 +19,7 @@ const COPY: Record<Action, { title: string; text: string; done: string; button: 
 };
 
 /** GEN-09 dismiss, hide or delete the reported content; each asks first (GEN-03). */
-export function ReportActions({ id }: { id: string }) {
+export function ReportActions({ id, targetType, targetId }: { id: string; targetType: ContentType; targetId: string }) {
   const router = useRouter();
   const [action, setAction] = useState<Action | null>(null);
   const [pending, setPending] = useState(false);
@@ -26,6 +29,9 @@ export function ReportActions({ id }: { id: string }) {
     setPending(true);
     try {
       await apiFetch(`/api/admin/reports/${id}`, { method: "PATCH", json: { action } });
+      // GEN-10: a hidden or deleted post or itinerary leaves the cached public pages now.
+      if (action !== "dismiss" && targetType === "post") await refreshBlogPost(targetId);
+      if (action !== "dismiss" && targetType === "itinerary") await refreshPublicItinerary(targetId);
       toast.success(COPY[action].done);
       router.refresh();
     } catch (err) {

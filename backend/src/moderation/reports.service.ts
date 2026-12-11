@@ -7,7 +7,9 @@ import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 import { AuthenticatedUser } from '../auth/decorators';
 import { isDuplicateKeyError } from '../blog/mongo-errors';
+import { BlogComment } from '../blog/schemas/blog-comment.schema';
 import { pageOffset, PAGE_SIZE, toPage } from '../common/pagination';
+import { HotelReview } from '../hotel-bookings/schemas/hotel-review.schema';
 import { PublicAuthor, toPublicAuthor } from '../users/public-author';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import {
@@ -22,7 +24,7 @@ import {
   ReportDto,
 } from './dto/report-response.dto';
 import { ReportStatus } from './moderation.enums';
-import { ContentType } from './moderation.ports';
+import { CONTENT_TYPES, ContentType } from './moderation.ports';
 import { toAdminReportDto, toReportDto } from './report.mapper';
 import { Report, ReportDocument } from './schemas/report.schema';
 
@@ -33,6 +35,11 @@ export class ReportsService {
   constructor(
     @InjectModel(Report.name) private readonly reports: Model<Report>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    // Read only, to link a reported comment or review to the page it is on.
+    @InjectModel(BlogComment.name)
+    private readonly comments: Model<BlogComment>,
+    @InjectModel(HotelReview.name)
+    private readonly reviews: Model<HotelReview>,
     private readonly moderation: ContentModerationService,
   ) {}
 
@@ -74,14 +81,16 @@ export class ReportsService {
         .limit(PAGE_SIZE),
       this.reports.countDocuments(filter),
     ]);
-    const reporters = await this.reportersById(
-      rows.map((row) => row.reporterId),
-    );
+    const [reporters, paths] = await Promise.all([
+      this.reportersById(rows.map((row) => row.reporterId)),
+      this.contentPaths(rows),
+    ]);
     return toPage(
       rows.map((row) =>
         toAdminReportDto(
           row,
           reporters.get(row.reporterId.toString()) as PublicAuthor,
+          paths.get(row.id as string) ?? null,
         ),
       ),
       total,
@@ -93,10 +102,14 @@ export class ReportsService {
   async getAdminReport(id: string): Promise<AdminReportDto> {
     const report = await this.reports.findById(id);
     if (!report) throw new NotFoundException(REPORT_NOT_FOUND);
-    const reporters = await this.reportersById([report.reporterId]);
+    const [reporters, paths] = await Promise.all([
+      this.reportersById([report.reporterId]),
+      this.contentPaths([report]),
+    ]);
     return toAdminReportDto(
       report,
       reporters.get(report.reporterId.toString()) as PublicAuthor,
+      paths.get(report.id as string) ?? null,
     );
   }
 
@@ -151,6 +164,42 @@ export class ReportsService {
   }
 
   /** ACC-12: deactivated reporters appear as "Deleted user". */
+  /**
+   * GEN-10: the page where the admin can see each reported item. A comment
+   * opens its post and a review its hotel. Deleted content has no page.
+   */
+  private async contentPaths(
+    rows: ReportDocument[],
+  ): Promise<Map<string, string>> {
+    const live = rows.filter((row) => row.status !== ReportStatus.DELETED);
+    const idsOf = (type: ContentType) =>
+      live.filter((r) => r.targetType === type).map((r) => r.targetId);
+    const [comments, reviews] = await Promise.all([
+      this.comments
+        .find({ _id: { $in: idsOf(CONTENT_TYPES.COMMENT) } })
+        .select('postId'),
+      this.reviews
+        .find({ _id: { $in: idsOf(CONTENT_TYPES.REVIEW) } })
+        .select('hotelId'),
+    ]);
+    const postOf = new Map(comments.map((c) => [c.id as string, c.postId]));
+    const hotelOf = new Map(reviews.map((r) => [r.id as string, r.hotelId]));
+    const paths = new Map<string, string>();
+    for (const row of live) {
+      const id = row.targetId.toString();
+      const path =
+        row.targetType === CONTENT_TYPES.POST
+          ? `/blog/${id}`
+          : row.targetType === CONTENT_TYPES.ITINERARY
+            ? `/itineraries/${id}`
+            : row.targetType === CONTENT_TYPES.COMMENT
+              ? postOf.has(id) && `/blog/${postOf.get(id)!.toString()}`
+              : hotelOf.has(id) && `/hotels/${hotelOf.get(id)!.toString()}`;
+      if (path) paths.set(row.id as string, path);
+    }
+    return paths;
+  }
+
   private async reportersById(
     ids: Types.ObjectId[],
   ): Promise<Map<string, PublicAuthor>> {

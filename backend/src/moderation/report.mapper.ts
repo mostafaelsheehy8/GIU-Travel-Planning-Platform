@@ -16,11 +16,13 @@ export function toReportDto(report: ReportDocument): ReportDto {
 export function toAdminReportDto(
   report: ReportDocument,
   reporter: PublicAuthor,
+  contentPath: string | null = null,
 ): AdminReportDto {
   return {
     ...toReportDto(report),
     reporter,
     resolvedAt: report.resolvedAt,
     resolvedBy: report.resolvedBy ? report.resolvedBy.toString() : null,
+    contentPath,
   };
 }

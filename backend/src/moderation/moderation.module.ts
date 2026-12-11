@@ -1,8 +1,16 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { BlogModule } from '../blog/blog.module';
+import {
+  BlogComment,
+  BlogCommentSchema,
+} from '../blog/schemas/blog-comment.schema';
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelReviewsService } from '../hotel-bookings/hotel-reviews.service';
+import {
+  HotelReview,
+  HotelReviewSchema,
+} from '../hotel-bookings/schemas/hotel-review.schema';
 import { ItinerariesModule } from '../itineraries/itineraries.module';
 import { ItinerariesService } from '../itineraries/itineraries.service';
 import { UsersModule } from '../users/users.module';
@@ -23,7 +31,12 @@ import { Report, ReportSchema } from './schemas/report.schema';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Report.name, schema: ReportSchema }]),
+    MongooseModule.forFeature([
+      { name: Report.name, schema: ReportSchema },
+      // Read only, for the link to a reported comment's post or review's hotel.
+      { name: BlogComment.name, schema: BlogCommentSchema },
+      { name: HotelReview.name, schema: HotelReviewSchema },
+    ]),
     UsersModule,
     BlogModule,
     ItinerariesModule,

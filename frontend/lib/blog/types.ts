@@ -26,7 +26,7 @@ export interface PostSummary {
   id: string; title: string; status: PostStatus; createdAt: string;
   publishedAt: string | null; likeCount: number; commentCount: number; hidden: boolean;
 }
-export interface LikeState { likeCount: number }
+export interface LikeState { liked: boolean; likeCount: number }
 export interface AuthorItinerary {
   id: string; title: string; countries: { name: string }[]; cities: { name: string }[];
   startDate: string; dayCount: number;
@@ -42,6 +42,8 @@ export interface AdminReport {
   id: string; targetType: ContentType; targetId: string; reason: string;
   status: ReportStatus; createdAt: string; reporter: Author;
   resolvedAt: string | null; resolvedBy: string | null;
+  /** The page that shows the content (a comment's post, a review's hotel); null once deleted. */
+  contentPath: string | null;
 }
 
 export const LIMITS = { title: 150, body: 20000, tags: 5, tag: 30, comment: 500, report: 500, images: 5, imageBytes: 5 * 1024 * 1024 } as const;

@@ -285,6 +285,38 @@ describe('Reports and moderation (GEN-09, GEN-10, GEN-07)', () => {
       });
     });
 
+    it('links each report to the page that shows the content', async () => {
+      const author = await newUser();
+      const reporter = await newUser();
+      const postId = await createPost(author);
+      const commentId = await createComment(author, postId);
+      const onPost = await reportId(reporter, 'post', postId);
+      const onComment = await reportId(reporter, 'comment', commentId);
+      const itineraryId = objectId();
+      const spy = jest
+        .spyOn(itineraryTarget(), 'isReportable')
+        .mockResolvedValue(true);
+      let onItinerary: string;
+      try {
+        onItinerary = await reportId(reporter, 'itinerary', itineraryId);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect((await findReport(onPost, 'OPEN'))?.contentPath).toBe(
+        `/blog/${postId}`,
+      );
+      expect((await findReport(onComment, 'OPEN'))?.contentPath).toBe(
+        `/blog/${postId}`,
+      );
+      expect((await findReport(onItinerary, 'OPEN'))?.contentPath).toBe(
+        `/itineraries/${itineraryId}`,
+      );
+
+      const resolved = await resolve(onPost, 'delete').expect(200);
+      expect(resolved.body.contentPath).toBeNull();
+    });
+
     it.each(['review', 'itinerary'])(
       'gives 404 when reporting a %s that does not exist',
       async (type) => {

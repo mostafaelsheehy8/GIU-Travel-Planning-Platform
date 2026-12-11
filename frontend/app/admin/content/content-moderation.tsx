@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { selectClass } from "@/components/admin/filter-bar";
 import { apiFetch } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
+import { refreshBlogPost } from "@/lib/blog/revalidate";
+import { refreshPublicItinerary } from "@/lib/itineraries/revalidate";
 
 type Mode = "hide" | "delete";
 
@@ -24,6 +26,9 @@ export function ContentModeration() {
     setPending(true);
     try {
       await apiFetch(mode === "hide" ? `/api/admin/content/${type}/${id.trim()}/hide` : `/api/admin/content/${type}/${id.trim()}`, { method: mode === "hide" ? "PATCH" : "DELETE" });
+      // GEN-10: a hidden or deleted post or itinerary leaves the cached public pages now.
+      if (type === "post") await refreshBlogPost(id.trim());
+      if (type === "itinerary") await refreshPublicItinerary(id.trim());
       toast.success(mode === "hide" ? "Content hidden." : "Content deleted.");
       setId("");
     } catch (err) {
