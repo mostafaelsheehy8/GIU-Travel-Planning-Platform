@@ -151,7 +151,7 @@ export function HotelSearchForm({
           <FieldErrors id="rooms-error" messages={fieldErrors.rooms} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="minPrice">Min price / night ($)</Label>
+          <Label htmlFor="minPrice">Min price / night (EGP)</Label>
           <Input
             id="minPrice" type="number" inputMode="decimal" min={0} step="any" value={form.minPrice}
             aria-invalid={invalid("minPrice")} aria-describedby="minPrice-error"
@@ -160,7 +160,7 @@ export function HotelSearchForm({
           <FieldErrors id="minPrice-error" messages={fieldErrors.minPrice} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="maxPrice">Max price / night ($)</Label>
+          <Label htmlFor="maxPrice">Max price / night (EGP)</Label>
           <Input
             id="maxPrice" type="number" inputMode="decimal" min={0} step="any" value={form.maxPrice}
             aria-invalid={invalid("maxPrice")} aria-describedby="maxPrice-error"

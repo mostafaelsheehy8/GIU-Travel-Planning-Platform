@@ -38,7 +38,7 @@ function bookingLabel(data: Record<string, unknown>): string {
 
 function money(amount: unknown, currency: unknown): string | undefined {
   const value = num(amount);
-  return value === undefined ? undefined : formatMoney(value, str(currency) ?? "USD");
+  return value === undefined ? undefined : formatMoney(value, str(currency) ?? "EGP");
 }
 
 /**

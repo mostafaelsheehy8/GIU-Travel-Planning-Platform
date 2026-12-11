@@ -222,7 +222,7 @@ describe('Hotel bookings (e2e)', () => {
       expect(res.body).toMatchObject({
         refundPercent: 0,
         refundAmount: 0,
-        currency: 'USD',
+        currency: 'EGP',
       });
     });
 
@@ -723,7 +723,7 @@ describe('Hotel bookings (e2e)', () => {
           city: { id: 'cairo', name: 'Cairo' },
           country: { code: 'EG', name: 'Egypt' },
           cheapestPricePerNight: 12000,
-          currency: 'USD',
+          currency: 'EGP',
         }),
       ]);
     });
@@ -1032,7 +1032,7 @@ describe('Hotel bookings (e2e)', () => {
       reference: null,
       nights: 2,
       totalAmount: 24000,
-      currency: 'USD',
+      currency: 'EGP',
       rooms: [{ roomId, name: '101', adults: 2, childAges: [] }],
       policy: { checkInTime: '14:00', checkOutTime: '12:00' },
     });

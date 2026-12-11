@@ -65,7 +65,7 @@ export function FreeRooms({
   const chosen = [...selected.values()];
   const capacity = chosen.reduce((sum, r) => sum + r.maxOccupancy, 0);
   const total = chosen.reduce((sum, r) => sum + r.totalStayPrice, 0);
-  const currency = chosen[0]?.currency ?? "USD";
+  const currency = chosen[0]?.currency ?? "EGP";
   const canBook = !user || user.role === Role.USER;
 
   const reserve = () => {

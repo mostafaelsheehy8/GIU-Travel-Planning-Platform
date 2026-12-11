@@ -11,6 +11,8 @@ A full-stack travel platform: search and book flights and hotels, pay with Strip
 
 The browser only talks to the Next.js server, which forwards `/api/*` and `/uploads/*` to the backend. The login cookies stay on one origin and are `httpOnly`; no token is ever stored in JavaScript.
 
+**Live deployment:** the frontend runs on Vercel at <https://giu-travel.vercel.app> and the backend on Railway (Swagger at <https://backend-production-06fcad1a.up.railway.app/api/docs>), both using the shared MongoDB Atlas database.
+
 ## Run the whole application
 
 You need Node.js 20 or later (tested with Node.js 24), npm, Git, and a MongoDB Atlas database. A Stripe test account is needed only to take real test payments.
@@ -136,7 +138,7 @@ To see the emails in development, either leave `SMTP_HOST` empty (each email is 
 | `audit-log/` | GEN-07 | Admin action log at `GET /api/admin/audit-logs` |
 | `reference-data/` | GEN-12 | Official CSV data and `npm run seed:reference` |
 | `uploads/` | GEN-08 | JPG/PNG images, 5 MB each, served at `/uploads` |
-| `common/`, `integration/` | GEN-05 and shared | Pagination, error docs, currency (USD, integer cents), ports between modules |
+| `common/`, `integration/` | GEN-05 and shared | Pagination, error docs, currency (EGP, integer cents), ports between modules |
 
 The endpoints, payment flow and how other modules use these services are in the Member 6 section of [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
 

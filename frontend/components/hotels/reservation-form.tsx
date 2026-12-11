@@ -88,7 +88,7 @@ export function ReservationForm({
   const totalAdults = state.reduce((sum, g) => sum + g.adults, 0);
   const noAdult = totalAdults === 0 ? "At least one guest must be an adult." : null;
   const total = rooms.reduce((sum, r) => sum + r.totalStayPrice, 0);
-  const currency = rooms[0]?.currency ?? "USD";
+  const currency = rooms[0]?.currency ?? "EGP";
   const fieldErrors = error instanceof ApiError ? error.fieldErrors : {};
   const apiRoomErrors = (i: number) =>
     Object.entries(fieldErrors)

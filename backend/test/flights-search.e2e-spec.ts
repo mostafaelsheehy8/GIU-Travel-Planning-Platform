@@ -62,7 +62,7 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
               airline: expect.objectContaining({ id: airline.id }),
               departure: expect.objectContaining({ timeZone: 'Africa/Cairo' }),
               lowestPrice: 15000,
-              currency: 'USD',
+              currency: 'EGP',
             }),
           ],
           page: 1,
@@ -338,7 +338,7 @@ describe('Flight search and details (FLT-11, FLT-12, FLT-15, FLT-17)', () => {
           baggagePolicy: {
             extraBagPrice: 5000,
             maxExtraBagsPerPassenger: 2,
-            currency: 'USD',
+            currency: 'EGP',
           },
           cancellationTiers: [],
         },

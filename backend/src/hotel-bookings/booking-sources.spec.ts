@@ -218,7 +218,7 @@ describe('Hotel booking sources for Member 1 (ACC-12, ACC-17)', () => {
               start: new Date('2026-12-01'),
               end: new Date('2026-12-04'),
             },
-            amount: { value: 30000, currency: 'USD' },
+            amount: { value: 30000, currency: 'EGP' },
             status: 'Confirmed',
           },
         ],
@@ -308,7 +308,7 @@ describe('Hotel booking sources for Member 1 (ACC-12, ACC-17)', () => {
         user: { id: 'u', name: '' },
         provider: { id: 'a', name: '' },
         dates: { start: new Date('2026-12-05T08:00:00Z') },
-        amount: { value: 5000, currency: 'USD' },
+        amount: { value: 5000, currency: 'EGP' },
         status: 'Confirmed' as const,
       };
       const combined = new CombinedAdminBookings({

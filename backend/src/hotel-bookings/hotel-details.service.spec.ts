@@ -166,7 +166,7 @@ describe('HotelDetailsService (HTL-02, HTL-15)', () => {
         maxOccupancy: 3,
         pricePerNight: 10000,
         totalStayPrice: 30000,
-        currency: 'USD',
+        currency: 'EGP',
       });
     });
 
