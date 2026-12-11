@@ -3334,3 +3334,28 @@ Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: BLG-04, BLG-06, BLG-10, BLG-12, BLG-13, GEN-03, GEN-05, GEN-10
 Prompt: Fix the open Member 8 audit items before the submission: show whether the user already likes a post, confirm before removing a post image, page the author page's itineraries, refresh the cached post, blog and author pages after an edit, delete or admin hide, show a hidden post to its author and admins, link each report in the admin queue to the content, and finish PR #139 (attach an itinerary to a post) so an edit never detaches an itinerary that became private.
 How the output was used: Added GET /api/posts/:id/like and contentPath on the admin report rows, with e2e tests; on the frontend, the like state, an image ConfirmDialog, a second pager (pageKey), lib/blog/revalidate.ts, PostView and HiddenPostFallback, report links, and itineraryId sent only when changed. Reviewed the code, ran all backend tests, typecheck, lint and build, and tested each flow in the browser as a guest, traveller, author and admin.
+Date: 2026-12-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ACC-02, ACC-07 (emails on the deployed app; deployment bonus)
+
+Prompt:
+On Railway, verification emails failed with "Connection timeout" because
+the Hobby plan blocks outgoing SMTP. Asked Claude Code to send emails
+through Brevo's HTTPS API when BREVO_API_KEY is set, following Member 1's
+conditions: only smtp.mailer.ts changes, the Mailer interface stays the
+same, everything works as before without the key, and a failed send
+throws an error with the status.
+
+How the output was used:
+- smtp.mailer.ts: with BREVO_API_KEY set, send() posts to Brevo's
+  /v3/smtp/email with fetch (no new package). MAIL_FROM ("Name <address>"
+  or an address) is the sender. A non-2xx answer throws "Brevo send
+  failed: <status> ...". Without the key, SMTP and the log work as before.
+- smtp.mailer.spec.ts: fetch and nodemailer mocked; checks the URL,
+  headers and body, the error on a failed send, and the SMTP fallback.
+- .env.example and the README: BREVO_API_KEY, optional.
+- I ran lint, typecheck, all unit tests (1599 passed) and the email
+  e2e tests (auth and email-verification, 55 passed). The full e2e run
+  was skipped because running it at once crashes my laptop.
+================================================

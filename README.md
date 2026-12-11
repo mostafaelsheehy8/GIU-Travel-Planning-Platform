@@ -85,6 +85,8 @@ Never commit `.env`, `.env.local`, database credentials, Stripe secrets, API key
 
 `FXRATES_API_KEY` is optional. It is the key for [FXRatesAPI](https://fxratesapi.com), which converts itinerary budget totals to one currency (ITN-18). Without it, or with the `replace_me` placeholder, the API is called without a key, which it allows. The key is only read by the backend.
 
+`BREVO_API_KEY` is optional. When set, the backend sends emails through Brevo's API instead of SMTP (needed on hosts that block SMTP, such as Railway's Hobby plan); `MAIL_FROM` must be a verified Brevo sender.
+
 ### If MongoDB fails with `querySrv ECONNREFUSED`
 
 Node.js could not look up the `mongodb+srv://` address. This can happen when Node sees a local DNS server such as `127.0.0.1`, even though other programs reach Atlas normally. To fix it, use the standard connection string in `MONGODB_URI`:
