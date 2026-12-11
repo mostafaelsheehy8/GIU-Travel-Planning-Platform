@@ -54,7 +54,7 @@ export interface Room {
   type: string;
   beds: number;
   maxOccupancy: number;
-  /** USD cents. */
+  /** Platform-currency (EGP) cents. */
   pricePerNight: number;
   /** False when deactivated: left out of search (HTL-06). */
   isActive: boolean;
