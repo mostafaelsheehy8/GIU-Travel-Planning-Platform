@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
+import { ReportButton } from "@/components/blog/report-button";
 import { Spinner } from "@/components/shared/feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useRequireAuth } from "@/hooks/use-require-auth";
@@ -17,9 +18,9 @@ import type { ItineraryDetail } from "@/lib/itineraries/types";
 /**
  * ITN-21 on the public (ISR) page, so it checks the visitor in the browser:
  * the author gets Edit; a registered user gets Clone, which copies it into
- * their own private itinerary and opens the copy; a guest is sent to login
- * and back first (ACC-10); admins and moderators see nothing, because only
- * users clone (the backend answers 403).
+ * their own private itinerary and opens the copy, and Report (GEN-09); a
+ * guest is sent to login and back first (ACC-10); admins and moderators see
+ * neither, because only users clone and report (the backend answers 403).
  */
 export function PublicItineraryActions({ itineraryId, authorId }: { itineraryId: string; authorId: string | null }) {
   const { user, loading } = useAuth();
@@ -51,15 +52,19 @@ export function PublicItineraryActions({ itineraryId, authorId }: { itineraryId:
   }
 
   return (
-    <Button size="sm" onClick={() => requireAuth(() => void clone())} disabled={pending}>
-      {pending ? (
-        <Spinner label="Cloning…" className="text-primary-foreground" />
-      ) : (
-        <>
-          <Copy aria-hidden />
-          Clone
-        </>
-      )}
-    </Button>
+    <>
+      {/* GEN-09: Member 8's report dialog; same audience as Clone (guests are sent to login). */}
+      <ReportButton type="itinerary" id={itineraryId} />
+      <Button size="sm" onClick={() => requireAuth(() => void clone())} disabled={pending}>
+        {pending ? (
+          <Spinner label="Cloning…" className="text-primary-foreground" />
+        ) : (
+          <>
+            <Copy aria-hidden />
+            Clone
+          </>
+        )}
+      </Button>
+    </>
   );
 }
