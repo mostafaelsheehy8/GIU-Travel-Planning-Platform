@@ -1,9 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { FieldError } from "@/components/forms/field-error";
+import { NativeSelect } from "@/components/hotels/native-select";
+import { FieldErrors } from "@/components/shared/field-errors";
 import { FormAlert } from "@/components/forms/form-alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -12,7 +15,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import type { Page } from "@/lib/api/types";
 import { LIMITS, type PostDetail, type PostImage, type PostStatus } from "@/lib/blog/types";
+import type { ItineraryListItem } from "@/lib/itineraries/types";
 
 const ALLOWED = ["image/jpeg", "image/png"];
 
@@ -22,7 +27,8 @@ const parseTags = (value: string) => value.split(",").map((t) => t.trim()).filte
 /**
  * BLG-01 create, BLG-03 edit, BLG-04 delete, BLG-07 draft or publish,
  * BLG-08 tags (5 max, 30 characters each) and BLG-10 images (JPG or PNG,
- * 5 MB, 5 per post). One form for both modes.
+ * 5 MB, 5 per post) and BLG-13 an optional public itinerary of mine. One
+ * form for both modes.
  */
 export function PostEditor({ post }: { post?: PostDetail }) {
   const router = useRouter();
@@ -36,6 +42,31 @@ export function PostEditor({ post }: { post?: PostDetail }) {
   const [formError, setFormError] = useState("");
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [itineraryId, setItineraryId] = useState(post?.itinerary?.id ?? "");
+  const [options, setOptions] = useState<{ id: string; title: string }[] | null>(null);
+  const [optionsError, setOptionsError] = useState(false);
+
+  // BLG-13: my itineraries, all pages (10 each), keeping the public ones.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const found: { id: string; title: string }[] = [];
+        let page = 1;
+        let totalPages = 1;
+        do {
+          const res = await apiFetch<Page<ItineraryListItem>>(`/api/itineraries?page=${page}`);
+          totalPages = res.totalPages;
+          for (const it of res.data) if (it.visibility === "PUBLIC") found.push({ id: it.id, title: it.title });
+          page += 1;
+        } while (page <= totalPages && page <= 20);
+        if (!cancelled) setOptions(found);
+      } catch {
+        if (!cancelled) setOptionsError(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const tagList = parseTags(tags);
   const slots = LIMITS.images - images.length;
@@ -60,7 +91,11 @@ export function PostEditor({ post }: { post?: PostDetail }) {
     setPending(true);
     setFormError("");
     setErrors({});
-    const dto = { title: title.trim(), body: body.trim(), tags: tagList, status };
+    // BLG-13: on edit, null removes the itinerary; on create, leave it out when none is chosen.
+    const dto = {
+      title: title.trim(), body: body.trim(), tags: tagList, status,
+      ...(post ? { itineraryId: itineraryId || null } : itineraryId ? { itineraryId } : {}),
+    };
     let id = post?.id;
     try {
       if (post) await apiFetch(`/api/posts/${post.id}`, { method: "PATCH", json: dto });
@@ -134,6 +169,42 @@ export function PostEditor({ post }: { post?: PostDetail }) {
         {tooManyTags && <FieldError id="tags-count" messages={[`Use at most ${LIMITS.tags} tags.`]} />}
         {longTag && <FieldError id="tags-long" messages={[`“${longTag}” is longer than ${LIMITS.tag} characters.`]} />}
         <FieldError id="tags-error" messages={errors.tags} />
+      </div>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="itinerary">Attach an itinerary (optional)</Label>
+        {options === null && !optionsError ? (
+          <p className="text-sm text-muted-foreground" aria-busy="true">Loading your itineraries…</p>
+        ) : optionsError ? (
+          <p className="text-sm text-destructive" role="alert">We could not load your itineraries. You can still save the post.</p>
+        ) : (
+          <>
+            {(() => {
+              // Keep the attached one selectable even if it is not in the list (e.g. beyond the first pages).
+              const list = options ?? [];
+              const attached = post?.itinerary;
+              const all = attached && !list.some((o) => o.id === attached.id) ? [{ id: attached.id, title: attached.title }, ...list] : list;
+              return all.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Make an itinerary public to attach it. <Link href="/account/itineraries" className="underline">Go to my itineraries</Link>
+                </p>
+              ) : (
+                <NativeSelect
+                  id="itinerary"
+                  value={itineraryId}
+                  onChange={(e) => setItineraryId(e.target.value)}
+                  aria-invalid={!!errors.itineraryId}
+                  aria-describedby="itinerary-help itinerary-error"
+                >
+                  <option value="">None</option>
+                  {all.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}
+                </NativeSelect>
+              );
+            })()}
+            <p id="itinerary-help" className="text-xs text-muted-foreground">Only your public itineraries can be attached. Readers see a link to it on the post.</p>
+          </>
+        )}
+        <FieldErrors id="itinerary-error" messages={errors.itineraryId} />
       </div>
 
       <div className="grid gap-1.5">
