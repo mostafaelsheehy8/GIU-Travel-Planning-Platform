@@ -88,6 +88,40 @@ describe('Likes (BLG-06) and ranking by likes plus comments (BLG-09)', () => {
       expect(await likeCount(postId)).toBe(1);
     });
 
+    it('tells a user whether they like the post, for the page to start right', async () => {
+      const author = await newUser();
+      const fan = await newUser();
+      const other = await newUser();
+      const postId = await createPost(author);
+      const state = (cookie: string) =>
+        ctx.http().get(`/api/posts/${postId}/like`).set('Cookie', cookie);
+
+      expect((await state(fan.cookie).expect(200)).body).toEqual({
+        liked: false,
+        likeCount: 0,
+      });
+      await like(fan.cookie, postId).expect(201);
+      expect((await state(fan.cookie).expect(200)).body).toEqual({
+        liked: true,
+        likeCount: 1,
+      });
+      expect((await state(other.cookie).expect(200)).body).toEqual({
+        liked: false,
+        likeCount: 1,
+      });
+      await unlike(fan.cookie, postId).expect(200);
+      expect((await state(fan.cookie).expect(200)).body.liked).toBe(false);
+
+      await ctx.http().get(`/api/posts/${postId}/like`).expect(401);
+      await state(adminCookie).expect(403);
+      const draftId = await createPost(author, { status: 'DRAFT' });
+      await ctx
+        .http()
+        .get(`/api/posts/${draftId}/like`)
+        .set('Cookie', fan.cookie)
+        .expect(404);
+    });
+
     it('removes a like and lets the user like again', async () => {
       const author = await newUser();
       const fan = await newUser();

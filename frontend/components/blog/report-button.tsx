@@ -11,7 +11,11 @@ import { apiFetch } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { LIMITS, type ContentType } from "@/lib/blog/types";
 
-/** BLG-11 / GEN-09: report a post or comment with a reason. Guests go to login first. */
+/**
+ * BLG-11 / GEN-09: report a post, comment, review or itinerary with a reason.
+ * Guests go to login first. Hide it from the content's own author and from
+ * admins and moderators: POST /api/reports is for travellers only.
+ */
 export function ReportButton({ type, id }: { type: ContentType; id: string }) {
   const requireAuth = useRequireAuth();
   const [open, setOpen] = useState(false);

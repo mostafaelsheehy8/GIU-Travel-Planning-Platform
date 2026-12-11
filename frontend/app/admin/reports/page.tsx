@@ -56,12 +56,19 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               <TableRow key={r.id}>
                 <TableCell>
                   <div className="font-medium capitalize">{r.targetType}</div>
-                  {r.targetType === "post" ? <Link href={`/blog/${r.targetId}`} className="text-xs underline">View post</Link> : <span className="text-xs text-muted-foreground">{r.targetId}</span>}
+                  {/* GEN-10: a comment opens its post, a review its hotel. */}
+                  {r.contentPath ? (
+                    <Link href={r.contentPath} className="text-xs underline">
+                      {r.targetType === "comment" ? "View the post" : r.targetType === "review" ? "View the hotel" : `View ${r.targetType}`}
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{r.status === "DELETED" ? "Deleted" : "No longer available"}</span>
+                  )}
                 </TableCell>
                 <TableCell className="max-w-xs whitespace-pre-wrap break-words">{r.reason}</TableCell>
                 <TableCell>{r.reporter.name}<div className="text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</div></TableCell>
                 <TableCell><Badge variant={r.status === "OPEN" ? "default" : "secondary"}>{r.status.toLowerCase()}</Badge></TableCell>
-                <TableCell>{r.status === "OPEN" && <ReportActions id={r.id} />}</TableCell>
+                <TableCell>{r.status === "OPEN" && <ReportActions id={r.id} targetType={r.targetType} targetId={r.targetId} />}</TableCell>
               </TableRow>
             ))}
           </TableBody>

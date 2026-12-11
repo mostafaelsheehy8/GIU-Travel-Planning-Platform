@@ -1,4 +1,4 @@
-import { Controller, Delete, Param, Post } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Post } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -19,6 +19,28 @@ const NOT_A_USER = 'Not a registered user (USER role required)';
 @Controller('posts/:id/like')
 export class LikesController {
   constructor(private readonly likes: LikesService) {}
+
+  @Get()
+  @Roles(Role.USER)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Whether I like a post (BLG-06)',
+    description:
+      'Returns liked (true or false) and the like count, so the page can show the right button after a reload.',
+  })
+  @ApiOkResponse({ type: LikeStateDto })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: NOT_A_USER,
+    404: 'Post not found, or not open for likes',
+  })
+  state(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) postId: string,
+  ): Promise<LikeStateDto> {
+    return this.likes.state(user, postId);
+  }
 
   @Post()
   @Roles(Role.USER)

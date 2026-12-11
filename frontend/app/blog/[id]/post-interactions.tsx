@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ReportButton } from "@/components/blog/report-button";
@@ -20,12 +20,30 @@ export function PostInteractions({ postId, likeCount, authorId }: { postId: stri
   const [liked, setLiked] = useState(false);
   const [pending, setPending] = useState(false);
 
+  // BLG-06: start from the user's real like, not "not liked". The page is
+  // cached for everyone, so this is read in the browser.
+  const userId = user?.role === Role.USER ? user.id : null;
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    apiFetch<LikeState>(`/api/posts/${postId}/like`)
+      .then((state) => {
+        if (cancelled) return;
+        setLiked(state.liked);
+        setCount(state.likeCount);
+      })
+      .catch(() => {}); // The button still works; the API refuses a second like.
+    return () => {
+      cancelled = true;
+    };
+  }, [postId, userId]);
+
   async function toggle() {
     setPending(true);
     try {
       const res = await apiFetch<LikeState>(`/api/posts/${postId}/like`, { method: liked ? "DELETE" : "POST" });
       setCount(res.likeCount);
-      setLiked(!liked);
+      setLiked(res.liked);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) { setLiked(true); toast.info("You already like this post."); }
       else if (err instanceof ApiError && err.status === 404 && liked) setLiked(false);

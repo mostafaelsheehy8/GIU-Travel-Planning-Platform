@@ -20,17 +20,23 @@ export const PAGE_SIZE = 10;
  *
  *   <Pagination page={result} onPageChange={setPage} />
  *
+ * Two lists on one page: give the second its own query key, e.g.
+ * `pageKey="ipage"`, so each keeps its own page.
+ *
  * Shows only the total when everything fits on one page.
  */
 export function Pagination({
   page: result,
   params = {},
+  pageKey = "page",
   onPageChange,
   className,
 }: {
   page: Pick<Page<unknown>, "page" | "totalPages" | "total">;
   /** The current query string values, page excluded (link mode). */
   params?: Record<string, string | string[] | undefined>;
+  /** The query key for this list's page (link mode). Default "page". */
+  pageKey?: string;
   /** Switches to buttons instead of links. */
   onPageChange?: (page: number) => void;
   className?: string;
@@ -47,10 +53,10 @@ export function Pagination({
   const href = (target: number) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
-      if (key === "page" || value === undefined || value === "") continue;
+      if (key === pageKey || value === undefined || value === "") continue;
       for (const v of Array.isArray(value) ? value : [value]) query.append(key, v);
     }
-    query.set("page", String(target));
+    query.set(pageKey, String(target));
     return `?${query.toString()}`;
   };
 

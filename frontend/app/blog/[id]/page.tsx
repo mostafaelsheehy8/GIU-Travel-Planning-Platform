@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { AuthorLink, TagList } from "@/components/blog/post-card";
-import { formatDate } from "@/lib/format";
+import { HiddenPostFallback } from "@/components/blog/hidden-post-fallback";
+import { PostView } from "@/components/blog/post-view";
 import { publicFetch } from "@/lib/blog/public";
 import type { PostDetail } from "@/lib/blog/types";
-import { PostInteractions } from "./post-interactions";
 
 /**
  * BLG-02 one post. ISR (spec section 9): a published post changes rarely, so
  * it is rendered once and refreshed at most every 60 seconds; a new comment or
  * like shows at once because the comments and likes are Client Components that
- * call the API directly. Drafts and hidden posts are not public, so they give
- * 404 here (the author edits them from My posts).
+ * call the API directly. Drafts and hidden posts are not in the cache;
+ * HiddenPostFallback shows them to whoever the API allows (GEN-10).
  */
 export const revalidate = 60;
 
@@ -22,6 +21,8 @@ export async function generateStaticParams() {
 
 type Props = { params: Promise<{ id: string }> };
 
+const POST_ID = /^[a-f0-9]{24}$/i;
+
 async function load(id: string) {
   return publicFetch<PostDetail>(`/api/posts/${id}`);
 }
@@ -29,7 +30,8 @@ async function load(id: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const post = await load(id);
-  if (!post) return { title: "Post not found" };
+  // A hidden post is shown to its author and admins by the client fallback.
+  if (!post) return { title: "Post" };
   const description = post.body.replace(/\s+/g, " ").slice(0, 150);
   return {
     title: post.title,
@@ -40,31 +42,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PostPage({ params }: Props) {
   const { id } = await params;
+  if (!POST_ID.test(id)) notFound();
   const post = await load(id);
-  if (!post) notFound();
-
-  return (
-    <article className="mx-auto grid max-w-3xl gap-4 py-6">
-      <header className="grid gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">{post.title}</h1>
-        <p className="text-sm text-muted-foreground">
-          <AuthorLink author={post.author} /> · {formatDate(post.publishedAt ?? post.createdAt)}
-        </p>
-        <TagList tags={post.tags} />
-      </header>
-
-      {post.images.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {post.images.map((image) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={image.id} src={image.url} alt={`Photo from “${post.title}”`} loading="lazy" className="aspect-[4/3] w-full rounded-lg object-cover" />
-          ))}
-        </div>
-      )}
-
-      <div className="whitespace-pre-wrap leading-relaxed">{post.body}</div>
-
-      <PostInteractions postId={post.id} likeCount={post.likeCount} authorId={post.author.id} />
-    </article>
-  );
+  // Not public: a hidden post (or a draft) may still be readable by its author or an admin (GEN-10).
+  if (!post) return <HiddenPostFallback id={id} />;
+  return <PostView post={post} />;
 }

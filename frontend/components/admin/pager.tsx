@@ -13,6 +13,9 @@ export function Pager({
   total: number;
   /** The current query string values, page excluded. */
   params: Record<string, string | undefined>;
+  /** The query key for this list's page. Default "page". */
+  pageKey?: string;
 }) {
-  return <Pagination page={page} params={params} />;
+  const { pageKey, ...rest } = page;
+  return <Pagination page={rest} params={params} pageKey={pageKey} />;
 }
