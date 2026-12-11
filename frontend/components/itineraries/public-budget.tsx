@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
 import { CurrencyPicker } from "@/components/shared/currency-picker";
 import { Spinner } from "@/components/shared/feedback";
 import { apiFetch } from "@/lib/api/client";
@@ -15,7 +16,9 @@ import { BudgetSummarySection } from "./budget-summary-section";
 /**
  * ITN-21, ITN-18: the public page's budget. The page is ISR, so it arrives in
  * the guest default (USD); choosing another currency loads the totals again
- * in the browser, so the cached page stays the same for everyone.
+ * in the browser, so the cached page stays the same for everyone. A signed-in
+ * viewer's preferred currency (ACC-09) is loaded the same way, unless they
+ * already picked one.
  */
 export function PublicBudget({
   itineraryId,
@@ -30,6 +33,18 @@ export function PublicBudget({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current = summary.converted?.currency ?? "USD";
+  const { user, loading } = useAuth();
+  const preferred = user?.preferredCurrency;
+  const picked = useRef(false);
+
+  useEffect(() => {
+    if (loading || !preferred || picked.current) return;
+    if (initial.totals.length === 0) return; // nothing to convert
+    if (preferred === (initial.converted?.currency ?? "USD")) return;
+    picked.current = true;
+    void show(preferred);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when auth has loaded
+  }, [loading, preferred]);
 
   async function show(currency: string) {
     setPending(true);
@@ -63,7 +78,10 @@ export function PublicBudget({
               value={current}
               disabled={pending}
               className="w-52"
-              onChange={(code) => code && void show(code)}
+              onChange={(code) => {
+                picked.current = true;
+                if (code) void show(code);
+              }}
             />
             {pending && <Spinner label="Converting…" className="pb-1.5" />}
           </div>
