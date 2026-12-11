@@ -115,6 +115,9 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 | Money is stored as integers in the smallest unit. | Member 6 | Members 2, 3, 4, 5 |
 | If a provider is deactivated while a booking is Pending Payment, no new payment can start and the hold expires normally. A payment already in progress can complete. | Members 3, 5, 6 | Members 2, 4 |
 | A required `{ "confirm": true }` body protects the actions that need confirmation: ACC-12, FLT-06, FLT-26, HTL-21, ITN-01 and ITN-07. | Each action's owner | Members 1, 2, 3, 5, 7 |
+| Added 2026-12-06 for the payment page (PAY-01): `GET /api/bookings/:type/:id/payment` returns the payment already started for the user's booking (`PaymentDto`, no client secret), or 404 if none has started. The page calls it first: on 404 it starts one with `POST /api/payments`; for a Pending or Failed payment it resumes with `POST /api/payments/:id/retry`. A booking has at most one payment, so existing routes are unchanged. | Member 6 | Frontend |
+| Added 2026-12-07 for change payments (FLT-27 bonus): `GET /api/bookings/flight/:id/payment?changeId=` returns the payment of that pending flight change (stored under the change id), or 404 if none has started. A second `POST /api/payments` with the same `changeId` returns 409, so after a reload the page finds the payment here and resumes it with `POST /api/payments/:id/retry`. The change must belong to the booking in the path (404 otherwise). Without `changeId` the route is unchanged. | Member 6 | Frontend |
+| Changed 2026-12-10 (GEN-01, PAY-03): in a `REFUND_UPDATED` notification, `bookingId` is now always the booking the user can open (`GET /api/flight-bookings/:id`). A refund recorded under a FLT-27 change id (a cheaper flight, an expired change payment, or an extra part of a split cancellation) sends the trip's booking id as `bookingId` and the change id as `changeId`; other refunds have no `changeId`. Notifications created before this change keep the change id. | Member 6 | Frontend |
 
 **Flights and reference data**
 
@@ -122,6 +125,7 @@ Mostafa Elsheehy reports that the team asked him to decide these for them and to
 |---|---|---|
 | Member 6 owns the Airport, City, Country, Currency and Attraction schemas and the idempotent reference seed (`npm run seed:reference`, added after the auth merge). Member 1 runs it once on the shared Atlas database. Member 2 owns `GET /api/airports` (FLT-02) and reads through Member 6's module, with no second Airport schema. | Members 2, 6 | Member 7 |
 | References use the official dataset IDs, not Mongo `_id`: `iata_code` for airports, `city_id` for cities (a string such as `cairo`), `code` for countries and `attraction_id` for attractions. | Members 2, 6 | Members 3, 7 |
+| Added 2026-12-03 for the Milestone 2 pickers (GEN-12): Member 6's read-only reference routes, open to guests like `GET /api/airports`, returning whole sorted arrays (no pagination, as the lists are small). `GET /api/countries` → `[{ code, name, currency }]` by name. `GET /api/cities` → `[{ cityId, name, countryCode }]` by name, with optional `?countryCode=` (two capital letters, else 400; a well-formed code not in the data gives `[]`). `GET /api/currencies` → `[{ code }]`, the distinct currencies of `Countries.csv`, by code. Airports stay on Member 2's `GET /api/airports`. | Member 6 | Frontend, Member 7 |
 | Airline code is unique. Search and airline names have no extra limits such as a maximum of 9 passengers or a 100-character name. | Member 2 | Member 3 |
 | A cabin can be added after a flight has bookings: only on Scheduled flights, each category at most once per flight, with no effect on existing bookings. | Member 2 | Member 3 |
 | Member 2 owns the single `GET /api/flights/search` handler and a shared `SearchFlightsDto`. Member 3 adds the round-trip and passenger fields (FLT-12). | Members 2, 3 | Member 7 |
@@ -478,6 +482,15 @@ Agreed by Ali Issa (Member 3) and Baraa (Member 7) on 2026-11-20, the flight cou
 | A round trip is one trip: either leg's id finds it, `findLinkableMany` returns it once, `id` is the outbound leg's id, `flightNumbers` is outbound first, and `totalAmount` is both legs in cents (what was paid). `status` is the stored status of any kind (both legs share it); `reference` is `null` until Confirmed. | Member 3 | Member 7 |
 | `departureLocalDate` and `returnLocalDate` (`null` for one-way) are each flight's current departure date (`YYYY-MM-DD`) in its departure airport's time zone, so they follow the flight if the airline moves it. Member 7 links the trip once, on the outbound day, counts it once in the budget, and shows the return date only as a note. | Member 3 | Member 7 |
 
+**Admin list of providers (ACC-13, ACC-15)**
+
+Added by Mostafa Elsheehy (Member 1) on 2026-12-02 for the admin pages (Milestone 2). The admin needs to pick a moderator's hotel or airline and to change a provider's status, and no route listed them.
+
+| Decision | Owner | Affected modules |
+|---|---|---|
+| `GET /api/admin/providers?type=airline\|hotel&search=&status=active\|inactive&page=` (ADMIN only) lists every airline or every hotel, active or not, by name, 10 per page, as `{ type, id, name, isActive, detail }`; `detail` is the airline's code or the hotel's `cityId, countryCode`. `type` is required. `search` is plain text matched anywhere in the name, ignoring case. | Member 1 | Members 2, 4 |
+| It reads Member 2's and Member 4's collections directly and read-only (`ProviderCatalogAdapter` in the integration module, `PROVIDER_CATALOG` port), because their services have no list. Nothing in their modules changed. | Member 1 | Members 2, 4 |
+
 **Admin analytics per provider (BON-01)**
 
 Built by Mostafa Elsheehy (Member 1) in the admin module on 2026-11-20. The workbook says "bookings and revenue per provider over a selected period"; the points below are team decisions. It reads the same booking sources as ACC-17 (`ADMIN_BOOKINGS`), so no other module changed.
@@ -509,6 +522,7 @@ Built by Mostafa Ayman (Member 4) in `backend/src/favourites` from the bonus spl
 | `PUT /api/favourites/:type/:id` (`type` is `hotels` or `itineraries`) saves and answers 204; saving it again changes nothing. `DELETE` on the same path removes it and answers 204, also when it was not saved. | Member 4 | |
 | A hotel can be saved only while it is active (shown in search, HTL-11), and an itinerary only while Member 7's `isPublic(id)` is true. Otherwise 404, the same as an unknown id, so a private itinerary is never revealed. | Member 4 | Member 7 |
 | `GET /api/favourites?type=&page=` lists newest first, 10 per page. A hotel shows its name, city, country, star class and first photo; an itinerary shows Member 7's public summary (the one public search uses). No rating is shown. | Member 4 | Member 7 |
+| `GET /api/favourites/:type/:id` answers `{ saved: boolean }` for the signed-in user (Milestone 2, for the save button on `/hotels/[id]` and `/itineraries/[id]`). `saved` is false for anything not saved, whether or not it exists, so it reveals nothing. Same roles as the other favourites routes. | Member 4 | Members 5, 7 |
 | A favourite is kept when its item stops being visible (a deactivated hotel; an itinerary made private, hidden, deleted, or whose author is deactivated). It is listed as `{ type, id, savedAt, available: false }` with no details, can still be removed, and shows its details again if the item becomes visible again. | Member 4 | Members 1, 7 |
 | Itineraries come from Member 7's `ItinerariesService` (`isPublic` to save, `findPublicSummaries` for one page of ids to list), bound with `useExisting` to the `FAVOURITE_ITINERARIES` port. An id it leaves out is listed as unavailable. | Member 4 | Member 7 |
 
@@ -587,6 +601,7 @@ Agreed by Members 4 and 5 and approved by Member 1 on 2026-11-08. The full desig
 | GET | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
 | POST | /hotels/:id/rooms | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 |
 | GET | /hotels/:id/rooms/available | Member 5 | @Public | HTL-15 |
+| GET | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-03 (Milestone 2, for the room page) |
 | PATCH | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-05, HTL-06 |
 | DELETE | /hotels/:id/rooms/:roomId | Member 4 | HOTEL_MODERATOR, own hotel | HTL-06 |
 | POST | /hotels/:id/rooms/:roomId/availability | Member 4 | HOTEL_MODERATOR, own hotel | HTL-04 |
@@ -628,6 +643,7 @@ The photo routes use Member 6's upload service (field `images`, at most 5 per ho
 |---|---|---|
 | Removing bookable nights is refused over a Confirmed reservation or an unexpired hold. HTL-05 only names Confirmed; this matches HTL-06. | Members 4, 5 | |
 | Unblocking dates and reactivating rooms are allowed. | Member 4 | |
+| A block is at most 365 nights (400 on `endDate`); a longer closure uses several blocks. Each blocked night writes one room-night lock, so this bounds one request. Audit #13; the workbook sets no maximum. | Member 4 | |
 | Deactivating a room checks reservations from today on, with no end date. | Member 4 | Member 5 |
 | New bookable ranges, blocks and removals cannot start before today. | Member 4 | |
 | HTL-08 shows at most 92 nights per request (400 above that). Besides Available, Booked and Blocked, it shows `Not bookable`, and `Booked` with `reservationStatus: 'Pending Payment'` and `reference: null` for an unexpired hold. | Members 4, 5 | |
@@ -770,9 +786,10 @@ Member 5 (Mohamed Nazmy, Jira GPS-8) owns hotel search, reservations and reviews
 |---|---|---|---|
 | POST | `/api/hotel-bookings` | HTL-16, HTL-18 | 400, 401, 403, 404 (hotel), 409 (room taken, blocked or not bookable; hotel deactivated) |
 | GET | `/api/hotel-bookings?group=Upcoming\|Past\|Cancelled&page=` | HTL-20 | 400, 401, 403 |
-| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404 |
+| GET | `/api/hotel-bookings/:id` | HTL-20, PAY-03 | 400, 401, 403, 404. A Cancelled reservation also has `refundAmount` (cents owed, from its tier; null before cancelling). Above 0 with `refund` null or Failed, the page offers "Retry refund", which calls cancel again (added after the 9 Dec audit). |
 | GET | `/api/hotel-bookings/:id/cancellation-quote` | HTL-21 | 400, 401, 403, 404, 409 |
 | POST | `/api/hotel-bookings/:id/cancel` with `{ "confirm": true }` | HTL-21 | 400, 401, 403, 404, 409 |
+| GET | `/api/hotel-bookings/:id/review` | HTL-23 (Milestone 2, approved by Member 1) | 400, 401, 403, 404 (no review yet). Returns the author's review, also when hidden (marked `hidden: true`), with the hotel's reply. |
 | POST | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (not Completed, already reviewed, or removed by an admin) |
 | PATCH | `/api/hotel-bookings/:id/review` | HTL-23 | 400, 401, 403, 404, 409 (hidden by an admin) |
 | DELETE | `/api/hotel-bookings/:id/review` (204) | HTL-23 | 400, 401, 403, 404 |

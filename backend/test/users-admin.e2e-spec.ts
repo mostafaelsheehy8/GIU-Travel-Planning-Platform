@@ -85,6 +85,19 @@ describe('Users and administration', () => {
       expect(read.body.name).toBe('Test User');
     });
 
+    it('names the field when the currency is not supported (GEN-02)', async () => {
+      const { email } = await registerUser(ctx);
+      const cookie = await login(ctx, email);
+      const res = await patch(cookie, { preferredCurrency: 'XXX' }).expect(400);
+      expect(res.body.message).toBe('preferredCurrency is not supported');
+      expect(res.body.details).toEqual([
+        {
+          field: 'preferredCurrency',
+          messages: ['preferredCurrency is not supported'],
+        },
+      ]);
+    });
+
     it('clears the saved phone number with an empty string', async () => {
       const { email } = await registerUser(ctx);
       const cookie = await login(ctx, email);

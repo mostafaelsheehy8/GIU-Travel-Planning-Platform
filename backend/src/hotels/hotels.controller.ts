@@ -409,6 +409,33 @@ export class HotelsController {
     return toRoomResponse(await this.rooms.create(user, id, dto));
   }
 
+  @Get(':id/rooms/:roomId')
+  @Roles(Role.HOTEL_MODERATOR)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'One room of your hotel (HTL-03)',
+    description:
+      'Only the moderator assigned to this hotel. Includes an inactive room, with its bookable ranges and blocks.',
+  })
+  @ApiParam({ name: 'id', description: 'Hotel id' })
+  @ApiParam({ name: 'roomId', description: 'Room id' })
+  @ApiOkResponse({ type: RoomResponseDto })
+  @ApiErrors({
+    400: 'Invalid id',
+    401: NOT_LOGGED_IN,
+    403: NOT_OWN_HOTEL,
+    404: 'Hotel not found, or the room is not in this hotel',
+  })
+  async getRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdStringPipe) id: string,
+    @Param('roomId', ParseObjectIdStringPipe) roomId: string,
+  ): Promise<RoomResponseDto> {
+    return toRoomResponse(
+      await this.rooms.findOwnedOrThrow(user, id, roomId),
+    );
+  }
+
   @Patch(':id/rooms/:roomId')
   @Roles(Role.HOTEL_MODERATOR)
   @ApiCookieAuth()
@@ -505,13 +532,13 @@ export class HotelsController {
     summary:
       'Remove bookable dates, block dates or remove a block (HTL-05, HTL-06)',
     description:
-      'action "removeRange" with startDate and endDate: those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block" with startDate and endDate: those nights cannot be booked; refused if a Confirmed reservation, an unexpired hold or another block has any of them. action "unblock" with blockId: removes that block. Dates are nights [startDate, endDate), not starting in the past.',
+      'action "removeRange" with startDate and endDate: those nights stop being bookable (a range is split if the middle is removed); refused if a Confirmed reservation or an unexpired hold has any of them. action "block" with startDate and endDate: those nights cannot be booked; at most 365 nights per block; refused if a Confirmed reservation, an unexpired hold or another block has any of them. action "unblock" with blockId: removes that block. Dates are nights [startDate, endDate), not starting in the past.',
   })
   @ApiParam({ name: 'id', description: 'Hotel id' })
   @ApiParam({ name: 'roomId', description: 'Room id' })
   @ApiOkResponse({ type: RoomResponseDto })
   @ApiErrors({
-    400: 'Invalid id or action, a date not in YYYY-MM-DD, a start in the past, or endDate not after startDate',
+    400: 'Invalid id or action, a date not in YYYY-MM-DD, a start in the past, endDate not after startDate, or a block longer than 365 nights',
     401: NOT_LOGGED_IN,
     403: NOT_OWN_HOTEL,
     404: 'Hotel not found, the room is not in this hotel, or the block is not in this room',

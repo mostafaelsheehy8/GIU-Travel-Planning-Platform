@@ -37,6 +37,19 @@ export class LikesService {
     return this.changeCount(post._id, 1, true);
   }
 
+  /**
+   * BLG-06: whether this user likes the post, so the page can start in the
+   * right state. Only for posts anyone may like (404 otherwise, as for POST).
+   */
+  async state(user: AuthenticatedUser, postId: string): Promise<LikeStateDto> {
+    const post = await this.access.findPubliclyVisible(postId);
+    const liked = await this.likes.exists({
+      postId: post._id,
+      userId: new Types.ObjectId(user.id),
+    });
+    return { liked: liked !== null, likeCount: post.likeCount };
+  }
+
   /** BLG-06: remove your like. */
   async unlike(user: AuthenticatedUser, postId: string): Promise<LikeStateDto> {
     const removed = await this.likes.findOneAndDelete({

@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
 import { ModuleRef } from '@nestjs/core';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -16,6 +17,7 @@ import {
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelPaymentTarget } from '../hotel-bookings/hotel-payment-target';
 import { HotelsModule } from '../hotels/hotels.module';
+import { Hotel, HotelSchema } from '../hotels/schemas/hotel.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
@@ -32,6 +34,7 @@ import {
   CURRENCY_CATALOG,
   CurrencyCatalog,
   NOTIFICATIONS,
+  PROVIDER_CATALOG,
   PROVIDER_DIRECTORY,
   PROVIDER_NAMES,
 } from './integration.ports';
@@ -47,6 +50,7 @@ import {
   REFUNDS,
 } from './payment.ports';
 import { LazyPaymentTarget } from './payment-targets.adapter';
+import { ProviderCatalogAdapter } from './provider-catalog.adapter';
 import { ProviderDirectoryAdapter } from './provider-directory.adapter';
 import { ProviderStatusService } from './provider-status.service';
 
@@ -100,6 +104,8 @@ const providers = [
   // Members 2 and 4: airlines and hotels (ACC-13, ACC-15).
   ProviderDirectoryAdapter,
   { provide: PROVIDER_DIRECTORY, useExisting: ProviderDirectoryAdapter },
+  ProviderCatalogAdapter,
+  { provide: PROVIDER_CATALOG, useExisting: ProviderCatalogAdapter },
   // Member 1: provider names for ACC-17.
   { provide: PROVIDER_NAMES, useExisting: ProviderDirectoryAdapter },
   ProviderStatusService,
@@ -108,6 +114,9 @@ const providers = [
 @Global()
 @Module({
   imports: [
+    // Read-only list of hotels for the admin (ProviderCatalogAdapter). The
+    // airline model comes from FlightsModule, which exports it.
+    MongooseModule.forFeature([{ name: Hotel.name, schema: HotelSchema }]),
     ReferenceDataModule,
     NotificationsModule,
     AuditLogModule,

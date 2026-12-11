@@ -24,8 +24,10 @@ import {
   BookingStatus,
   NOTIFICATIONS,
   Notifications,
+  PROVIDER_CATALOG,
   PROVIDER_DIRECTORY,
   PROVIDER_NAMES,
+  ProviderCatalog,
   ProviderDirectory,
   ProviderNames,
 } from '../integration/integration.ports';
@@ -37,6 +39,8 @@ import {
   CreateModeratorDto,
   ListAccountsQueryDto,
   ListBookingsQueryDto,
+  ListProvidersQueryDto,
+  ProvidersPageDto,
 } from './dto/admin.dto';
 import {
   ProviderAnalyticsDto,
@@ -98,6 +102,7 @@ export class AdminService {
     @Inject(NOTIFICATIONS) private readonly notifications: Notifications,
     @Inject(AUDIT_LOG) private readonly audit: AuditLog,
     @Inject(PROVIDER_NAMES) private readonly names: ProviderNames,
+    @Inject(PROVIDER_CATALOG) private readonly catalog: ProviderCatalog,
     @Optional() @Inject(MAILER) private readonly mailer?: Mailer,
     @Optional() private readonly config?: ConfigService,
   ) {}
@@ -272,6 +277,21 @@ export class AdminService {
       providerType: type,
       providerId: id,
     });
+  }
+
+  /**
+   * ACC-13, ACC-15: every airline or every hotel, active or not, by name, so
+   * the admin can pick one for a moderator or change its status.
+   */
+  async listProviders(query: ListProvidersQueryDto): Promise<ProvidersPageDto> {
+    const { rows, total } = await this.catalog.list({
+      type: query.type,
+      search: query.search || undefined,
+      active: query.status ? query.status === 'active' : undefined,
+      page: query.page,
+      pageSize: PAGE_SIZE,
+    });
+    return { data: rows, ...pageMeta(query.page, total) };
   }
 
   async listBookings(query: ListBookingsQueryDto) {

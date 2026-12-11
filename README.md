@@ -1,55 +1,89 @@
 # GIU Travel Planning and Booking Platform
 
-**Software Project I — Winter 2026 | Milestone 1: Backend & API**
+**Software Project I, Winter 2026. Milestone 2: Frontend and Final Integration.**
 
-This repository is the shared team repository for the GIU Travel Planning and Booking Platform. Milestone 1 is focused on the backend and API; frontend implementation is outside this milestone unless the official course staff updates the scope.
+A full-stack travel platform: search and book flights and hotels, pay with Stripe, plan day-by-day itineraries with a budget, and share trips on a travel blog. Airline and hotel moderators manage their own provider, and an administrator manages accounts, providers and content.
 
-## Source of truth
+| Part | Technology | Folder | Runs on |
+|---|---|---|---|
+| Backend (Milestone 1) | NestJS 11, MongoDB Atlas with Mongoose, Swagger | [`backend/`](backend/) | `http://localhost:3000` (API under `/api`, Swagger at `/api/docs`) |
+| Frontend (Milestone 2) | Next.js 15 (App Router, TypeScript), Tailwind CSS v4, shadcn/ui | [`frontend/`](frontend/) | `http://localhost:3001` |
 
-Before implementing a requirement, consult the official files in [`docs/`](docs/):
-- `Official_Project_Specification.pdf` (updated highlighted revision, received 2026-11-04)
-- `Official_Requirements.xlsx` (Mandatory and Bonus sheets)
+The browser only talks to the Next.js server, which forwards `/api/*` and `/uploads/*` to the backend. The login cookies stay on one origin and are `httpOnly`; no token is ever stored in JavaScript.
 
-The updated project specification supplied on 2026-11-04 replaces the earlier project-description PDF. The official requirements workbook remains the authority for individual requirement descriptions and acceptance criteria. The updated specification controls architecture, milestone scope, endpoint mappings, and project-wide rules. The official specification and requirements workbook take precedence over this README and any proposed API contract. Do not implement Bonus requirements as mandatory work. UI-only requirements GEN-14 through GEN-17 are tracked for the frontend milestone.
+## Run the whole application
 
-## Milestone 1 deliverables
+You need Node.js 20 or later (tested with Node.js 24), npm, Git, and a MongoDB Atlas database. A Stripe test account is needed only to take real test payments.
 
-- NestJS backend
-- MongoDB Atlas integration using Mongoose
-- REST API endpoints and business logic
-- Request validation and consistent error handling
-- Authentication and authorization where required
-- Swagger/OpenAPI documentation
-- README setup instructions
-- Updated `AI_PROMPTS.txt`
-- Git history demonstrating individual team contributions
-
-Two commit authors in the history are not a member's name: `16001538` is Member 6 (Ahmed), whose author name was not set (5 commits on 2026-11-07: notifications, integration ports, reference data and shared setup), and `YOUR NAME` is the two initial project-setup commits (`b1110a9`, `56ed0ce`), made before the author name was configured. The history was not rewritten.
-
-## Prerequisites
-
-- Node.js LTS compatible with the NestJS version selected by the team
-- npm
-- MongoDB Atlas account and database
-- Git
-
-## Backend setup
+**1. Backend**
 
 ```bash
 cd backend
 npm install
-cp .env.example .env
-# Edit .env with your own local development values.
-npm run start:dev
+cp .env.example .env      # then fill in your own values (see Environment variables)
+npm run seed:reference    # official countries, currencies, cities, airports and attractions; safe to run again
+npm run seed:admin        # the administrator from ADMIN_* in .env; safe to run again
+npm run start:dev         # API on http://localhost:3000, Swagger on http://localhost:3000/api/docs
 ```
 
-Then load the reference data and the first admin (see [Admin account and testing](#admin-account-and-testing)) and open Swagger at `http://localhost:3000/api/docs`. All Milestone 1 modules are implemented and connected; the agreed contracts, team decisions and known limitations are in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
+**2. Frontend**, in a second terminal:
+
+```bash
+cd frontend
+npm install
+cp .env.example .env.local   # BACKEND_URL and the Stripe publishable key
+npm run dev                  # http://localhost:3001
+```
+
+Open `http://localhost:3001`. The backend's `CLIENT_ORIGIN` must be `http://localhost:3001` (the default in `.env.example`); the links in emails point there.
+
+For a production build of the frontend: `npm run build`, then `npm run start` (also on port 3001).
+
+### Accounts for a demo
+
+- **Administrator:** the one created by `npm run seed:admin` (`ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`). Admins can only be created this way (ACC-18).
+- **Traveller:** register at `/register`. Open the verification link before booking (ACC-02): without `SMTP_HOST` the email is printed in the backend's terminal.
+- **Airline or hotel moderator:** as the admin, create the airline (`/admin/airlines/new`) or hotel (`/admin/hotels/new`), then the moderator at `/admin/moderators/new`. The moderator logs in with the temporary password and must change it first (ACC-13).
+
+### Taking a test payment
+
+Set `STRIPE_SECRET_KEY` (backend) and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (frontend) to your Stripe **test** keys, and run `stripe listen` as in [Testing Stripe payments locally](#testing-stripe-payments-locally) so the booking is confirmed by the webhook. Pay with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
+
+## What the frontend contains
+
+Every page has loading, error and empty states, shows the API's field errors next to the inputs, and asks for confirmation before a delete or cancel. Route protection in the frontend only shapes the interface: the backend validates and authorizes every request.
+
+| Area | Main pages | Owner |
+|---|---|---|
+| Accounts and admin | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/account/profile`, `/account/password`, `/admin` (accounts, moderators, providers, bookings, analytics) | Member 1 |
+| Flights and airlines | `/flights`, `/flights/[id]`, `/airline` (profile, policies, flights, cabins), `/admin/airlines/new` | Member 2 |
+| Flight bookings | `/flights/[id]/book`, `/account/bookings`, `/airline/flights/[id]/bookings` | Member 3 |
+| Hotel management and favourites | `/hotel-manage` (profile, rooms, availability, policies), `/admin/hotels/new`, `/account/favourites` | Member 4 |
+| Hotel reservations and reviews | `/hotels`, `/hotels/[id]`, `/hotels/[id]/reserve`, `/account/reservations`, `/hotel-manage/reservations`, `/hotel-manage/reviews` | Member 5 |
+| Payments, notifications, audit log | `/pay/[type]/[id]`, `/account/notifications`, `/admin/audit-log` | Member 6 |
+| Itineraries | `/itineraries`, `/itineraries/[id]`, `/account/itineraries`, `/account/itineraries/[id]` | Member 7 |
+| Blog and moderation | `/blog`, `/blog/[id]`, `/blog/new`, `/account/posts`, `/authors/[id]`, `/admin/reports`, `/admin/content` | Member 8 |
+
+How the frontend calls the API, protects pages and chooses each page's rendering (static, ISR, dynamic SSR or Client Components, specification section 9) is in [`frontend/README.md`](frontend/README.md). The agreed API contracts, team decisions and known limitations are in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
+
+## Source of truth
+
+The official files are in [`docs/`](docs/):
+
+- `Official_Requirements.xlsx`: each requirement's behaviour and acceptance criteria (Mandatory and Bonus sheets). It is the authority for individual requirements.
+- `Official_Project_Specification.pdf` (revision received 2026-11-04): architecture, milestone scope, endpoint mappings and project-wide rules.
+
+Both take precedence over this README and the API contract. `docs/DESIGN.md` is the frontend design guide.
 
 ## Environment variables
 
-See [`backend/.env.example`](backend/.env.example). Never commit `.env`, database credentials, Stripe secrets, API keys, or other secrets.
+**Backend** ([`backend/.env.example`](backend/.env.example)): `MONGODB_URI`, `SESSION_SECRET`, `CLIENT_ORIGIN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FXRATES_API_KEY`, the `SMTP_*` email settings, `UPLOAD_DIR`, and `ADMIN_*` for the admin seed.
 
-`FXRATES_API_KEY` is optional. It is the key for [FXRatesAPI](https://fxratesapi.com), which converts itinerary budget totals to one currency (ITN-18). Without it, or with the `replace_me` placeholder, the API is called without a key, which it allows. The key is only read by the backend and is never sent to the frontend.
+**Frontend** ([`frontend/.env.example`](frontend/.env.example)): `BACKEND_URL` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (the publishable key is safe to expose; the secret key stays in the backend).
+
+Never commit `.env`, `.env.local`, database credentials, Stripe secrets, API keys or other secrets.
+
+`FXRATES_API_KEY` is optional. It is the key for [FXRatesAPI](https://fxratesapi.com), which converts itinerary budget totals to one currency (ITN-18). Without it, or with the `replace_me` placeholder, the API is called without a key, which it allows. The key is only read by the backend.
 
 ### If MongoDB fails with `querySrv ECONNREFUSED`
 
@@ -70,25 +104,25 @@ Node.js could not look up the `mongodb+srv://` address. This can happen when Nod
 
 `<cluster-address>` is the part after `@` in the Atlas link, such as `cluster0.abc12.mongodb.net`. If the servers change, look them up again.
 
-## Admin account and testing
+## Tests and checks
 
 ```bash
 cd backend
-npm run seed:admin    # creates the admin from ADMIN_* in .env; safe to run again
-npm run seed:reference # loads the official countries, currencies, cities, airports and attractions; safe to run again
 npm test              # unit tests
 npm run test:e2e      # API tests on an in-memory MongoDB (no Atlas needed)
+npm run lint && npm run typecheck
+
+cd ../frontend
+npm run typecheck && npm run lint && npm run build
 ```
 
-Swagger UI is at `http://localhost:3000/api/docs`. Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
+Auth cookies are always `Secure`, so call the API from a browser on `localhost` or over HTTPS; tools that refuse `Secure` cookies over plain HTTP will not stay logged in.
 
-Other modules should follow the authentication contract in [`docs/api/API-CONTRACTS.md`](docs/api/API-CONTRACTS.md).
+### Emails in development (ACC-02, ACC-07, GEN-01-B)
 
-### Email verification and password reset (bonus ACC-02, ACC-07)
+Registration emails a verification link, `/forgot-password` emails a reset link that works once for 30 minutes, and creating a moderator emails an invitation. The links point to `CLIENT_ORIGIN` (`/verify-email?token=…`, `/reset-password?token=…`), which opens the frontend page.
 
-A new user gets a verification link by email and cannot book flights or hotels until it is opened. `POST /api/auth/forgot-password` emails a reset link that works once for 30 minutes. The links point to `CLIENT_ORIGIN` (`/verify-email?token=…`, `/reset-password?token=…`); until the frontend exists, copy the token from the email into `POST /api/auth/verify-email` or `POST /api/auth/reset-password` in Swagger.
-
-To see the emails in development, either leave `SMTP_HOST` empty (each email is printed in the server log), or run a test inbox such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`), set `SMTP_HOST=localhost` and `SMTP_PORT=1025`, and open `http://localhost:8025`.
+To see the emails in development, either leave `SMTP_HOST` empty (each email is printed in the backend's terminal), or run a test inbox such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`), set `SMTP_HOST=localhost` and `SMTP_PORT=1025`, and open `http://localhost:8025`.
 
 ## Payments and shared services (Member 6)
 
@@ -129,7 +163,7 @@ Payments use Stripe test mode only. The automated tests use a fake Stripe, so th
    ```
 
    The `stripe listen` window should show `[200]` for each event (the API ignores PaymentIntents it did not create). `[400]` means `STRIPE_WEBHOOK_SECRET` does not match the secret `stripe listen` printed.
-4. Full flow, once a booking module is connected: accept the policies, then `POST /api/payments`. The PaymentIntent id is the part of `clientSecret` before `_secret_`. Without a frontend, pay it with a test card:
+4. Through the API only (Swagger): accept the policies, then `POST /api/payments`. The PaymentIntent id is the part of `clientSecret` before `_secret_`. Pay it from the CLI with a test card:
 
    ```bash
    stripe payment_intents confirm <pi_id> --payment-method pm_card_visa              # succeeds; the booking becomes Confirmed
@@ -138,40 +172,29 @@ Payments use Stripe test mode only. The automated tests use a fake Stripe, so th
 
 ## Team workflow
 
-Recommended branches:
-- `main`: stable integration/release branch
-- `develop`: shared integration branch
-- `feature/ACC-01-user-registration`
-- `feature/FLT-03-flight-creation`
-- `feature/FLT-22-seat-hold`
-- `feature/HTL-03-room-management`
-- `feature/HTL-18-multi-room-hold`
-- `feature/PAY-01-stripe-payments`
-- `feature/ITN-05-itinerary-days`
-- `feature/BLG-01-create-post`
+- `main`: stable milestone releases. Nothing is developed on it directly.
+- `develop`: the integration branch.
+- Short-lived branches from the latest `develop`, named after the Jira task and requirement ID (for example `feature/ACC-01-user-registration`, `fix/GEN-09-itinerary-report`), merged into `develop` through reviewed pull requests. Commit messages name the requirement IDs.
+- At each milestone, `develop` is merged into `main` once it is tested.
 
-Each member should commit to their feature branch and open a pull request into `develop`. Protect `main`; do not push unfinished work directly to it. Agree on branch protection and review rules as a team.
+Planning and ownership are in Jira (project GPS; Milestone 2 epic GPS-52). Every prompt that materially contributed to the code is recorded in [`AI_PROMPTS.txt`](AI_PROMPTS.txt). [`AGENTS.md`](AGENTS.md) holds the rules every team member's AI tool follows.
+
+Two commit authors in the history are not a member's name: `16001538` is Member 6 (Ahmed), whose author name was not set (5 commits on 2026-11-07: notifications, integration ports, reference data and shared setup), and `YOUR NAME` is the two initial project-setup commits (`b1110a9`, `56ed0ce`), made before the author name was configured. The history was not rewritten.
 
 ## Project layout
 
 ```text
-backend/       NestJS API
-  src/         Application source
-  test/        Tests
-  .env.example Environment variable template
-docs/          Official course specification and requirements
-AI_PROMPTS.txt Shared instructions for AI-assisted work
-docs/api/API-CONTRACTS.md Shared integration contracts
+backend/                 NestJS API
+  src/                   One folder per module (auth, users, admin, flights, hotels, payments, itineraries, blog, ...)
+  test/                  End-to-end API tests
+  .env.example           Backend environment template
+frontend/                Next.js application
+  app/                   Pages (App Router), one folder per route
+  components/            Components per module, plus shared/ and ui/ (shadcn)
+  lib/                   API helpers (lib/api), auth helpers (lib/auth) and module helpers
+  middleware.ts          Session refresh and the current path for protected pages
+  .env.example           Frontend environment template
+docs/                    Official specification and requirements, design guide, traceability
+  api/API-CONTRACTS.md   Agreed contracts between modules
+AI_PROMPTS.txt           AI prompt log
 ```
-
-Feature modules should be added under `backend/src/` as the team agrees on the module structure. Avoid creating duplicate implementations of shared concerns such as authentication, notifications, validation, logging, and error handling.
-
-## Definition of done (per requirement)
-
-- The exact requirement ID is identified and assigned to one primary owner.
-- Implementation follows the official acceptance criteria.
-- DTO validation and authorization are implemented where applicable.
-- Positive, negative, and boundary cases are tested.
-- Swagger documentation is updated.
-- No secrets or unrelated/bonus scope are committed.
-- The owner provides a short handoff note and opens a reviewed pull request.

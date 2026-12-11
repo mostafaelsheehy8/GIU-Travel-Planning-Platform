@@ -119,7 +119,7 @@ export class FlightBookingsController {
     },
   })
   @ApiErrors({
-    400: 'A field failed validation, not 1 or 2 segments, or the return flight is not the reverse route after the outbound lands',
+    400: 'A field failed validation, not 1 or 2 segments, or the return flight is not the reverse route after the outbound lands. A passenger rule (FLT-12b, FLT-19) names its field in `details`, e.g. `passengers.1.baggageBags`, or `passengers` for no adult or more infants than adults',
     401: NOT_LOGGED_IN,
     403: 'Not a registered user, or the email is not verified (ACC-02)',
     404: 'The flight, cabin, or airline does not exist',

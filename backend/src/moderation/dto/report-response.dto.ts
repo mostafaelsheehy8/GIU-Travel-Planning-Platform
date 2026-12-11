@@ -37,6 +37,15 @@ export class AdminReportDto extends ReportDto {
     description: 'The admin who resolved it.',
   })
   resolvedBy!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '/blog/6650f1c2a1b2c3d4e5f60718',
+    description:
+      'The frontend page that shows the reported content: the post, the post a comment is on, the hotel a review is on, or the itinerary. Null when the content was deleted or cannot be found.',
+  })
+  contentPath!: string | null;
 }
 
 export class AdminReportsPageDto {
