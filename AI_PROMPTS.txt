@@ -3231,6 +3231,27 @@ How the output was used:
 Date: 2026-12-11
 Student: Baraa Tantawy (Member 7)
 Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-09 (audit item #1), ITN-21
+
+Prompt:
+The team audit found no Report button on the public itinerary page.
+Mostafa and Ali Sherif asked me to add Ali's ReportButton with
+type="itinerary": shown to guests and travellers, hidden for the author,
+admins and moderators. Asked Claude Code to add it and test it.
+
+How the output was used:
+- PublicItineraryActions now renders <ReportButton type="itinerary" />
+  next to Clone, with the same rule as Clone (and as Nazmy's review
+  reports): guests are sent to login first, travellers can report, the
+  author gets Edit instead, admins and moderators see neither.
+- I tested it in the browser: the author sees Save and Edit only; a guest
+  sees Report and is sent to login; another traveller sends a report and
+  gets the confirmation toast. I ran typecheck, lint and build before the
+  pull request.
+================================================
+Date: 2026-12-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
 Related Requirement: ITN-18, ACC-09 (audit item #25: public budget currency)
 
 Prompt:
