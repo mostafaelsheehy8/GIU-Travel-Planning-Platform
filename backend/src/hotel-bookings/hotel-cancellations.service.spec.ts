@@ -30,7 +30,7 @@ const refundFor = (input: IssueRefundInput): RefundView | null =>
         id: `refund-${input.bookingId}`,
         status: 'Pending',
         amount: input.amount,
-        currency: 'USD',
+        currency: 'EGP',
         reason: input.reason,
         createdAt: NOW,
       };
@@ -163,7 +163,7 @@ describe('HotelCancellationsService (HTL-21)', () => {
         daysBeforeCheckIn: 10,
         refundPercent: 50,
         refundAmount: 15000,
-        currency: 'USD',
+        currency: 'EGP',
       });
     });
 
@@ -287,7 +287,7 @@ describe('HotelCancellationsService (HTL-21)', () => {
           checkOut: '2026-11-21',
           refundPercent: 50,
           refundAmount: 15000,
-          currency: 'USD',
+          currency: 'EGP',
         },
       );
     });

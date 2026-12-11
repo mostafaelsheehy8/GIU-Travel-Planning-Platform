@@ -111,7 +111,7 @@ export function RoomForm({ hotelId, room }: { hotelId: string; room?: Room }) {
           <FieldErrors id="maxOccupancy-error" error={error} field="maxOccupancy" />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="pricePerNight">Price per night (USD)</Label>
+          <Label htmlFor="pricePerNight">Price per night (EGP)</Label>
           <Input id="pricePerNight" type="number" inputMode="decimal" min={0.01} step={0.01} value={price}
             onChange={(e) => setPrice(e.target.value)} {...field("pricePerNight")} />
           <FieldErrors id="pricePerNight-error" error={error} field="pricePerNight" />

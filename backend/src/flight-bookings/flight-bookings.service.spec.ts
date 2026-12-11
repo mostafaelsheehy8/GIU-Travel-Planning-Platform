@@ -61,7 +61,7 @@ describe('FlightBookingsService (real database)', () => {
           id: 'refund-1',
           status: 'Pending' as const,
           amount: input.amount,
-          currency: 'USD',
+          currency: 'EGP',
           reason: 'USER_CANCELLATION' as const,
           createdAt: new Date(),
         }),
@@ -411,7 +411,7 @@ describe('FlightBookingsService (real database)', () => {
         refundPercent: 50,
         totalPaid: 2 * FARE,
         refundAmount: FARE,
-        currency: 'USD',
+        currency: 'EGP',
       });
       expect(quote.bookingIds).toHaveLength(2);
     });
@@ -810,7 +810,7 @@ describe('FlightBookingsService (real database)', () => {
         difference: 4_000,
         amountDue: 4_000,
         refundAmount: 0,
-        currency: 'USD',
+        currency: 'EGP',
         from: expect.objectContaining({ flightNumber: 'MS100' }),
         to: expect.objectContaining({ flightNumber: 'MS102' }),
       });
@@ -905,7 +905,7 @@ describe('FlightBookingsService (real database)', () => {
         userId,
         status: 'Pending Payment',
         totalAmount: 5_000,
-        currency: 'USD',
+        currency: 'EGP',
       });
 
       expect(await service.confirmChangePaid(result.changeId, 'pay-2')).toBe(
@@ -1540,7 +1540,7 @@ describe('FlightBookingsService (real database)', () => {
       expect(result.total).toBe(1);
       expect(result.rows[0]).toMatchObject({
         id: outboundId,
-        amount: { value: 2 * FARE, currency: 'USD' },
+        amount: { value: 2 * FARE, currency: 'EGP' },
       });
 
       const dayBefore = new Date(departureDay.getTime() - DAY);

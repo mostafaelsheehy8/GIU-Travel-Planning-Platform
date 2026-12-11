@@ -158,7 +158,7 @@ describe('HotelPaymentTarget (HTL-17, GEN-11, PAY-02, ACC-15)', () => {
         userId,
         status: 'Pending Payment',
         totalAmount: 30000,
-        currency: 'USD',
+        currency: 'EGP',
         holdExpiresAt,
         providerIds: [hotelId],
       });
@@ -237,7 +237,7 @@ describe('HotelPaymentTarget (HTL-17, GEN-11, PAY-02, ACC-15)', () => {
           checkOut: '2026-12-04',
           rooms: [{ name: '101', type: 'Double', adults: 2, childAges: [] }],
           totalAmount: 30000,
-          currency: 'USD',
+          currency: 'EGP',
         },
       );
     });

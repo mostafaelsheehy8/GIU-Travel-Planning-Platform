@@ -227,7 +227,7 @@ export function FlightSearchForm({
           <FieldErrors id="cabinClass-error" messages={errors.cabinClass} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="minPrice">Min price per seat ($)</Label>
+          <Label htmlFor="minPrice">Min price per seat (EGP)</Label>
           <Input
             id="minPrice" type="number" inputMode="decimal" min={0} step="0.01" value={form.minPrice}
             aria-invalid={invalid("minPrice")} aria-describedby="minPrice-error"
@@ -236,7 +236,7 @@ export function FlightSearchForm({
           <FieldErrors id="minPrice-error" messages={errors.minPrice} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="maxPrice">Max price per seat ($)</Label>
+          <Label htmlFor="maxPrice">Max price per seat (EGP)</Label>
           <Input
             id="maxPrice" type="number" inputMode="decimal" min={0} step="0.01" value={form.maxPrice}
             aria-invalid={invalid("maxPrice")} aria-describedby="maxPrice-error"

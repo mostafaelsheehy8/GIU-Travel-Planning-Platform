@@ -212,7 +212,7 @@ describe('HotelSearchService (HTL-11, HTL-12)', () => {
         averageRating: null,
         ratingCount: 0,
         cheapestPricePerNight: 8000,
-        currency: 'USD',
+        currency: 'EGP',
       });
       expect(page.data[1].name).toBe('Nile View');
     });

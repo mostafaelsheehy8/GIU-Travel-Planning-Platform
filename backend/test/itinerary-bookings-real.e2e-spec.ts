@@ -244,7 +244,7 @@ describe('Itineraries: linked bookings against real bookings (ITN-27)', () => {
       status: 'Confirmed',
       counted: true,
       reference: expect.stringMatching(/^HTL-/),
-      amount: { amount: 24000, currency: 'USD' },
+      amount: { amount: 24000, currency: 'EGP' },
       hotel: {
         hotelId,
         hotelName: 'Nile View',
@@ -281,7 +281,7 @@ describe('Itineraries: linked bookings against real bookings (ITN-27)', () => {
       .expect(200);
     expect(summary.body.totals).toEqual([
       {
-        currency: 'USD',
+        currency: 'EGP',
         byCategory: {
           food: 0,
           accommodation: 24000,

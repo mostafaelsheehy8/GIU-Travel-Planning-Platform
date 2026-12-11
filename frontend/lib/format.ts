@@ -14,11 +14,11 @@ export function minorUnitDigits(currency: string): number {
 }
 
 /**
- * 125000 -> "$1,250.00"; -2500 -> "-$25.00" (a refund); 0 -> "$0.00";
- * formatMoney(1500, "JPY") -> "¥1,500". USD, the platform currency, is the
- * default; pass the display currency for itinerary totals (ITN-18).
+ * formatMoney(125000, "USD") -> "$1,250.00"; -2500 -> "-$25.00" (a refund);
+ * formatMoney(1500, "JPY") -> "¥1,500". EGP, the platform currency (PAY-04), is
+ * the default; pass the display currency for itinerary totals (ITN-18).
  */
-export function formatMoney(cents: number, currency = "USD"): string {
+export function formatMoney(cents: number, currency = "EGP"): string {
   if (typeof cents !== "number" || !Number.isFinite(cents)) return "";
   const digits = minorUnitDigits(currency);
   // `|| 0` turns -0 into 0, so a zero amount never shows as "-$0.00".
