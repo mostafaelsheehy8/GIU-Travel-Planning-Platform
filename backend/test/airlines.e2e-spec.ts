@@ -79,7 +79,7 @@ describe('Airlines (FLT-01, FLT-08, FLT-09)', () => {
       expect(res.body.baggagePolicy).toEqual({
         extraBagPrice: 2500,
         maxExtraBagsPerPassenger: 2,
-        currency: 'USD',
+        currency: 'EGP',
       });
     });
 
@@ -465,7 +465,7 @@ describe('Airlines (FLT-01, FLT-08, FLT-09)', () => {
       expect(res.body.baggagePolicy).toEqual({
         extraBagPrice: 4500,
         maxExtraBagsPerPassenger: 1,
-        currency: 'USD',
+        currency: 'EGP',
       });
       expect((await getAirline(airline.id)).body.baggagePolicy).toEqual(
         res.body.baggagePolicy,

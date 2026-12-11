@@ -325,7 +325,7 @@ describe('Flight bookings', () => {
     expect(quote.body).toMatchObject({
       bookingId: confirmedId,
       totalPaid: 15000,
-      currency: 'USD',
+      currency: 'EGP',
     });
     expect(quote.body.refundAmount).toBe(
       Math.floor((15000 * quote.body.refundPercent) / 100),

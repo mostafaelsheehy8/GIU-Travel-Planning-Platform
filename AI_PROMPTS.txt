@@ -3359,3 +3359,28 @@ How the output was used:
   e2e tests (auth and email-verification, 55 passed). The full e2e run
   was skipped because running it at once crashes my laptop.
 ================================================
+Date: 2026-12-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-04 (platform currency EGP for the final evaluation)
+
+Prompt:
+The TA's evaluation pack sets the single platform currency to EGP, while
+the project used USD. With Member 1's approval, asked Claude Code to
+switch the platform currency to EGP before the submission and fix every
+place that still assumed USD.
+
+How the output was used:
+- backend: PLATFORM_CURRENCY is 'EGP' (common/currency.ts); the two
+  hard-coded 'USD' defaults in flight bookings now use the constant.
+- frontend: flight types take the currency from the API; the search,
+  cabin, baggage and room price labels say EGP; the price fallbacks and
+  formatMoney's default are EGP. Itinerary display currencies (ITN-18)
+  and the FX base stay as they were.
+- tests: the unit and e2e tests that expected 'USD' as the platform
+  currency now expect 'EGP'; the "other currency" payment test now uses
+  USD as the wrong currency.
+- I ran the backend typecheck and lint, all unit tests, the 11 e2e files
+  that involve the platform currency (one at a time), and the frontend
+  typecheck, lint and build.
+================================================

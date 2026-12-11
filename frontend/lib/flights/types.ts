@@ -1,7 +1,7 @@
 /**
  * Flights shapes, mirroring Member 2's backend DTOs in
  * `backend/src/flights/dto` (FLT-11, FLT-15, FLT-17, GEN-06). Money is
- * integer USD cents; every flight time is a ZonedTime.
+ * integer platform-currency (EGP) cents; every flight time is a ZonedTime.
  */
 
 /** FLT-04: the fixed cabin categories (backend enum values). */
@@ -42,9 +42,9 @@ export interface Cabin {
   totalSeats: number;
   /** totalSeats minus the seats booked or held. */
   seatsAvailable: number;
-  /** Per seat, USD cents. */
+  /** Per seat, platform-currency (EGP) cents. */
   price: number;
-  currency: "USD";
+  currency: string;
   freeBagsPerPassenger: number;
   maxBagWeightKg: number;
 }
@@ -59,9 +59,9 @@ export interface FlightSearchItem {
   departure: ZonedTime;
   arrival: ZonedTime;
   durationMinutes: number;
-  /** The cheapest matching cabin, USD cents. */
+  /** The cheapest matching cabin, platform-currency (EGP) cents. */
   lowestPrice: number;
-  currency: "USD";
+  currency: string;
   cabins: Cabin[];
 }
 
@@ -96,11 +96,11 @@ export interface Flight {
 
 /** FLT-08: the airline's extra-bag policy; null when it sells none. */
 export interface BaggagePolicy {
-  /** Per extra bag, USD cents. */
+  /** Per extra bag, platform-currency (EGP) cents. */
   extraBagPrice: number;
   /** 0 means no extra bags. */
   maxExtraBagsPerPassenger: number;
-  currency: "USD";
+  currency: string;
 }
 
 /** FLT-09: one cancellation tier. */

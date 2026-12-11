@@ -58,7 +58,7 @@ export function BaggagePolicyForm({ airlineId, policy }: { airlineId: string; po
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
-          <Label htmlFor="extraBagPrice">Price per extra bag (USD)</Label>
+          <Label htmlFor="extraBagPrice">Price per extra bag (EGP)</Label>
           <Input
             id="extraBagPrice"
             type="number"

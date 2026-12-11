@@ -176,7 +176,7 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
         arrival: { timeZone: 'Asia/Dubai' },
         durationMinutes: 210,
         lowestPrice: 15000,
-        currency: 'USD',
+        currency: 'EGP',
         cabins: [{ class: CabinClass.ECONOMY, seatsAvailable: 100 }],
       });
     });
@@ -692,7 +692,7 @@ describe('FlightsService search and details (FLT-11, FLT-12c, FLT-15, FLT-17)', 
           baggagePolicy: {
             extraBagPrice: 5000,
             maxExtraBagsPerPassenger: 2,
-            currency: 'USD',
+            currency: 'EGP',
           },
           cancellationTiers: [{ daysBeforeDeparture: 7, refundPercent: 80 }],
         },

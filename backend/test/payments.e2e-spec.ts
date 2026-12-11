@@ -56,7 +56,7 @@ class FakeBookings implements PaymentTarget {
       userId,
       status: 'Pending Payment',
       totalAmount: 25_000,
-      currency: 'USD',
+      currency: 'EGP',
       holdExpiresAt: new Date(Date.now() + 10 * 60_000),
       providerIds: [new Types.ObjectId().toString()],
       ...overrides,
@@ -80,7 +80,7 @@ class FakeBookings implements PaymentTarget {
       userId,
       status: 'Pending Payment',
       totalAmount: 5_000,
-      currency: 'USD',
+      currency: 'EGP',
       holdExpiresAt: new Date(Date.now() + 10 * 60_000),
       providerIds: [new Types.ObjectId().toString()],
       ...overrides,
@@ -341,20 +341,20 @@ describe('Payments and policies (e2e)', () => {
       return { user, id };
     }
 
-    it('creates a Stripe PaymentIntent in USD cents and returns its client secret', async () => {
+    it('creates a Stripe PaymentIntent in EGP cents and returns its client secret', async () => {
       const { user, id } = await readyBooking();
       const res = await pay(user.cookie, 'flight', id).expect(201);
       expect(res.body).toMatchObject({
         bookingType: 'flight',
         bookingId: id,
         amount: 25_000,
-        currency: 'USD',
+        currency: 'EGP',
         status: 'Pending',
         clientSecret: expect.stringMatching(/_secret_/),
       });
       expect(stripe.createPaymentIntent).toHaveBeenCalledWith({
         amount: 25_000,
-        currency: 'USD',
+        currency: 'EGP',
         metadata: { bookingType: 'flight', bookingId: id, userId: user.id },
         idempotencyKey: `payment-flight-${id}`,
       });
@@ -437,9 +437,9 @@ describe('Payments and policies (e2e)', () => {
     });
 
     it('refuses a booking priced in another currency (PAY-04)', async () => {
-      const { user, id } = await readyBooking({ currency: 'EGP' });
+      const { user, id } = await readyBooking({ currency: 'USD' });
       const res = await pay(user.cookie, 'flight', id).expect(409);
-      expect(res.body.message).toBe('Bookings must be priced in USD, not EGP');
+      expect(res.body.message).toBe('Bookings must be priced in EGP, not USD');
     });
 
     it("refuses someone else's booking and non-users", async () => {
@@ -588,7 +588,7 @@ describe('Payments and policies (e2e)', () => {
         bookingType: 'flight',
         bookingId: id,
         amount: 25_000,
-        currency: 'USD',
+        currency: 'EGP',
         status: 'Pending',
       });
       expect(res.body.clientSecret).toBeUndefined();
@@ -934,7 +934,7 @@ describe('Payments and policies (e2e)', () => {
       expect(first).toMatchObject({
         status: 'Pending',
         amount: 12_500,
-        currency: 'USD',
+        currency: 'EGP',
         reason: 'USER_CANCELLATION',
       });
       const again = await refunds().issueRefund(input);

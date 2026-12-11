@@ -102,7 +102,7 @@ export function CabinFields({
         {errors("class")}
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor={id("price")}>Price per seat (USD)</Label>
+        <Label htmlFor={id("price")}>Price per seat (EGP)</Label>
         <Input
           id={id("price")}
           type="number"
