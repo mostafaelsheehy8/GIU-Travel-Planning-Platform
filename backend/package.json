@@ -18,7 +18,8 @@
     "format:check": "prettier --check src",
     "typecheck": "tsc --noEmit",
     "seed:admin": "ts-node src/scripts/seed-admin.ts",
-    "seed:reference": "ts-node src/scripts/seed-reference.ts"
+    "seed:reference": "ts-node src/scripts/seed-reference.ts",
+    "seed:eval": "ts-node src/scripts/seed-eval.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
