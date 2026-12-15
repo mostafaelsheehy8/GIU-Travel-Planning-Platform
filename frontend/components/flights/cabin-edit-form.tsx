@@ -76,7 +76,7 @@ export function CabinEditForm({ flightId, cabin }: { flightId: string; cabin: Ca
       <FormAlert>{error ? errorMessage(error) : notice}</FormAlert>
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor={id("price")}>Price per seat (USD)</Label>
+          <Label htmlFor={id("price")}>Price per seat (EGP)</Label>
           <Input
             id={id("price")}
             type="number"

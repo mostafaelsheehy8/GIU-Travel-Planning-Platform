@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+import { PLATFORM_CURRENCY } from '../common/currency';
 import {
   BOOKING_STATUSES,
   BookingStatus,
@@ -227,7 +228,7 @@ export class FlightBooking {
   @Prop({ required: true, min: 0 })
   totalAmount!: number;
 
-  @Prop({ required: true, default: 'USD' })
+  @Prop({ required: true, default: PLATFORM_CURRENCY })
   currency!: string;
 
   @Prop({ required: true, index: true })

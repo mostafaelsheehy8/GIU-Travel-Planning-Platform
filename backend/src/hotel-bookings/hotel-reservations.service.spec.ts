@@ -161,7 +161,7 @@ describe('HotelReservationsService.hold (HTL-16, HTL-18)', () => {
         checkIn: '2026-12-01',
         checkOut: '2026-12-04',
         nights: 3,
-        currency: 'USD',
+        currency: 'EGP',
       });
       expect(result.holdExpiresAt).toEqual(
         new Date(NOW.getTime() + 10 * MINUTE),
@@ -629,7 +629,7 @@ describe('HotelReservationsService.hold (HTL-16, HTL-18)', () => {
         nights: 3,
         rooms: [{ name: '101', adults: 2, childAges: [5] }],
         totalAmount: 30000,
-        currency: 'USD',
+        currency: 'EGP',
         holdExpiresAt: null,
       });
     });

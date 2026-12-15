@@ -115,7 +115,7 @@ describe('FlightsService.listForAirline (airline dashboard list)', () => {
     });
     expect(page.data[0].cabins[0]).toMatchObject({
       price: 15000,
-      currency: 'USD',
+      currency: 'EGP',
     });
   });
 

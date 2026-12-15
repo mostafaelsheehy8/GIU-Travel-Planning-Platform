@@ -63,6 +63,7 @@ import {
   segmentFlight,
   tripView,
 } from './flight-booking-views';
+import { PLATFORM_CURRENCY } from '../common/currency';
 
 export interface NotifierPort {
   notify(
@@ -503,7 +504,7 @@ export class FlightBookingsService implements PaymentTarget, BookingsPort {
             0,
           ) *
             (input.segments.length - 1),
-        currency: input.currency ?? 'USD',
+        currency: input.currency ?? PLATFORM_CURRENCY,
         holdExpiresAt,
         confirmedAt: null,
         cancelledAt: null,

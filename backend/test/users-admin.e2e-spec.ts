@@ -639,7 +639,7 @@ describe('Real integration with the other modules (no fakes)', () => {
         status: fields.status,
         reference: fields.reference ?? null,
         totalAmount: fields.totalAmount,
-        currency: 'USD',
+        currency: 'EGP',
         holdExpiresAt: inDays(1),
         passengers: [],
         segments: [],
@@ -702,7 +702,7 @@ describe('Real integration with the other modules (no fakes)', () => {
           reference: null,
           user: { id: user.id, name: 'Test User' },
           provider: { id: providerId, name: 'Ledger Air' },
-          amount: { value: 450, currency: 'USD' },
+          amount: { value: 450, currency: 'EGP' },
         },
         {
           type: 'flight',
@@ -710,7 +710,7 @@ describe('Real integration with the other modules (no fakes)', () => {
           reference: 'FLT-ONEWAY',
           user: { id: user.id, name: 'Test User' },
           provider: { id: providerId, name: 'Ledger Air' },
-          amount: { value: 300, currency: 'USD' },
+          amount: { value: 300, currency: 'EGP' },
         },
       ]);
 
@@ -842,7 +842,7 @@ describe('Real integration with the other modules (no fakes)', () => {
           reference: null,
           user: { id: user.id, name: 'Test User' },
           provider: { id: hotelId, name: 'Nile View Hotel' },
-          amount: { value: 150, currency: 'USD' },
+          amount: { value: 150, currency: 'EGP' },
         },
         {
           type: 'hotel',
@@ -850,7 +850,7 @@ describe('Real integration with the other modules (no fakes)', () => {
           reference: 'HTL-LEDGER1',
           user: { id: user.id, name: 'Test User' },
           provider: { id: hotelId, name: 'Nile View Hotel' },
-          amount: { value: 900, currency: 'USD' },
+          amount: { value: 900, currency: 'EGP' },
         },
       ]);
     });
@@ -873,7 +873,7 @@ describe('Real integration with the other modules (no fakes)', () => {
         status: 'Cancelled',
         reference: null,
         totalAmount: 250,
-        currency: 'USD',
+        currency: 'EGP',
         holdExpiresAt: new Date(Date.now() + DAY),
         passengers: [],
         segments: [],

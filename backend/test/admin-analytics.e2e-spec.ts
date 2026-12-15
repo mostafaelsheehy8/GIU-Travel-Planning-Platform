@@ -65,7 +65,7 @@ describe('Admin analytics per provider (BON-01)', () => {
       status: fields.status,
       reference: fields.status === 'Confirmed' ? 'FLT-REF' : null,
       totalAmount: fields.totalAmount,
-      currency: 'USD',
+      currency: 'EGP',
       holdExpiresAt: start,
       passengers: [],
       segments: [],
@@ -127,7 +127,7 @@ describe('Admin analytics per provider (BON-01)', () => {
       completed: 1,
       cancelled: 1,
       revenue: 150000,
-      currency: 'USD',
+      currency: 'EGP',
     });
     expect(res.body.providers).toMatchObject({
       page: 1,
