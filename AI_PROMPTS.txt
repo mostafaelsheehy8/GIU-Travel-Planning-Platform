@@ -3359,3 +3359,34 @@ How the output was used:
   e2e tests (auth and email-verification, 55 passed). The full e2e run
   was skipped because running it at once crashes my laptop.
 ================================================
+Date: 2026-12-11
+Student: Baraa Tantawy (Member 7)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: Final evaluation Seed List (TA student pack); GEN-12, PAY-01, PAY-03
+
+Prompt:
+The TA's evaluation pack asks for a seed script that takes the evaluation
+date D, a reset script, real Stripe test payments for every confirmed
+booking, and a way to re-create the time-limited rows (10-minute hold,
+15-minute login lock, 30-minute idle session) right before the slot.
+Asked Claude Code to write it for the whole team, with London instead of
+Luxor (TA's answer), and to follow Member 1's conditions: test on a
+separate database first, and make the wipe refuse unless confirmed.
+
+How the output was used:
+- seed-eval.ts creates every Seed List row through the API (providers,
+  flights, rooms, bookings, payments, refunds, reviews, itineraries,
+  posts, reports, admin actions). Accounts are written directly to the
+  database already verified, and only F6/FB6, HB1 and the RV1 stays are
+  moved into the past directly; the existing jobs then mark them
+  Departed or Completed.
+- Payments: the script confirms each PaymentIntent with Stripe's test
+  card and waits for the webhook, so bookings are confirmed as in real use.
+- reapply re-creates the U4 lock, the S1 idle session and HOLD-F5.
+- reset needs --yes-wipe <database name> and first checks that the API
+  and the script use the same database; it keeps reference data and the
+  real admins.
+- I tested reset, seed and reapply on a separate database
+  (giu-eval-test) with a local backend and the Stripe CLI, and checked
+  every row in the database; both wipe guards refused a wrong database.
+================================================
